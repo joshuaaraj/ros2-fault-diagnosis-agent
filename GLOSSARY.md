@@ -13,8 +13,16 @@ An observable effect of a fault, such as "my node isn't receiving data". Several
 _Avoid_: Fault, root cause
 
 **Manifest**:
-An optional description of the intended system: its expected nodes, topics, rates and frames.
+An optional, hand-written description of the intended system: its expected nodes, topics, rates, QoS and frames. It is trusted as the statement of intent, and anything it leaves out is not checked.
 _Avoid_: Config, baseline
+
+**Confirmed**:
+Said of a finding that the evidence proves. It covers only what is visible, such as "the expected node is absent", not the hidden reason behind it.
+_Avoid_: Certain, high confidence
+
+**Suspected**:
+Said of a finding that fits the evidence but cannot be proven, usually because the intended value is unknown.
+_Avoid_: Possible, low confidence
 
 **Read-only**:
 Observing without changing the target system's behaviour. Subscribing is allowed; publishing, setting parameters, calling state-changing services and killing processes are not.
