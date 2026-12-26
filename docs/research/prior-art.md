@@ -84,7 +84,7 @@ It covers QoS mismatch, low rate and stale TF on Humble, with evidence and sugge
 The closest overall design ([README][ro-readme]).
 
 - **Method:** a local `qwen3:4b` picks read-only tools. Code turns results into numbered findings by comparing them with a [manifest][ro-manifest]. The model names the faulty component and cites findings, and code rejects unsupported diagnoses ([diagnosis.py][ro-diag]).
-- **Results:** 15 of 15 correct (five faults, three runs each, on its own demo robot; [results][ro-results]). They include TF failure, topic mismatch and node crash.
+- **Results:** 15 of 15 correct (five faults, three runs each, on its own demo robot; [results][ro-results]). The faults include TF failure, topic mismatch and node crash.
 - **Limits:** "correct" means the right component was named. The [runner][ro-bench] has no rules-only variant and never asks the agent to diagnose a healthy run. QoS values are returned without a compatibility check ([topics.py][ro-topics]). Low rate raises a finding, but was not a benchmarked fault.
 - **State:** created 2026-09-20, last commit 2026-10-02. Tested only on Lyrical, and the README says no licence has been added.
 
