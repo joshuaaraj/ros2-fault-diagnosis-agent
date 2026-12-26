@@ -12,6 +12,10 @@ _Avoid_: Symptom, error, bug
 An observable effect of a fault, such as "my node isn't receiving data". Several faults can share one symptom.
 _Avoid_: Fault, root cause
 
+**Root Cause**:
+A fault that is not itself the effect of another fault. Fixing it makes its symptoms recover; if a different fault remains, that is a second root cause.
+_Avoid_: Source, trigger
+
 **Manifest**:
 An optional, hand-written description of the intended system: its expected nodes, topics, rates, QoS and frames. It is trusted as the statement of intent, and anything it leaves out is not checked.
 _Avoid_: Config, baseline
@@ -31,6 +35,28 @@ _Avoid_: Passive
 **Demo Pipeline**:
 The small pick-and-place-style system, written for this project, on which the whole benchmark runs.
 _Avoid_: Simulation, MoveIt demo
+
+## Faults
+
+**QoS Mismatch**:
+A publisher and subscriber on the same topic whose QoS settings are incompatible, so no data passes between them. A difference that is still compatible is not a fault.
+_Avoid_: QoS error
+
+**Wrong Remap**:
+A node or topic running under a name other than the intended one.
+_Avoid_: Typo, misnaming
+
+**Dead Node**:
+An intended node that is not running, or is running but no longer responding. A node running under another name is a wrong remap.
+_Avoid_: Crashed node, missing node
+
+**Slow Publisher**:
+A responsive node that publishes a topic below its minimum rate for a reason of its own, not because its input is slow.
+_Avoid_: Rate drop, lag
+
+**Stale TF**:
+A moving frame whose newest transform is older than its maximum age. Its root cause can be a node upstream of the one publishing the transform.
+_Avoid_: TF delay, old transform
 
 ## Benchmark
 
