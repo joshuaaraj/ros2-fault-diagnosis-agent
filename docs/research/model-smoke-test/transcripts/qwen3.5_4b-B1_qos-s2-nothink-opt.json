@@ -1,0 +1,165 @@
+[
+ {
+  "role": "system",
+  "content": "You diagnose faults in a ROS 2 system from a saved recording. Find the root cause of the failure, if there is one.\n\nFault types:\n- qos_mismatch: a publisher and subscriber on one topic have incompatible QoS. Locate it at the side that departs from the manifest.\n- wrong_remap: a node or topic runs under a name other than the intended one.\n- dead_node: an intended node is not running or not responding.\n- slow_publisher: a node publishes below the minimum rate for a reason of its own, not because its input is slow.\n- stale_tf: a moving frame's transform is older than its maximum age.\n\nA violation is a measurement outside a manifest limit. A violation caused by another fault is a symptom, not a root cause.\nIf there are no violations, there is no fault: submit empty lists.\nThe measurements are reliable. Use the read-only tools if you need more evidence. Finish by calling submit_diagnosis."
+ },
+ {
+  "role": "user",
+  "content": "The operator reports: \"the arm is not behaving as expected\".\n\nManifest:\nnodes: [/camera_driver, /object_detector, /grasp_planner, /arm_controller, /robot_state_publisher]\ntopics:\n  /camera/image: {type: sensor_msgs/msg/Image, publishers: [/camera_driver], subscribers: [/object_detector], min_rate_hz: 25, reliability: best_effort, durability: volatile}\n  /detections: {type: vision_msgs/msg/Detection2DArray, publishers: [/object_detector], subscribers: [/grasp_planner], min_rate_hz: 20, reliability: reliable, durability: volatile}\n  /grasp_pose: {type: geometry_msgs/msg/PoseStamped, publishers: [/grasp_planner], subscribers: [/arm_controller], min_rate_hz: 20, reliability: reliable, durability: volatile}\n  /joint_states: {type: sensor_msgs/msg/JointState, publishers: [/arm_controller], subscribers: [/robot_state_publisher], min_rate_hz: 40}\n  /tf: {type: tf2_msgs/msg/TFMessage, publishers: [/object_detector, /robot_state_publisher], subscribers: [/grasp_planner]}\nframes:\n  - {parent: panda_link0, child: camera_optical_frame, static: true, publisher: /robot_state_publisher}\n  - {parent: camera_optical_frame, child: object, publisher: /object_detector, max_age_s: 0.5}\n  - {parent: panda_link0, child: panda_link1, publisher: /robot_state_publisher, max_age_s: 0.5}\n\nMeasurements:\nNodes: all five expected nodes present; no unlisted nodes.\nEndpoints: every expected publisher and subscriber present under its expected topic name.\nQoS: /camera/image: /camera_driver offers best_effort, /object_detector requests reliable: INCOMPATIBLE. All other pairs compatible.\nSending rate over 15 s (probe loss 0%): /camera/image 30.0 Hz, /detections 0.0 Hz, /grasp_pose 0.0 Hz, /joint_states 50.0 Hz\nFrame age: camera_optical_frame -> object never received; panda_link0 -> panda_link1 median 0.02 s, over its limit 0% of the window; panda_link0 -> camera_optical_frame static, received."
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_w3ay6na7",
+    "function": {
+     "index": 0,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/detections"
+     }
+    }
+   },
+   {
+    "id": "call_3u94g1a4",
+    "function": {
+     "index": 1,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/grasp_pose"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/object_detector\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/grasp_planner\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/grasp_planner\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/arm_controller\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_y23xlyje",
+    "function": {
+     "index": 0,
+     "name": "get_header_stamp_age",
+     "arguments": {
+      "topic": "/tf"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_header_stamp_age",
+  "content": "error: /tf has no single header stamp; see the frame ages"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_7wm96q74",
+    "function": {
+     "index": 0,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/camera/image"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/camera_driver\", \"publisher_qos\": \"best_effort, volatile\", \"subscribers\": \"/object_detector\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_o0nsm3el",
+    "function": {
+     "index": 0,
+     "name": "get_node_parameters",
+     "arguments": {
+      "node": "/arm_controller"
+     }
+    }
+   },
+   {
+    "id": "call_9qjk813d",
+    "function": {
+     "index": 1,
+     "name": "get_node_parameters",
+     "arguments": {
+      "node": "/object_detector"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_parameters",
+  "content": "{\"use_sim_time\": false}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_parameters",
+  "content": "{\"use_sim_time\": false}"
+ },
+ {
+  "role": "assistant",
+  "content": "Let me analyze the situation:\n\n1. **QoS Mismatch on /camera/image**: The publisher `/camera_driver` offers `best_effort, volatile`, while the subscriber `/object_detector` requests `reliable, volatile`. This is incompatible - this violates the manifest requirement of \"compatible\" QoS for all pairs.\n\n2. **Frame Age Issue with object**: The frame `camera_optical_frame -> object` has never been received according to measurements. This is a symptom of the QoS mismatch on `/camera/image` - without proper reliable delivery, transforms cannot be built.\n\n3. **Detections topic**: `/object_detector` publishes 0 Hz over 15s. While there's no explicit QoS mismatch (both are reliable), this could be a symptom of other issues or a separate problem. However, looking at the endpoints, both parties have compatible QoS settings. This might be related to the fact that `use_sim_time=false` on both nodes and they're not getting sensor data properly due to the camera issue blocking downstream processing.\n\n4. **Grasp pose topic**: `/grasp_planner` publishes 0 Hz over 15s, similar concern for detections. Both have compatible QoS settings though.\n\nThe root cause appears to be the **QoS mismatch on /camera/image**. This means:\n- The subscriber (`/object_detector`) is not receiving messages reliably from the publisher (`/camera_driver`)\n- Without camera images arriving reliably, it can't compute detections (hence 0 Hz)\n- Without detections, there's nothing to publish to grasp_planner (also 0 Hz)\n- Without transforms from object frame, `/grasp_planner` can't move panda_link1 properly\n\nThe arm controller is getting joint_states at 50 Hz which meets the manifest requirement. But it's not moving the arm as expected likely because there are no grasps being sent to it (grasp_pose at 0 Hz).\n\n**Root cause**: qos_mismatch on /camera/image between publisher /camera_driver and subscriber /object_detector\n\nThis explains all the symptoms:\n- Detections at 0 Hz (can't process images without reliable delivery)\n- Grasp pose at 0 Hz (no detections to plan grasps)\n- No object frame transforms received (no data pipeline from camera)"
+ },
+ {
+  "role": "user",
+  "content": "Call submit_diagnosis to finish, or another tool if you need more evidence."
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_2nf7apsi",
+    "function": {
+     "index": 0,
+     "name": "submit_diagnosis",
+     "arguments": {
+      "root_causes": [
+       {
+        "evidence": "QoS mismatch on /camera/image: publisher offers best_effort, subscriber requests reliable",
+        "explains": [
+         "/detections at 0 Hz",
+         "/grasp_pose at 0 Hz",
+         "object frame transforms never received"
+        ],
+        "fault_type": "qos_mismatch",
+        "location": "/camera_driver"
+       }
+      ],
+      "unexplained": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "submit_diagnosis",
+  "content": "ok"
+ }
+]

@@ -1,0 +1,271 @@
+[
+ {
+  "role": "system",
+  "content": "You diagnose faults in a ROS 2 system from a saved recording. Find the root cause of the failure, if there is one.\n\nFault types:\n- qos_mismatch: a publisher and subscriber on one topic have incompatible QoS. Locate it at the side that departs from the manifest.\n- wrong_remap: a node or topic runs under a name other than the intended one.\n- dead_node: an intended node is not running or not responding.\n- slow_publisher: a node publishes below the minimum rate for a reason of its own, not because its input is slow.\n- stale_tf: a moving frame's transform is older than its maximum age.\n\nA violation is a measurement outside a manifest limit. A violation caused by another fault is a symptom, not a root cause.\nIf there are no violations, there is no fault: submit empty lists.\nThe measurements are reliable. Use the read-only tools if you need more evidence. Finish by calling submit_diagnosis."
+ },
+ {
+  "role": "user",
+  "content": "The operator reports: \"the arm is not behaving as expected\".\n\nManifest:\nnodes: [/camera_driver, /object_detector, /grasp_planner, /arm_controller, /robot_state_publisher]\ntopics:\n  /camera/image: {type: sensor_msgs/msg/Image, publishers: [/camera_driver], subscribers: [/object_detector], min_rate_hz: 25, reliability: best_effort, durability: volatile}\n  /detections: {type: vision_msgs/msg/Detection2DArray, publishers: [/object_detector], subscribers: [/grasp_planner], min_rate_hz: 20, reliability: reliable, durability: volatile}\n  /grasp_pose: {type: geometry_msgs/msg/PoseStamped, publishers: [/grasp_planner], subscribers: [/arm_controller], min_rate_hz: 20, reliability: reliable, durability: volatile}\n  /joint_states: {type: sensor_msgs/msg/JointState, publishers: [/arm_controller], subscribers: [/robot_state_publisher], min_rate_hz: 40}\n  /tf: {type: tf2_msgs/msg/TFMessage, publishers: [/object_detector, /robot_state_publisher], subscribers: [/grasp_planner]}\nframes:\n  - {parent: panda_link0, child: camera_optical_frame, static: true, publisher: /robot_state_publisher}\n  - {parent: camera_optical_frame, child: object, publisher: /object_detector, max_age_s: 0.5}\n  - {parent: panda_link0, child: panda_link1, publisher: /robot_state_publisher, max_age_s: 0.5}\n\nMeasurements:\nNodes: all five expected nodes present; no unlisted nodes.\nEndpoints: every expected publisher and subscriber present under its expected topic name.\nQoS: /camera/image: /camera_driver offers best_effort, /object_detector requests reliable: INCOMPATIBLE. All other pairs compatible.\nSending rate over 15 s (probe loss 0%): /camera/image 30.0 Hz, /detections 0.0 Hz, /grasp_pose 0.0 Hz, /joint_states 50.0 Hz\nFrame age: camera_optical_frame -> object never received; panda_link0 -> panda_link1 median 0.02 s, over its limit 0% of the window; panda_link0 -> camera_optical_frame static, received."
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "Let me analyze this ROS 2 system diagnosis step by step.\n\nFirst, let me understand what's happening:\n\n**Manifest:**\n- Nodes expected: /camera_driver, /object_detector, /grasp_planner, /arm_controller, /robot_state_publisher (all present)\n- Topics and their requirements with QoS\n- Frames with max_age limits\n\n**Measurements:**\n1. All five nodes present \u2713\n2. Endpoints: all expected publishers/subscribers present under expected topic names \u2713\n3. **QoS issue found**: /camera/image - /camera_driver offers best_effort, but /object_detector requests reliable: INCOMPATIBLE\n4. Sending rate over 15s:\n   - /camera/image: 30.0 Hz (above min 25 Hz) \u2713\n   - /detections: 0.0 Hz (below min 20 Hz) - VIOLATION!\n   - /grasp_pose: 0.0 Hz (below min 20 Hz) - VIOLATION!\n   - /joint_states: 50.0 Hz (above min 40 Hz) \u2713\n5. Frame age:\n   - camera_optical_frame -> object: never received - This is a critical issue as the max_age_s is 0.5, and it means no transform data was ever received within that window\n   - panda_link0 -> panda_link1: median 0.02s (within 0.5s limit) \u2713\n   - panda_link0 -> camera_optical_frame: static and received \u2713\n\nNow let me identify violations:\n\n**Violation 1**: /detections topic publishing at 0.0 Hz, below the manifest minimum of 20 Hz\n\n\n- This indicates a potential performance issue with the object_detector's publishing capability\n- Need to investigate why this node isn't generating detection data as expected\n\n**Violation 2**: /grasp_pose topic publishing at 0.0 Hz, below the manifest minimum of 20 Hz\n- Suggests grasp_planner may be experiencing similar performance constraints or resource limitations\n- Requires further investigation into grasp planning mechanisms and potential bottlenecks\n\n**QoS incompatibility between /camera/image publisher and subscriber needs immediate attention**. The mismatch in quality of service could potentially contribute to system-wide communication issues.",
+  "tool_calls": [
+   {
+    "id": "call_xjcjjnpc",
+    "function": {
+     "index": 0,
+     "name": "get_node_parameters",
+     "arguments": {
+      "node": "/object_detector"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_parameters",
+  "content": "{\"use_sim_time\": false}"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "Let me check the /object_detector node logs to understand why it's not publishing /detections at all.",
+  "tool_calls": [
+   {
+    "id": "call_jr1ek7ct",
+    "function": {
+     "index": 0,
+     "name": "get_node_logs",
+     "arguments": {
+      "node": "/object_detector"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_logs",
+  "content": "[WARN] New publisher discovered on topic '/camera/image', offering incompatible QoS. No messages will be received from it. Last incompatible policy: RELIABILITY"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "This is very revealing! The /object_detector node logs show that:\n1. It has a WARN about publishing to /camera/image with incompatible QoS\n2. Because of this QoS mismatch, it's not receiving messages from /camera_driver (which uses best_effort)\n3. This explains why /detections is at 0 Hz - the object_detector can't receive camera images, so it can't publish detections\n\nBut wait, let me also check what node is publishing to /grasp_pose and why that's at 0 Hz. Let me investigate the grasp_planner first.",
+  "tool_calls": [
+   {
+    "id": "call_oo0x56z9",
+    "function": {
+     "index": 0,
+     "name": "get_node_logs",
+     "arguments": {
+      "node": "/grasp_planner"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_logs",
+  "content": "[WARN] camera_optical_frame -> object transform does not exist"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "Interesting! The grasp_planner node is logging that it cannot find the camera_optical_frame -> object transform. This explains why /grasp_pose is at 0 Hz - there's a stale_tf issue here.\n\nBut wait, looking back at the frame age measurement: \"camera_optical_frame -> object never received\". That means the transform data was never received at all, not just that it's stale. But the fault type includes \"stale_tf\" which is defined as \"a moving frame's transform is older than its maximum age.\"\n\nLet me check what else could be causing this. Let me look at the object_detector's QoS configuration more carefully and also check if there are any issues with robot_state_publisher or other nodes that might provide the transforms.",
+  "tool_calls": [
+   {
+    "id": "call_gkc5eaea",
+    "function": {
+     "index": 0,
+     "name": "get_node_logs",
+     "arguments": {
+      "node": "/robot_state_publisher"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_logs",
+  "content": "no messages"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "The /robot_state_publisher has no logs, which is expected for a publisher that's just sending data without necessarily logging.\n\nLet me also check the arm_controller and grasp_planner parameters to understand the remapping situation better. But first, let me think about what I've found:\n\n1. **QoS mismatch**: /camera_driver publishes best_effort on /camera/image, but /object_detector requests reliable QoS. This is incompatible. The object_detector logs confirm this - it warns that new publishers on /camera/image with incompatible QoS will result in no messages received.\n\n2. **Cascade effect**: Because the object_detector can't receive camera images (due to QoS mismatch), its /detections publisher sends 0 Hz. This could be a symptom of the QoS mismatch, but I need to check if it's actually slow_publisher or if there's something else going on. Let me verify by checking if the object_detector is actually trying to publish when it can receive data...\n\n3. **Stale TF**: The grasp_planner cannot get the camera_optical_frame -> object transform because it was never received (per the frame age measurement). This causes /grasp_pose to be at 0 Hz - another symptom of stale_tf, but technically this is also a slow_publisher situation since grasping can't proceed without transforms.\n\nWait, I need to think about fault definitions more carefully:\n- **slow_publisher**: \"a node publishes below the minimum rate for a reason of its own, not because its input is slow.\"\n\nThe object_detector's 0 Hz on /detections could be due to:\n- Not receiving camera images (input is slow/missing) -> This would NOT be slow_publisher\n- An internal issue preventing publishing -> This WOULD be slow_publisher\n\nGiven the QoS mismatch prevents message reception, the 0 Hz rate on /detections is a SYMPTOM of the qos_mismatch fault, not independent slow_publisher.\n\nFor grasp_planner's 0 Hz on /grasp_pose:\n- The transform data for camera_optical_frame -> object was never received (per frame age measurement)\n\n\n- This suggests a stale_tf root cause affecting motion planning and grasp pose generation\n\nI'm investigating the potential root causes systematically, focusing on how these faults might interconnect across different nodes in the system.",
+  "tool_calls": [
+   {
+    "id": "call_pthny706",
+    "function": {
+     "index": 0,
+     "name": "get_node_parameters",
+     "arguments": {
+      "node": "/grasp_planner"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_parameters",
+  "content": "{\"use_sim_time\": false}"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "Let me also check arm_controller and robot_state_publisher parameters, but I think I have enough information now to form a diagnosis.\n\nBased on my analysis:\n\n1. **qos_mismatch fault**: /camera_driver publishes best_effort QoS on /camera/image, while /object_detector requests reliable QoS. The object_detector logs confirm it warns about incompatible QoS and won't receive messages from this publisher. This is a root cause.\n\n2. **stale_tf fault**: The camera_optical_frame -> object transform was never received (per frame age measurement). The grasp_planner logged that \"camera_optical_frame -> object transform does not exist.\" This is causing the /grasp_pose to be at 0 Hz - a symptom of stale_tf, but technically this should be classified as a root cause since the missing transform prevents grasp planning.\n\n3. **wrong_remap**? All nodes are under their expected names according to the measurements. No remapping issues found.\n\n4. **dead_node**? All five nodes are present and responding (according to the measurement). The object_detector is logging messages so it's not dead, just not receiving data due to QoS mismatch.\n\n5. **slow_publisher**? The /detections at 0 Hz is a symptom of qos_mismatch (object can't receive input), not an independent slow_publisher fault. Similarly, /grasp_pose at 0 Hz is a symptom of stale_tf.\n\nSo my root causes are:\n- qos_mismatch: Location = \"/camera_driver\" or \"/object_detector\"? The manifest says publishers on one side and subscribers on the other depart from the manifest. Looking at QoS in measurements: \" /camera/image: /camera_driver offers best_effort, /object_detector requests reliable: INCOMPATIBLE.\" This means the subscriber (/object_detector) departs from expected behavior (it expects best_effort since that's what the publisher provides), while the publisher is fine as declared. Wait no - looking at manifest for /camera/image: publishers [/camera_driver], subscribers [/object_detector]. The QoS in manifest says reliability: best_effort, durability: volatile. So both publisher and subscriber should have best_effort. But measurements show /object_detector requests reliable. So the subscriber departs from the manifest specification.\n\nActually wait, let me re-read the fault definition for qos_mismatch: \"a publisher and subscriber on one topic have incompatible QoS. Locate it at the side that departs from the manifest.\"\n\n\nThe object_detector is subscribing with wrong QoS (requests reliable instead of best_effort as declared in the manifest).\n\nFor stale_tf, the camera_optical_frame -> object transform was never received according to frame age measurement. The grasp_planner can't generate grasps without this data. I'm uncertain whether 0 Hz publishing rate makes it a slow_publisher or if stale_tf is more directly applicable here. Given the fault definitions and what's causing the failure, stale_tf seems most accurate since the root issue is the missing transform data preventing proper motion planning.\n\nI'll finalize with two root causes: qos_mismatch at /object_detector (wrong subscriber QoS) and stale_tf at /grasp_planner (can't find needed transforms). The object_detector isn't actually slow\u2014it's unable to receive data due to incompatible QoS. Similarly, grasp_pose publishing halts because transform information is inaccessible, making this a stale_tf symptom rather than a performance issue.",
+  "tool_calls": [
+   {
+    "id": "call_qmswfhb4",
+    "function": {
+     "index": 0,
+     "name": "get_node_parameters",
+     "arguments": {
+      "node": "/arm_controller"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_parameters",
+  "content": "{\"use_sim_time\": false}"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "Let me verify my diagnosis is correct by checking the arm_controller logs too to understand if there's any interaction issue.",
+  "tool_calls": [
+   {
+    "id": "call_4ye0xdqb",
+    "function": {
+     "index": 0,
+     "name": "get_node_logs",
+     "arguments": {
+      "node": "/arm_controller"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_logs",
+  "content": "no messages"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "The /arm_controller has no messages logged, which is expected for a subscriber-only node (it receives joint_states and tf but doesn't publish).\n\nNow let me formulate my final diagnosis:\n\n**Root causes:**\n\n1. **qos_mismatch**: Located at /object_detector (subscriber side) - the node requests RELIABLE QoS on /camera/image, but the manifest specifies best_effort QoS for this topic. The object_driver publishes with compatible best_effort QoS, but the subscriber's request doesn't match what was declared in the manifest.\n\n2. **stale_tf**: Located at /grasp_planner - the transform from camera_optical_frame to object is never received (per frame age measurement), causing grasp planning to fail. This is evidenced by the grasp_planner log \"camera_optical_frame -> object transform does not exist.\"\n\n**Unexplained:**\n- The 0 Hz rate on /detections and /grasp_pose are symptoms, not root causes themselves\n- There's no evidence of slow_publisher faults (the zero rates are caused by missing data due to other faults)\n\nWait, let me double-check the qos_mismatch location. According to the fault definition: \"a publisher and subscriber on one topic have incompatible QoS. Locate it at the side that departs from the manifest.\"\n\nManifest says /camera/image has reliability: best_effort. This means both publisher and subscriber should use best_effort. But measurements show /object_detector requests reliable (not matching manifest). So /object_detector departs from manifest - it's the subscriber side with wrong QoS request.\n\nActually, I realize I might have confused myself. Let me re-read: \"Publishers and subscribers of a topic, with their QoS\" was described in get_topic_endpoints function, but the measurements already tell us what we need:\n\n\"/camera/image: /camera_driver offers best_effort, /object_detector requests reliable: INCOMPATIBLE.\"\n\n\nThe manifest declares RELIABLE and VOLATILE for both publisher and subscriber. The actual measurement shows a mismatch: publisher uses RELIABILITY (matching manifest) while subscriber also claims RELIABLE, but the system reports an incompatibility issue with best_effort. I'll investigate further to determine which party truly diverges from the declared specification.\n\nThe node logs reveal a critical QoS configuration problem preventing proper message reception. I'll focus on diagnosing this specific incompatibility systematically.",
+  "tool_calls": [
+   {
+    "id": "call_6fosy7qt",
+    "function": {
+     "index": 0,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/camera/image"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/camera_driver\", \"publisher_qos\": \"best_effort, volatile\", \"subscribers\": \"/object_detector\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "Perfect! This confirms:\n- Manifest says reliability: best_effort for both publisher and subscriber\n- Measurement shows /camera_driver uses best_effort (matches manifest)\n- Measurement shows /object_detector uses reliable (departs from manifest which expects best_effort)\n\nSo the qos_mismatch location is at /object_detector (the subscriber side that departs from manifest).\n\nNow let me finalize my diagnosis:\n\n**Root causes:**\n1. **qos_mismatch** at `/object_detector`: The subscriber requests RELIABLE QoS but manifest specifies BEST_EFFORT for this topic pair. Evidence: The object_detector logs \"New publisher discovered on topic '/camera/image', offering incompatible QoS. No messages will be received from it.\"\n\n2. **stale_tf** at `/grasp_planner`: The transform camera_optical_frame -> object was never received (frame age measurement shows \"never received\"). Evidence: grasp_planner log \"camera_optical_frame -> object transform does not exist.\" The frame age confirms no transform data was received within the 0.5s window, making it essentially stale/non-existent.\n\n**Unexplained:** None - both symptoms (0 Hz rates) are explained by these root causes.\n\nWait, let me reconsider one thing: For qos_mismatch, should the location be \"/camera_driver\" or \"/object_detector\"? \n\nRe-reading: \"Locate it at the side that departs from the manifest.\"\n- Manifest for /camera/image specifies reliability: best_effort (for both publisher and subscriber)\n- Publisher uses best_effort (matches manifest)\n- Subscriber uses reliable (does NOT match manifest)\n\nSo the subscriber (/object_detector) is the one departing from manifest. The location should be \"/object_detector\".\n\nBut wait, could it also be framed as \"/camera_driver\" because the system as a whole has an incompatible QoS pair? Let me re-read... \"a publisher and subscriber on one topic have incompatible QoS.\" It says locate at \"the side that departs from the manifest.\" Since the manifest declares best_effort and the subscriber requested reliable, it's the subscriber departing. \n\nI'm uncertain about the exact interpretation of this rule. The manifest specifies best_effort for both parties, but each component has its own QoS configuration. The root cause seems to be the fundamental incompatibility between publisher and subscriber settings, which prevents proper message delivery.\n\nThe object_detector is likely requesting more robust message handling than the camera_driver can provide, creating a mismatch in quality of service expectations.",
+  "tool_calls": [
+   {
+    "id": "call_f7bcfp7e",
+    "function": {
+     "index": 0,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/detections"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/object_detector\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/grasp_planner\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "Good, /detections looks fine in terms of QoS compatibility.\n\nNow let me verify grasp_pose QoS:",
+  "tool_calls": [
+   {
+    "id": "call_tobxkbpf",
+    "function": {
+     "index": 0,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/grasp_pose"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/grasp_planner\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/arm_controller\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "thinking": "Good, /grasp_pose is QoS compatible. The issue there is the stale_tf preventing any data from being published/received properly.\n\nNow let me finalize my diagnosis:\n\n**Root causes:**\n1. **qos_mismatch**: `/object_detector` - subscriber departs from manifest (manifest specifies best_effort, but node requests reliable). This explains why /camera/image messages aren't received by object_detector.\n2. **stale_tf**: `/grasp_planner` - transform camera_optical_frame -> object never received (frame age measurement: \"never received\"). The grasp_planner logs this as it cannot compute transforms needed for grasp planning.\n\n**Unexplained:** None - the 0 Hz publishing rates on /detections and /grasp_pose are symptoms of these root causes, not independent faults.\n\nActually wait, I need to double-check my understanding of what \"the side that departs from the manifest\" means more carefully:\n- For qos_mismatch fault type description says: \"a publisher and subscriber on one topic have incompatible QoS. Locate it at the side that departs from the manifest.\"\n- Manifest for /camera/image has reliability: best_effort (this describes what QoS SHOULD be used)\n- Actual deployment: publisher uses best_effort, subscriber uses reliable\n- The subscriber is using RELIABLE when manifest says BEST_EFFORT - so subscriber departs from manifest\n\nThis makes sense. Location = \"/object_detector\" as the side that's using wrong QoS.\n\nFinal diagnosis:\nroot_causes = [\n  {\"fault_type\": \"qos_mismatch\", \"location\": \"/object_detector\", \"explains\": [\"/camera/image publishing below minimum rate\"], \"evidence\": \"Subscriber requests RELIABLE QoS while manifest specifies BEST_EFFORT; object_detector logs warning about incompatible QoS\"},\n  {\"fault_type\": \"stale_tf\", \"location\": \"/grasp_planner\", \"explains\": [\"/grasp_pose publishing below minimum rate\"], \"evidence\": \"Transform camera_optical_frame -> object never received per frame age measurement; grasp_planner logs transform not existing\"}\n]\n\nunexplained = []\n\nWait, I need to check what violations these explain:\n- qos_mismatch explains the fact that /object_detector can't receive messages from /camera_driver due to QoS incompatibility\n- stale_tf explains why grasp_planner's inputs (transform) are missing, causing it to not publish /grasp_pose\n\nThe measurements say sending rate for /detections is 0 Hz and /grasp_pose is 0 Hz. The qos_mismatch causes the object_detector to receive no camera images, so it publishes nothing at 0 Hz. The stale_tf causes grasp_planner to have no input transforms, so it also publishes nothing at 0 Hz.\n\nActually wait - I should verify what violation exists per the manifest. Let me think about this more carefully:\n\nViolations are defined in the manifest constraints:\n- For /camera/image with min_rate_hz: 25 - publisher rate is 30 Hz, subscriber is receiving nothing due to QoS mismatch (not a rate issue per se)\n- For /detections with min_rate_hz: 20 - publisher rate is 0 Hz, VIOLATION!\n- For /grasp_pose with min_rate_hz: 20 - publisher rate is 0 Hz, VIOLATION!\n\nSo the violations are:\n1. /detections publishing at 0 Hz (below 20 Hz minimum)\n2. /grasp_pose publishing at 0 Hz (below 20 Hz minimum)\n\nWhich root causes explain these?\n- qos_mismatch at /object_detector explains why /camera/image messages aren't received, leading to no detections being generated/published -> explains /detections violation\n- stale_tf at /grasp_planner explains why transforms are missing, preventing grasp planning and output publication -> explains /grasp_pose violation\n\nThis all fits together. Let me submit this diagnosis.",
+  "tool_calls": [
+   {
+    "id": "call_ff01sqgd",
+    "function": {
+     "index": 0,
+     "name": "submit_diagnosis",
+     "arguments": {
+      "root_causes": [
+       {
+        "evidence": "Subscriber /object_detector requests RELIABLE QoS while manifest specifies BEST_EFFORT; object_detector logs warning about incompatible QoS preventing message reception",
+        "explains": [
+         "/detections publishing below minimum rate (0 Hz vs 20 Hz)",
+         "/camera/image subscriber receiving no messages"
+        ],
+        "fault_type": "qos_mismatch",
+        "location": "/object_detector"
+       },
+       {
+        "evidence": "Transform camera_optical_frame -> object never received per frame age measurement; grasp_planner logs transform does not exist preventing grasp planning",
+        "explains": [
+         "/grasp_pose publishing below minimum rate (0 Hz vs 20 Hz)"
+        ],
+        "fault_type": "stale_tf",
+        "location": "/grasp_planner"
+       }
+      ],
+      "unexplained": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "submit_diagnosis",
+  "content": "ok"
+ }
+]

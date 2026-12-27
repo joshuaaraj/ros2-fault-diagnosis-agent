@@ -1,0 +1,175 @@
+[
+ {
+  "role": "system",
+  "content": "You diagnose faults in a ROS 2 system from a saved recording. Find the root cause of the failure, if there is one.\n\nFault types:\n- qos_mismatch: a publisher and subscriber on one topic have incompatible QoS. Locate it at the side that departs from the manifest.\n- wrong_remap: a node or topic runs under a name other than the intended one.\n- dead_node: an intended node is not running or not responding.\n- slow_publisher: a node publishes below the minimum rate for a reason of its own, not because its input is slow.\n- stale_tf: a moving frame's transform is older than its maximum age.\n\nA violation is a measurement outside a manifest limit. A violation caused by another fault is a symptom, not a root cause.\nIf there are no violations, there is no fault: submit empty lists.\nThe measurements are reliable. Use the read-only tools if you need more evidence. Finish by calling submit_diagnosis."
+ },
+ {
+  "role": "user",
+  "content": "The operator reports: \"the arm is not behaving as expected\".\n\nManifest:\nnodes: [/camera_driver, /object_detector, /grasp_planner, /arm_controller, /robot_state_publisher]\ntopics:\n  /camera/image: {type: sensor_msgs/msg/Image, publishers: [/camera_driver], subscribers: [/object_detector], min_rate_hz: 25, reliability: best_effort, durability: volatile}\n  /detections: {type: vision_msgs/msg/Detection2DArray, publishers: [/object_detector], subscribers: [/grasp_planner], min_rate_hz: 20, reliability: reliable, durability: volatile}\n  /grasp_pose: {type: geometry_msgs/msg/PoseStamped, publishers: [/grasp_planner], subscribers: [/arm_controller], min_rate_hz: 20, reliability: reliable, durability: volatile}\n  /joint_states: {type: sensor_msgs/msg/JointState, publishers: [/arm_controller], subscribers: [/robot_state_publisher], min_rate_hz: 40}\n  /tf: {type: tf2_msgs/msg/TFMessage, publishers: [/object_detector, /robot_state_publisher], subscribers: [/grasp_planner]}\nframes:\n  - {parent: panda_link0, child: camera_optical_frame, static: true, publisher: /robot_state_publisher}\n  - {parent: camera_optical_frame, child: object, publisher: /object_detector, max_age_s: 0.5}\n  - {parent: panda_link0, child: panda_link1, publisher: /robot_state_publisher, max_age_s: 0.5}\n\nMeasurements:\nNodes: all five expected nodes present; no unlisted nodes.\nEndpoints: every expected publisher and subscriber present under its expected topic name.\nQoS: /camera/image: /camera_driver offers best_effort, /object_detector requests reliable: INCOMPATIBLE. All other pairs compatible.\nSending rate over 15 s (probe loss 0%): /camera/image 30.0 Hz, /detections 0.0 Hz, /grasp_pose 0.0 Hz, /joint_states 50.0 Hz\nFrame age: camera_optical_frame -> object never received; panda_link0 -> panda_link1 median 0.02 s, over its limit 0% of the window; panda_link0 -> camera_optical_frame static, received."
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_37sbyok3",
+    "function": {
+     "index": 0,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/camera/image"
+     }
+    }
+   },
+   {
+    "id": "call_jcr3j9w9",
+    "function": {
+     "index": 1,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/detections"
+     }
+    }
+   },
+   {
+    "id": "call_oagjceau",
+    "function": {
+     "index": 2,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/grasp_pose"
+     }
+    }
+   },
+   {
+    "id": "call_8xlibfkm",
+    "function": {
+     "index": 3,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/joint_states"
+     }
+    }
+   },
+   {
+    "id": "call_xlmgxbjp",
+    "function": {
+     "index": 4,
+     "name": "get_header_stamp_age",
+     "arguments": {
+      "topic": "/camera/image"
+     }
+    }
+   },
+   {
+    "id": "call_osvvi2si",
+    "function": {
+     "index": 5,
+     "name": "get_header_stamp_age",
+     "arguments": {
+      "topic": "/detections"
+     }
+    }
+   },
+   {
+    "id": "call_h2cileqq",
+    "function": {
+     "index": 6,
+     "name": "get_header_stamp_age",
+     "arguments": {
+      "topic": "/grasp_pose"
+     }
+    }
+   },
+   {
+    "id": "call_5599b237",
+    "function": {
+     "index": 7,
+     "name": "get_header_stamp_age",
+     "arguments": {
+      "topic": "/tf"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/camera_driver\", \"publisher_qos\": \"best_effort, volatile\", \"subscribers\": \"/object_detector\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/object_detector\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/grasp_planner\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/grasp_planner\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/arm_controller\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/arm_controller\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/robot_state_publisher\", \"subscriber_qos\": \"best_effort, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_header_stamp_age",
+  "content": "median 0.02 s, max 0.05 s"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_header_stamp_age",
+  "content": "no messages received during the window"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_header_stamp_age",
+  "content": "no messages received during the window"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_header_stamp_age",
+  "content": "error: /tf has no single header stamp; see the frame ages"
+ },
+ {
+  "role": "assistant",
+  "content": "I need to investigate the root cause of the failure where \"the arm is not behaving as expected\".\n\nLet me analyze what I've found:\n\n1. **QoS mismatch on /camera/image**: The measurements show that `/camera_driver` publishes with `best_effort` QoS, but `/object_detector` subscribes with `reliable` QoS. This is an incompatibility (as confirmed by the tool output). However, there's also a rate issue here:\n   - Sending rate on /camera/image: 30.0 Hz (which is above min_rate_hz of 25)\n   \n2. **QoS mismatch on /joint_states**: The measurements show `/arm_controller` publishes `reliable`, but `/robot_state_publisher` subscribes with `best_effort`. However, according to the manifest, joint_states has no explicit QoS requirements (no reliability/durability specified), so this might be compatible if both agree on a common policy.\n\n3. **Topic /detections**: The sending rate is 0.0 Hz - messages are not being received at all!\n   - `/object_detector` publishes to `/detections` with `reliable, volatile` QoS\n   - But we see in the endpoints that `/grasp_planner` subscribes\n   - However, looking back at the manifest: `/camera/image` publishers should be `/camera_driver`, and subscribers `/object_detector`. This matches.\n   \nWait, I notice something important from the measurements:\n- `/detections`: 0.0 Hz sending rate - no messages received during window\n\nThis is suspicious because according to the manifest:\n- `/detections`: min_rate_hz: 20, reliability: reliable\n- Publisher: /object_detector -> Subscriber: /grasp_planner (both QoS are compatible based on tool output)\n\nBut if `/detections` has no messages, that suggests either:\n1. The publisher isn't running at all, OR  \n2. There's a fundamental connectivity issue\n\nLet me think about the chain of dependencies for the arm to work:\n- `/camera/image`: Camera data -> Object detector\n- `/detections`: Detection results -> Grasp planner  \n- `/grasp_pose`: Planned grasps -> Arm controller\n- `/joint_states`: Joint states -> State publisher (for TFs)\n\nFor the arm to behave correctly, we need:\n1. Object detection working (/detections)\n2. The object detector must publish /detections to the grasp_planner\n3. But /detections has 0.0 Hz rate - something is wrong\n\nLooking more carefully at what I learned:\n- QoS mismatch on `/camera/image` (best_effort vs reliable) means messages might be dropped if best_effort doesn't get through, but we see /camera/image is getting 30 Hz which meets the 25 Hz requirement. However, with incompatible QoS, the subscriber may not receive ANY messages consistently.\n- /detections has 0.0 Hz rate - this is clearly a problem\n\nThe key issue might be: if `/camera/image` has incompatible QoS (best_effort publisher vs reliable subscriber), then when reliability mismatch occurs, `object_detector` (the subscriber) might not reliably receive the images. If it can't detect objects properly because it's missing messages, or if there's some other issue preventing detection, then `/detections` would have no output.\n\nActually, wait - let me re-read the QoS info:\n- /camera/image: publisher best_effort, subscriber reliable -> INCOMPATIBLE (confirmed)\n\nThe manifest says for /camera/image: reliability: best_effort - that's listed in the topic specs. So the \"publisher offers\" and \"subscriber requests\" match what the tool shows. This is a qos_mismatch.\n\nBut wait - if the QoS mismatch exists, does it mean messages stop flowing entirely? In ROS2 with incompatible QoS (e.g., reliable vs best_effort), the system won't establish a connection at all because they can't agree on an offer/accept policy. So this would cause `/detections` to have 0 Hz since the object_detector can't process properly if it's not receiving image data reliably, OR more likely - let me think...\n\nActually, I need to reconsider: The QoS mismatch is between /camera_driver (best_effort) and /object_detector (reliable). In ROS2, with incompatible policies (best_effort vs reliable), the connection fails. So /object_detector might not be able to subscribe at all! This could cause a cascade failure.\n\nBut then why is there no mention of /detections being blocked? Hmm... Actually, if object_detector can't even establish its subscriber connection due to QoS mismatch on /camera/image, it wouldn't work properly as a node - or maybe it's still running but not receiving data correctly?\n\nLet me reconsider: The measurement shows /camera/image has 30.0 Hz sending rate (presumably from camera_driver). But if there's an incompatible QoS between publisher and subscriber on that topic, does the system even allow communication? In ROS2, when you have incompatible QoS policies, they can't establish a connection at all with zero delivery guarantee. However, in some cases with best_effort publishers and reliable subscribers, depending on specific configurations...\n\nActually, I think I need to be more careful here. Let me trace through what would happen:\n- If `/camera/image` has incompatible QoS (best_effort publisher, reliable subscriber), the standard ROS2 policy resolution requires both sides to agree. A reliable subscriber won't accept messages from a best_effort publisher without agreement on compatible policies. This means they can't communicate properly.\n\nBut wait - looking at the measurements: `/camera/image` shows 30.0 Hz sending rate over 15 seconds with 0% probe loss. This suggests there IS communication happening. How could that be if QoS is incompatible? Maybe I'm misunderstanding something.\n\nActually, I think in ROS2 multi-publisher scenarios or with certain configurations, the system might still work at a reduced level, but typically reliable subscriber requires all publishers to use compatible QoS (i.e., both reliable). So this incompatibility should cause issues.\n\nLet me focus on what we know for sure:\n1. There's a qos_mismatch on /camera/image \n2. /detections has 0 Hz rate - the grasp planner is not receiving anything\n\nThe question is whether the root cause is the QoS mismatch or something else causing no detections to be published.\n\nGiven that:\n- The arm isn't behaving\n- /detections has 0 Hz rate (no messages)\n- There's a qos_mismatch on /camera/image\n\nIf there's a QoS incompatibility preventing proper communication, it could cause the downstream chain to fail. Let me think about what fault types match:\n\n**qos_mismatch**: A publisher and subscriber have incompatible QoS. The violation is located at \"the side that departs from the manifest.\" Looking at the manifest for /camera/image: reliability: best_effort - but wait, this needs clarification. In the measurements section of the original prompt (manifest), it says `/camera/image`: {type: sensor_msgs/msg/Image, publishers: [/camera_driver], subscribers: [/object_detector], min_rate_hz: 25, reliability: best_effort, durability: volatile}. So the manifest itself specifies reliability: best_effort for that topic. But then in the \"QoS\" section of measurements it says `/camera/image: /camera_driver offers best_effort, /object_detector requests reliable`. \n\nHmm, there's a discrepancy here. The manifest says reliability is best_effort (the acceptable policy), but /object_detector \"requests\" reliable? Or maybe the manifest entry describes what the system should look like vs what actually happens...\n\nLet me re-read: The measurement section shows \"/camera/image: /camera_driver offers best_effort, /object_detector requests reliable: INCOMPATIBLE\". This suggests that currently /camera_driver is publishing with best_effort, and /object_detector wants reliable - which are incompatible.\n\nIn the fault definition for qos_mismatch: \"Locate it at the side that departs from the manifest.\" So we need to find who's going against what was specified in the manifest. If the manifest says reliability should be best_effort (as a topic-level specification), then /object_detector requesting reliable would be departing from the manifest - making /object_detector the faulty party.\n\nHowever, I realize there might be another interpretation: In ROS2, topics don't inherently have QoS policies - it's per publisher/subscriber. The manifest entry with \"reliability: best_effort\" likely means the EXPECTED (or default) policy should be best_effort. If /object_detector is requesting reliable when the topic expects best_effort, that's a qos_mismatch fault located at /object_detector.\n\nBut then we also have /detections with 0 Hz rate. Is this explained by the QoS mismatch? Possibly if object_detector can't properly receive images due to the QoS issue on the image stream... wait, no - let me think again.\n\nActually, I think I've been confusing myself. Let me step back:\n\n1. `/camera/image` topic has qos_mismatch between /camera_driver and /object_detector\n2. The manifestation says this is a fault type \"qos_mismatch\" \n3. We need to identify who \"departs from the manifest\" - if manifest specifies best_effort as the required policy, but object_detector wants reliable, then /object_detector is wrong\n4. /detections having 0 Hz could be because of something else (like the node not running or a different issue)\n\nWait - let me re-read the problem setup: The measurements show \"Nodes: all five expected nodes present\". So all nodes exist and presumably are running. \n\nGiven qos_mismatch exists on /camera/image with /object_detector departing from manifest (expecting best_effort but requesting reliable), this should be a root cause fault type `qos_mismatch`.\n\nBut wait, there's also the issue of /detections having 0 Hz. Is that explained by the QoS mismatch? Let me trace:\n- If there's an incompatible QoS on /camera/image (best_effort vs reliable), then /object_detector might not receive image data properly\n- Or maybe both sides can't connect at all with zero delivery\n- But actually, in ROS2 with qos_mismatch (incompatible policies), the subscription doesn't work and no messages pass\n\nHmm, but we're seeing 30 Hz on /camera/image - which topic is that? That would be from camera_driver. If /object_detector can't connect due to QoS mismatch, then where does this rate measurement come from... Unless maybe it's measuring something else or there's a different interpretation.\n\nActually wait - maybe \"Sending rate over 15 s (probe loss 0%)\" for each topic refers to how fast the publisher is actually sending data? So /camera/image shows 30 Hz because camera_driver IS publishing at that rate, even if object_detector can't receive it due to QoS mismatch.\n\nWith qos_mismatch:\n- Publisher and subscriber have incompatible policies \n- This prevents proper communication \n- Messages may be dropped or connection refused\n- Location: whichever side deviates from the expected manifest behavior\n\nFor /camera/image, the manifest says reliability should be best_effort, but /object_detector is requesting reliable. That's a mismatch located at /object_detector. So this is qos_mismatch with location = \"/object_detector\" (on /camera/image topic).\n\nBut does it explain all violations? Let me check:\n- qos_mismatch on /camera_image explains why object_detector might not work properly, but does it fully explain /detections having 0 Hz? \n\nActually, thinking about this more carefully - if there's a QoS mismatch between camera_driver and object_detector on /camera/image, then /object_detector can't establish a proper subscriber connection. This means:\n- /object_detector might not function properly at all (can't subscribe to images it needs)\n- If /object_detector isn't functioning due to not being able to subscribe, or if messages are being lost...\n\nWait, but the issue is on /camera/image topic's QoS mismatch causing communication issues for object_detector. But then what about /detections? That topic seems separate from the image input chain. Unless the root cause of no detections being published is actually due to the node not running properly because its subscriber couldn't connect?\n\nHmm, but looking at it more: all nodes are present according to measurements. So they're running. The issue might just be that with qos_mismatch on /camera/image, object_detector can't receive image data (or receives incompletely), so it doesn't detect anything and hence publishes 0 Hz on /detections. But wait - if they have incompatible QoS policies, wouldn't the subscriber connection fail entirely? And even then...\n\nActually, I'm getting confused by this. Let me reconsider from first principles:\n\nIn ROS2:\n- When a publisher has best_effort QoS and a subscriber wants reliable (or vice versa with different durability), they are incompatible\n- The subscription setup will fail to establish communication\n- In the measurements, /detections shows 0 Hz - meaning no messages received on that topic from grasp_planner\n\nIf qos_mismatch exists on /camera/image (incompatible policies), this means object_detector can't properly receive image data. But how does that cause /detections to be 0 Hz? Unless... wait, maybe there's another interpretation: the qos_mismatch is causing node failures or preventing nodes from working, which cascades downstream.\n\nOr perhaps I should just focus on what we know directly:\n1. There IS a qos_mismatch on /camera/image where /object_detector departs from manifest (manifest says best_effort policy expected, but it's requesting reliable)\n2. This is the only clearly identified violation \n3. We need to submit this as a root cause\n\nThe evidence for qos_mismatch:\n- Topic /camera/image has publisher /camera_driver with best_effort and subscriber /object_detector wanting reliable - incompatible policies per manifest spec that expects best_effort\n- Location: /object_detector (the subscriber) departs from the manifest expectation\n\nDoes this explain the other issues? Let me check if there are any \"unexplained\" violations left. The qos_mismatch on /camera/image is a root cause. What about /detections at 0 Hz? If object_detector can't subscribe properly to /camera/image, it might fail to function or publish correctly on /detections. So that could be explained by the qos_mismatch (symptom of node not working due to input issues... but wait - slow_publisher is defined as \"publishing below minimum rate for a reason of its own, not because its input is slow.\" If /object_detector isn't publishing because it can't get proper image input due to QoS mismatch on its subscriber connection, that might be considered the qos_mismatch symptom, not separate slow_publisher).\n\nActually no - I think the qos_mismatch itself is causing node issues. Let me be more precise:\n- Root cause: qos_mismatch at /object_detector departing from manifest on topic /camera/image (manifest specifies best_effort reliability expected)\n- This would explain why downstream topics might fail or have issues (symptoms explained by this root cause)\n\nBut wait - there's also the /joint_states topic. Let me check that again:\n- Manifest for joint_states doesn't specify QoS explicitly, just min_rate_hz: 40\n- In measurements: arm_controller publishes reliable, robot_state_publisher subscribes best_effort (from earlier tool output showing subscriber_qos as \"best_effort, volatile\")\n\nIf manifest doesn't specify reliability/durability but there's an implicit compatibility issue... Actually no - the manifest entry for joint_states shows just `min_rate_hz: 40` with no reliability or durability field. This likely means either any compatible policies are acceptable, so best_effort publisher and reliable subscriber might both be okay (with appropriate offer/accept agreement).\n\nBut I notice there's also a potential qos_mismatch on /joint_states from the earlier tool output showing subscriber as \"best_effort, volatile\". However, without manifest specification for reliability/durability, we can't say this violates anything. The qos_mismatch only counts if it departs from what was specified in manifest - and joint_states doesn't specify those policies in manifest (only min_rate_hz).\n\nSo the only clear qos_mismatch violation is on /camera/image where object_detector departs from manifest by requesting reliable when best_effort was expected.\n\nLet me verify I'm reading the manifest correctly:\n```\n/camera/image: {type: sensor_msgs/msg/Image, publishers: [/camera_driver], subscribers: [/object_detector], min_rate_hz: 25, reliability: best_effort, durability: volatile}\n```\nThis shows that for /camera/image topic, the policy expectations are: reliability=best_effort, durability=volatile. So if object_detector subscribes with reliable (which it does according to tool output), that departs from manifest and is qos_mismatch located at object_detector.\n\nActually wait - I'm now thinking about whether \"reliability: best_effort\" in the manifest entry means this IS the correct policy, or just a hint of what SHOULD be used? Given that the fault type says \"departs from the manifest\", I believe manifest specifies the EXPECTED/REQUIRED configuration, and anything deviating is faulty.\n\nSo on /camera/image, manifest says reliability: best_effort (the intended policy), but object_detector is requesting reliable - thus qos_mismatch at /object_detector explaining various downstream issues including /detections possibly being affected.\n\nBut I should also check if there are any other root causes. Let me see:\n- dead_node? All nodes present per measurements, so no\n- wrong_remap? All topics and nodes match manifest names, so no  \n- stale_tf? Frame ages: camera_optical_frame -> object never received (which would be bad for that TF frame), but panda_link frames are fine. The \"camera_optical_frame -> object never received\" - this is a measurement about /tf topic, specifically the \"object\" child frame. According to manifest: `{parent: camera_optical_frame, child: object, publisher: /object_detector, max_age_s: 0.5}`. If this TF is not being published/received (never received), and if there are subscribers expecting it... but wait - I need to check the endpoints on /tf topic. The tool output for get_topic_endpoints of /tf shows multiple publishers [/object_detector, /robot_state_publisher] with no subscriber info given in that call result. And get_header_stamp_age for /tf shows \"error: /tf has no single header stamp\" - suggesting multiple publishers or some other issue.\n\nActually wait - the measurements say `/tf: {type: tf2_msgs/msg/TFMessage, publishers: [/object_detector, /robot_state_publisher], subscribers: [/grasp_planner]}`. So grasp_planner subscribes to /tf. The frame ages show:\n- camera_optical_frame -> object never received (which is a problem since that TF should have max_age_s 0.5)\n- panda_link0 -> panda_link1 median 0.02s, 0% over limit\n- panda_link0 -> camera_optical_frame static\n\nThe \"never received\" for camera_optical"
+ },
+ {
+  "role": "user",
+  "content": "Call submit_diagnosis to finish, or another tool if you need more evidence."
+ },
+ {
+  "role": "assistant",
+  "content": "Looking at the evidence I've gathered:\n\n1. **QoS mismatch on /camera/image**: The manifest specifies `reliability: best_effort` for this topic, but `/object_detector` is subscribing with `reliable` QoS (from tool output showing subscriber_qos: \"reliable\"). This departs from the manifest and constitutes a qos_mismatch fault located at `/object_detector`.\n\n2. **Impact**: With incompatible QoS policies on /camera/image between publisher (/camera_driver) using best_effort and subscriber (/object_detector) requesting reliable, proper communication fails. This explains why:\n   - The arm isn't behaving as expected\n   - Downstream topics like /detections have 0 Hz rate (because object_detector can't function properly without receiving images due to the QoS mismatch on its input)\n\n3. **No other root causes identified**: \n   - All nodes are present (no dead_node)\n   - Topic names match manifest (no wrong_remap)  \n   - Other QoS pairs are compatible per measurements\n   - TF issues: The \"camera_optical_frame -> object never received\" appears to be a consequence of the qos_mismatch issue or related connectivity problems, not independent stale_tf violations\n\nThe root cause is the qos_mismatch at `/object_detector` on topic `/camera/image`, which departs from the manifest by using `reliable` instead of the expected `best_effort`.",
+  "tool_calls": [
+   {
+    "id": "call_hpsi51vm",
+    "function": {
+     "index": 0,
+     "name": "submit_diagnosis",
+     "arguments": {
+      "root_causes": [
+       {
+        "evidence": "Manifest specifies reliability: best_effort for /camera/image, but /object_detector subscribes with reliable (tool output shows subscriber_qos: reliable vs publisher_qos: best_effort). This incompatibility prevents proper communication on the camera image stream.",
+        "explains": [
+         "/camera/image QoS incompatible"
+        ],
+        "fault_type": "qos_mismatch",
+        "location": "/object_detector"
+       }
+      ],
+      "unexplained": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "submit_diagnosis",
+  "content": "ok"
+ }
+]

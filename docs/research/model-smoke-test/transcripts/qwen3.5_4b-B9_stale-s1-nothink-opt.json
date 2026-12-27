@@ -1,0 +1,217 @@
+[
+ {
+  "role": "system",
+  "content": "You diagnose faults in a ROS 2 system from a saved recording. Find the root cause of the failure, if there is one.\n\nFault types:\n- qos_mismatch: a publisher and subscriber on one topic have incompatible QoS. Locate it at the side that departs from the manifest.\n- wrong_remap: a node or topic runs under a name other than the intended one.\n- dead_node: an intended node is not running or not responding.\n- slow_publisher: a node publishes below the minimum rate for a reason of its own, not because its input is slow.\n- stale_tf: a moving frame's transform is older than its maximum age.\n\nA violation is a measurement outside a manifest limit. A violation caused by another fault is a symptom, not a root cause.\nIf there are no violations, there is no fault: submit empty lists.\nThe measurements are reliable. Use the read-only tools if you need more evidence. Finish by calling submit_diagnosis."
+ },
+ {
+  "role": "user",
+  "content": "The operator reports: \"the arm is not behaving as expected\".\n\nManifest:\nnodes: [/camera_driver, /object_detector, /grasp_planner, /arm_controller, /robot_state_publisher]\ntopics:\n  /camera/image: {type: sensor_msgs/msg/Image, publishers: [/camera_driver], subscribers: [/object_detector], min_rate_hz: 25, reliability: best_effort, durability: volatile}\n  /detections: {type: vision_msgs/msg/Detection2DArray, publishers: [/object_detector], subscribers: [/grasp_planner], min_rate_hz: 20, reliability: reliable, durability: volatile}\n  /grasp_pose: {type: geometry_msgs/msg/PoseStamped, publishers: [/grasp_planner], subscribers: [/arm_controller], min_rate_hz: 20, reliability: reliable, durability: volatile}\n  /joint_states: {type: sensor_msgs/msg/JointState, publishers: [/arm_controller], subscribers: [/robot_state_publisher], min_rate_hz: 40}\n  /tf: {type: tf2_msgs/msg/TFMessage, publishers: [/object_detector, /robot_state_publisher], subscribers: [/grasp_planner]}\nframes:\n  - {parent: panda_link0, child: camera_optical_frame, static: true, publisher: /robot_state_publisher}\n  - {parent: camera_optical_frame, child: object, publisher: /object_detector, max_age_s: 0.5}\n  - {parent: panda_link0, child: panda_link1, publisher: /robot_state_publisher, max_age_s: 0.5}\n\nMeasurements:\nNodes: all five expected nodes present; no unlisted nodes.\nEndpoints: every expected publisher and subscriber present under its expected topic name.\nQoS: all pairs compatible\nSending rate over 15 s (probe loss 0%): /camera/image 30.0 Hz, /detections 30.0 Hz, /grasp_pose 0.0 Hz, /joint_states 50.0 Hz\nFrame age: camera_optical_frame -> object median 2.04 s, over its limit 100% of the window; panda_link0 -> panda_link1 median 0.02 s, over its limit 0% of the window; panda_link0 -> camera_optical_frame static, received."
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_rdx6yc4f",
+    "function": {
+     "index": 0,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/grasp_pose"
+     }
+    }
+   },
+   {
+    "id": "call_6qitmcwb",
+    "function": {
+     "index": 1,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/camera/image"
+     }
+    }
+   },
+   {
+    "id": "call_wxvmq321",
+    "function": {
+     "index": 2,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/detections"
+     }
+    }
+   },
+   {
+    "id": "call_uchqjkox",
+    "function": {
+     "index": 3,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/joint_states"
+     }
+    }
+   },
+   {
+    "id": "call_efngsbq0",
+    "function": {
+     "index": 4,
+     "name": "get_header_stamp_age",
+     "arguments": {
+      "topic": "/camera/image"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/grasp_planner\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/arm_controller\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/camera_driver\", \"publisher_qos\": \"best_effort, volatile\", \"subscribers\": \"/object_detector\", \"subscriber_qos\": \"best_effort, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/object_detector\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/grasp_planner\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/arm_controller\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/robot_state_publisher\", \"subscriber_qos\": \"best_effort, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_header_stamp_age",
+  "content": "median 0.02 s, max 0.05 s"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b1tljbj0",
+    "function": {
+     "index": 0,
+     "name": "get_topic_endpoints",
+     "arguments": {
+      "topic": "/tf"
+     }
+    }
+   },
+   {
+    "id": "call_8umducsa",
+    "function": {
+     "index": 1,
+     "name": "get_node_parameters",
+     "arguments": {
+      "node": "/arm_controller"
+     }
+    }
+   },
+   {
+    "id": "call_kvvd3nlx",
+    "function": {
+     "index": 2,
+     "name": "get_node_logs",
+     "arguments": {
+      "node": "/arm_controller",
+      "min_level": "ERROR"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_topic_endpoints",
+  "content": "{\"publishers\": \"/object_detector, /robot_state_publisher\", \"publisher_qos\": \"reliable, volatile\", \"subscribers\": \"/grasp_planner\", \"subscriber_qos\": \"reliable, volatile\"}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_parameters",
+  "content": "{\"use_sim_time\": false}"
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_logs",
+  "content": "no messages"
+ },
+ {
+  "role": "assistant",
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_2z598txz",
+    "function": {
+     "index": 0,
+     "name": "get_node_parameters",
+     "arguments": {
+      "node": "/grasp_planner"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_parameters",
+  "content": "{\"use_sim_time\": false}"
+ },
+ {
+  "role": "assistant",
+  "content": "Let me analyze the findings:\n\n**Violations found:**\n1. `/grasp_pose` topic: Sending rate 0.0 Hz vs min_rate_hz: 20 Hz - **symptom**, not root cause yet\n2. `camera_optical_frame -> object`: Median age 2.04 s vs max_age_s: 0.5 - This is a violation, **stale_tf**\n\nLet me check the QoS for /grasp_pose more carefully and understand why it's publishing at 0 Hz:",
+  "tool_calls": [
+   {
+    "id": "call_xuskeimi",
+    "function": {
+     "index": 0,
+     "name": "get_node_logs",
+     "arguments": {
+      "node": "/grasp_planner",
+      "min_level": "ERROR"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "get_node_logs",
+  "content": "[WARN] camera_optical_frame -> object transform is 2.0 s old; no target published"
+ },
+ {
+  "role": "assistant",
+  "content": "Now I understand the chain of events:\n\n1. The `/grasp_pose` topic has a sending rate of 0.0 Hz, meaning `/grasp_planner` is not publishing to it.\n2. Looking at `/grasp_pose`: publishers [/grasp_planner], subscribers [/arm_controller], both with compatible QoS (reliable, volatile).\n3. Looking at the logs from `/grasp_planner`: \"camera_optical_frame -> object transform is 2.0 s old; no target published\" - this explains why it's not publishing `/grasp_pose`.\n\nThe root cause is that `/grasp_planner` cannot publish because its input (the frame) is stale. The `camera_optical_frame -> object` transform has a median age of 2.04 seconds, which exceeds the max_age_s: 0.5 limit specified in the manifest for frames published by `/object_detector`.\n\nThis is a **stale_tf** fault at location `/object_detector` (the publisher of this frame). The root cause explains the violation of the minimum rate on `/grasp_pose`.",
+  "tool_calls": [
+   {
+    "id": "call_wvexwup4",
+    "function": {
+     "index": 0,
+     "name": "submit_diagnosis",
+     "arguments": {
+      "root_causes": [
+       {
+        "evidence": "camera_optical_frame -> object median age 2.04 s, over limit max_age_s: 0.5",
+        "explains": [
+         "/grasp_pose rate < min_rate_hz"
+        ],
+        "fault_type": "stale_tf",
+        "location": "/object_detector"
+       }
+      ],
+      "unexplained": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_name": "submit_diagnosis",
+  "content": "ok"
+ }
+]
