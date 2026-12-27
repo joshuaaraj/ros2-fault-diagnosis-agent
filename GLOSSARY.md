@@ -33,8 +33,12 @@ Said of a finding that fits the evidence but cannot be proven, usually because t
 _Avoid_: Possible, low confidence
 
 **Read-only**:
-Observing without changing the target system's behaviour. Subscribing is allowed; publishing, setting parameters, calling state-changing services and killing processes are not.
+Observing without changing what the target system does or holding it back. Subscribing is allowed if it can't block a publisher, and so are parameter calls that only read. Publishing to the target's topics, setting parameters, calling any other service, and inspecting or signalling its processes are not.
 _Avoid_: Passive
+
+**Recording**:
+Everything the tool observed in one window, saved once. Every diagnosis is made from a recording, never from the live system.
+_Avoid_: Bag, snapshot, log
 
 **Demo Pipeline**:
 The small pick-and-place-style system, written for this project, on which the whole benchmark runs.
