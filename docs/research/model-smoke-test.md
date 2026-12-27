@@ -58,7 +58,7 @@ With 28-30k tokens actually in a 32k context, all four newer models stayed on th
 
 - **`presence_penalty`:** Ollama ships `qwen3.5` with 1.5. Setting it to 0 raised its four rows from 18 to 30 correct out of 48. `ornith-1.5` ships without one.
 - **Structured output:** with a JSON schema in `format`, `gemma4`, `qwen3` and `ornith-1.5` returned valid JSON in all four combinations of thinking and tools. Neither `qwen3.5` size did in any: they returned prose, JSON of another shape, or nothing. This was one prompt per combination, and the cause wasn't investigated. Submitting through a tool call worked for every model.
-- **Combining a schema with tools** made `ornith-1.5` return an empty diagnosis at once on a case with a clear fault.
+- **Combining a schema with tools** made `ornith-1.5` return an empty diagnosis, without calling a tool, on a case with a clear fault.
 - **Thinking can use a whole turn:** both 9B models hit 4,096 tokens in some turns and returned nothing.
 - **Stopping:** some runs ended in plain text instead of a submit call. One reminder often fixed it. `tool_choice` can't force a call.
 
