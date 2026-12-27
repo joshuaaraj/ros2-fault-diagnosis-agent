@@ -20,8 +20,12 @@ _Avoid_: Source, trigger
 An optional, hand-written description of the intended system: its expected nodes, topics, rates, QoS and frames. It is trusted as the statement of intent, and anything it leaves out is not checked.
 _Avoid_: Config, baseline
 
+**Violation**:
+A failed check: a measured departure from the manifest, or an incompatibility the graph proves by itself. It can be explained as a root cause or a symptom, but the measurement stands either way.
+_Avoid_: Alert, anomaly, fault
+
 **Confirmed**:
-Said of a finding that the evidence proves. It covers only what is visible, such as "the expected node is absent", not the hidden reason behind it.
+Said of a finding that the evidence proves. It covers only what is visible, such as "the expected node is absent", not the hidden reason behind it. A confirmed fault can still be a symptom of another fault.
 _Avoid_: Certain, high confidence
 
 **Suspected**:
