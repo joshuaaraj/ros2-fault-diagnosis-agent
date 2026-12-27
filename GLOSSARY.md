@@ -72,6 +72,10 @@ _Avoid_: TF delay, old transform
 A repeatable benchmark case with a known answer: one fault, several faults, or none.
 _Avoid_: Test, example
 
+**Trial**:
+One launch of a scenario, giving one recording that every variant diagnoses.
+_Avoid_: Run, repeat
+
 **Healthy Run**:
 A scenario with no fault, used to measure false alarms.
 _Avoid_: Baseline, control
@@ -83,3 +87,7 @@ _Avoid_: Mode, baseline
 **Reference Model**:
 The stronger hosted model run once on the final benchmark, to separate "LLMs don't help" from "small local models are too weak".
 _Avoid_: Judge, oracle
+
+**Leak**:
+Information that reveals a scenario's answer and exists only because of the benchmark. Evidence that a real system would also show is not a leak.
+_Avoid_: Hint
