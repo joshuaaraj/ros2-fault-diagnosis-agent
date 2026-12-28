@@ -37,6 +37,7 @@ private:
   rclcpp::TimerBase::SharedPtr watchdog_;
   rclcpp::Time last_detections_;
   rclcpp::Time last_target_;
+  /// Why the latest detections gave no target.
   std::string problem_;
 };
 

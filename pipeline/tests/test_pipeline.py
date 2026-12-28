@@ -107,10 +107,11 @@ def test_planner_targets_the_object_in_the_arms_base_frame(seen):
 def test_arm_turns_its_base_towards_the_latest_target(seen):
     bearings = {target['stamp']: math.atan2(target['xyz'][1], target['xyz'][0])
                 for target in seen['targets']}
-    lowest = max(state['positions']['panda_joint2'] for state in seen['joint_states'])
+    # The larger this joint's angle, the lower the hand.
+    lowered = max(state['positions']['panda_joint2'] for state in seen['joint_states'])
     checked = set()
     for state in seen['joint_states']:
-        if state['positions']['panda_joint2'] < lowest - 1e-6:
+        if state['positions']['panda_joint2'] < lowered - 1e-6:
             continue
         # The arm last took a target when it began to descend, 1.25 to 1.75 s ago.
         if state['stamp'] - min(bearings) < 2e9:
@@ -172,6 +173,8 @@ def test_cycle_count_keeps_rising(seen):
     counts = seen['cycle_counts']
     assert len(counts) >= 2
     assert counts == list(range(counts[0], counts[0] + len(counts)))
+    times = seen['cycle_times']
+    assert (times[-1] - times[0]) / (len(times) - 1) == pytest.approx(10, abs=1)
 
 
 def test_healthy_pipeline_logs_no_warnings(healthy, seen):
@@ -230,3 +233,14 @@ def test_killing_the_camera_stops_the_cycles_but_not_the_arm(launch):
     held = [state['positions'] for state in after['joint_states']]
     assert all(positions == held[0] for positions in held)
     assert held[0]['panda_joint1'] == 0.0
+
+
+def test_planner_publishes_nothing_while_the_arms_transforms_are_stale(launch):
+    pipeline = launch()
+    assert pipeline.observe(4)['targets']
+    pipeline.ros('pkill', '-9', 'arm_controller')
+    time.sleep(1)
+
+    after = pipeline.observe(5)
+    assert after['rates']['/detections'] >= 20
+    assert after['targets'] == []

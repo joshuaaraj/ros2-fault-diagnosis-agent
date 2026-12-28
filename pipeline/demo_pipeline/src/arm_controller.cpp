@@ -18,6 +18,7 @@ constexpr std::array<const char *, 8> kJointNames{
   "panda_joint1", "panda_joint2", "panda_joint3", "panda_joint4",
   "panda_joint5", "panda_joint6", "panda_joint7", "panda_finger_joint1"};
 
+constexpr std::size_t kBaseJoint = 0;
 constexpr double kOpen = 0.04;
 constexpr double kClosed = 0.02;
 constexpr double kPlaceBearing = -1.2;
@@ -30,7 +31,7 @@ enum class Base { kFixed, kTowardsTarget, kStay };
 struct Step
 {
   double seconds;
-  Base base;  // Whether joints[0] is used, or replaced by a bearing.
+  Base base;  // Whether joints[kBaseJoint] is used, or replaced by a bearing.
   ArmController::Joints joints;
 };
 
@@ -136,9 +137,10 @@ void ArmController::start_step(std::size_t step)
   from_ = joints_;
   to_ = kCycle[step].joints;
   if (kCycle[step].base == Base::kTowardsTarget && has_valid_target()) {
-    to_[0] = target_bearing_;
+    to_[kBaseJoint] = target_bearing_;
   } else if (kCycle[step].base != Base::kFixed) {
-    to_[0] = from_[0];
+    // Also when the target is no longer recent: finish the cycle where we are.
+    to_[kBaseJoint] = from_[kBaseJoint];
   }
 }
 

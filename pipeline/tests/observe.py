@@ -73,9 +73,10 @@ ended = time.time()
 
 
 def rate(store):
+    """Messages per second from the first one until we stopped watching."""
     if len(store) < 2:
         return 0.0
-    return (len(store) - 1) / (store[-1][0] - store[0][0])
+    return (len(store) - 1) / (ended - store[0][0])
 
 
 print(json.dumps({
@@ -113,6 +114,7 @@ print(json.dumps({
         'positions': dict(zip(m.name, m.position)),
     } for _, m in joint_states],
     'cycle_counts': [m.data for _, m in cycle_counts],
+    'cycle_times': [received for received, _ in cycle_counts],
     'static_frames': [
         [t.header.frame_id, t.child_frame_id] for _, m in static_transforms for t in m.transforms],
     'ended': ended,
