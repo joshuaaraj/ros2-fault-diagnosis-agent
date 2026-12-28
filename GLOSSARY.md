@@ -80,9 +80,17 @@ _Avoid_: Run, repeat
 A scenario with no fault, used to measure false alarms.
 _Avoid_: Baseline, control
 
+**False Alarm**:
+A root cause named on a healthy run. Naming a wrong or extra root cause when a fault is present is a wrong diagnosis instead.
+_Avoid_: False positive
+
 **Variant**:
 One of the compared diagnosers: rules-only, LLM-only or hybrid.
 _Avoid_: Mode, baseline
+
+**Fallback**:
+The rules' answer, returned by the hybrid because its LLM failed. An LLM that answers "I don't know" has not failed.
+_Avoid_: Default, backup
 
 **Reference Model**:
 The stronger hosted model run once on the final benchmark, to separate "LLMs don't help" from "small local models are too weak".
