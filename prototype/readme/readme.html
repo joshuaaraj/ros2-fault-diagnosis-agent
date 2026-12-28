@@ -1,0 +1,175 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>README and demo prototype</title>
+<!-- PROTOTYPE for issue #16, throwaway. ALL RESULTS ARE INVENTED. Chosen: B, Tool first, with RViz.
+     CONTAINS BENCHMARK ANSWERS: no diagnoser may read this file. -->
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--fg:#1f2328;--mut:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--ok:#1a7f37;--bad:#c62f38;--ph:#fff3c4;--phf:#6b4e00;--link:#0969da}
+@media(prefers-color-scheme:dark){:root{--bg:#090c10;--card:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#3d444d;--soft:#151b23;--ok:#3fb950;--bad:#ff7b72;--ph:#3a2d00;--phf:#f2cc60;--link:#4493f8}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,"Segoe UI",Helvetica,Arial,sans-serif;padding:20px 16px 110px}
+.emb body{background:none;padding:0}
+main{max-width:900px;margin:auto}.about{margin:0 0 14px;color:var(--mut);font-size:14px}.about b{color:var(--fg)}
+article{position:relative;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:28px 32px}
+h1,h2{line-height:1.25;border-bottom:1px solid var(--line);padding-bottom:.3em;margin:28px 0 14px}h1{font-size:30px;margin-top:0}h2{font-size:23px}h3{font-size:18px;margin:22px 0 8px}
+p,ul,table,pre,blockquote{margin:0 0 15px}li{margin:4px 0}a{color:var(--link);text-decoration:none}
+code{background:var(--soft);border-radius:5px;padding:.15em .35em;font:85% ui-monospace,"DejaVu Sans Mono",Menlo,monospace}
+pre{background:#0d1117;color:#d7dae0;border:1px solid var(--line);border-radius:7px;padding:14px;overflow-x:auto;font:12.5px/1.5 ui-monospace,"DejaVu Sans Mono",Menlo,monospace}
+pre b{color:#fff}.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:14.5px}th,td{border:1px solid var(--line);padding:6px 11px;text-align:left;vertical-align:top}tr:nth-child(even) td{background:var(--soft)}
+.y{color:var(--ok);font-weight:600}.n{color:var(--bad);font-weight:600}.wrong{outline:2px solid var(--phf);outline-offset:-2px}
+.ph{background:var(--ph);color:var(--phf);border-radius:4px;padding:0 .3em}
+.head{border-left:4px solid var(--link);padding:4px 0 4px 16px;font-size:18px}.head small{display:block;color:var(--mut);font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:15px}.two>div{border:1px solid var(--line);border-radius:7px;padding:12px 15px}.two p{margin:4px 0}
+.fold{position:absolute;left:0;right:0;top:900px;border-top:2px dashed var(--phf);pointer-events:none}.fold span{position:absolute;right:0;top:0;background:var(--ph);color:var(--phf);font-size:12px;padding:1px 8px}
+.frames{display:grid;grid-template-columns:1fr 1fr;gap:18px}.frame{border:1px solid var(--line);border-radius:7px;overflow:hidden}.scr{background:#0d1117;display:flex;aspect-ratio:16/9;color:#d7dae0}
+.scr svg{width:36%;flex:none;border-right:1px solid #30363d}.scr pre{flex:1;border:0;margin:0;border-radius:0;font-size:9.5px;line-height:1.5;padding:10px;white-space:pre-wrap;overflow:hidden}
+.cap{padding:9px 13px;font-size:14px}.cap b{display:block}.cap span{color:var(--mut)}
+#bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;background:#f0c000;color:#16181d;border-radius:18px;padding:7px 10px;box-shadow:0 4px 18px #0006;z-index:9;font-size:14px;width:max-content;max-width:calc(100vw - 16px)}
+.emb #bar{position:static;transform:none;margin:0 auto 14px;box-shadow:none;max-width:100%}
+#bar button,#bar select{font:inherit;background:#16181d;color:#fff;border:0;border-radius:999px;padding:5px 12px;cursor:pointer}#bar b{min-width:12.5em;text-align:center}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+@media(min-width:641px){.hero .scr pre{font-size:14px;padding:18px}}.hero{margin-bottom:15px}
+@media(max-width:640px){article{padding:20px 16px}.two,.frames{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<script>if(self!==top)document.documentElement.classList.add('emb')</script>
+<div id="bar"><button id="prev" aria-label="Previous README">←</button><b id="name"></b><button id="next" aria-label="Next README">→</button>
+<select id="res" aria-label="Benchmark result"></select><button id="view"></button></div>
+<main><p class="about" id="about"></p><article id="out"></article></main>
+<script>
+// ---- invented results; every total, interval and p-value below is computed from these -------------------
+const F={B1:'QoS mismatch at detector',B2:'QoS mismatch at arm controller',B3:'Wrong remap at detector',B4:'Wrong remap at arm controller',B5:'Dead camera',B6:'Dead planner',B7:'Slow camera',B8:'Slow joint states',B9:'Stale TF from detector',B10:'Stale TF from state publisher',
+H1:'Joint states stamped late',H2:'Images stamped late',H3:'Slow camera + slow detector',H4:'Slow camera + stale TF',H5:'Slow arm + stale TF',H6:'Joint states at 1 Hz',H7:'Detector renamed',H8:'Hung camera',
+N1:'Normal',N2:'Extra node',N3:'Compatible QoS difference',N4:'Camera at 27 Hz'},IDS=Object.keys(F);
+const PRED_HYB=['H1','H2','H7','H8'];
+const R={
+ some:{label:'No difference, some wins',win:['H1','H2','H7','H8'],lose:[]},
+ none:{label:'No difference, no wins',win:[],lose:['B8']},
+ helped:{label:'LLM helped',win:['H1','H2','H4','H6','H7','H8'],lose:[]},
+ worse:{label:'LLM made it worse',win:[],lose:['B2','B4','B6','B8','B9','B10']}};
+const grp=i=>i[0];
+function grid(k){const r=R[k];return IDS.map((id,n)=>{const hard=grp(id)=='H',healthy=grp(id)=='N';
+ const rules=hard?0:5,hyb=r.win.includes(id)?(n%2?4:5):r.lose.includes(id)?n%3:hard?n%3:healthy?rules:(n%4?5:4);
+ const llm=healthy?(id=='N2'?1:id=='N4'?2:5):Math.max(0,Math.min(5,hyb-(n%3)));
+ return{id,rules,hyb,llm,pr:!hard,ph:!hard||PRED_HYB.includes(id)}})}
+const ok=x=>x>=3;
+function wilson(k,n,z=1.95996){const p=k/n,d=1+z*z/n,c=p+z*z/(2*n),h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));return[Math.max(0,(c-h)/d),Math.min(1,(c+h)/d)].map(x=>Math.round(x*100)).join('–')+'%'}
+function sign(w,l){const n=w+l;if(!n)return 1;let c=1,s=0;for(let i=0;i<=Math.min(w,l);i++){s+=c;c=c*(n-i)/(i+1)}return Math.min(1,2*s/2**n)}
+function stats(k){const g=grid(k).filter(r=>grp(r.id)!='N'),w=g.filter(r=>ok(r.hyb)&&!ok(r.rules)),l=g.filter(r=>!ok(r.hyb)&&ok(r.rules));return{w,l,p:sign(w.length,l.length)}}
+const pl=(n,a)=>n+' '+a+(n==1?'':a=='loss'?'es':'s');
+// The sentence is picked by docs/benchmark/scoring.md, never by hand.
+function headline(k){const{w,l,p}=stats(k),W=w.length,L=l.length;
+ if(p<.05)return W>L?'The LLM helped on this benchmark.':'The LLM made diagnosis worse on this benchmark.';
+ return W?`No detectable difference: ${pl(W,'win')} and ${pl(L,'loss')} for the LLM.`:'No detectable difference: the LLM fixed none of the scenarios the rules got wrong.'}
+const ph=t=>`<span class="ph">${t}</span>`;
+
+// ---- README sections -------------------------------------------------------------------------------------
+const top_=`<h1>ROS 2 fault diagnosis</h1><p><b>A read-only ROS 2 fault-diagnosis tool that measures whether its LLM beats its own rules.</b></p>`;
+const what=`<p>Your robot stopped, and every node is still running. Give this tool a short description of the intended system, and it names the root cause of five common ROS 2 Jazzy faults and shows its evidence: QoS mismatch, wrong remap, dead node, slow publisher and stale TF.</p>`;
+const head=k=>{const{w,l,p}=stats(k);return`<p class="head"><b>${headline(k)}</b><small>Rules plus LLM against rules alone, 18 faulty scenarios: ${ph(`${pl(w.length,'win')}, ${pl(l.length,'loss')}, p = ${p.toFixed(3)}`)}. The test and this sentence were fixed before the tool was built.</small></p>`};
+const report=`<pre>$ ros2-diagnose --manifest pipeline.yaml --variant rules
+
+<b>ROOT CAUSE  Wrong remap: /object_detector on /camera/image_raw</b>
+  Blamed by   the rules
+
+  Measured
+    • /object_detector: subscribes to /camera/image_raw, expected /camera/image  [M3, confirmed]
+
+  Rules' reasoning, not checked: “Furthest upstream violation.”
+
+  Should recover once this is fixed
+    • /detections: silent (0 Hz), min 20 Hz  [M12, confirmed]
+    • /grasp_pose: silent (0 Hz), min 20 Hz  [M13, confirmed]
+    • frame object: never arrived  [M15, confirmed]
+
+Checks: 4 failed, 21 passed.  Full report: diagnoses/…/report.json</pre>`;
+const CAM='camera → detector → planner → arm controller ⇄ robot_state_publisher';
+const REC={A:'20 s · terminal only',B:'60 s · arm and terminal',C:'75 s · arm and terminal'};
+const rec=(v,k)=>{const f=FR[v](k)[v=='A'?1:v=='B'?3:3];return`<div class="frame hero">${scr(f)}<div class="cap"><b>▶ Recording (${REC[v]})</b><span>Silent, captioned, plays inline. Press “Storyboard” below for the frames.</span></div></div>`};
+const ai=k=>`<h2>Where the LLM belongs</h2><p>The LLM only gets the part that needs judgement, and the benchmark checks whether it earns even that.</p>
+<div class="scroll"><table><tr><th>Step</th><th>Done by</th><th>Why</th></tr>
+<tr><td>Measure rates, QoS, nodes and frame ages</td><td>Code</td><td>These have right answers. An LLM could only get them wrong.</td></tr>
+<tr><td>Decide whether a limit is broken</td><td>Code</td><td>It's a comparison with the manifest.</td></tr>
+<tr><td>Separate root cause from symptom</td><td>Rules, then the LLM</td><td>Rules follow the data flow and can be confidently wrong. The LLM sees their reasoning, looks up more evidence, and can overrule them.</td></tr>
+<tr><td>Change the robot</td><td>Nobody</td><td>The tool is read-only. A person makes the fix.</td></tr></table></div>
+<p>The LLM can't change a measurement, must cite evidence that exists, and is only called when a check fails. If it fails, you get the rules' answer.</p>
+<p><b>Did it earn its place?</b> ${{
+some:'Not shown. It fixed some scenarios the rules got wrong, but too few to rule out chance. The rules do most of the work here, and they need no GPU.',
+none:'No. It fixed nothing the rules got wrong, so on this evidence we would run the rules alone. The design made that cheap to find out: the rules are a complete diagnoser, and the LLM can be removed.',
+helped:'On this benchmark, yes, for explaining failures. All of its wins came from the hard scenarios, which were chosen to defeat these rules, so this doesn\'t show that it helps in general.',
+worse:'No. It overruled correct answers from the rules, so on this evidence it shouldn\'t have the last word. The rules alone are the better tool here.'}[k]}</p>`;
+const groups=k=>{const g=grid(k);return`<div class="scroll"><table><tr><th>Scenarios right</th><th>Rules</th><th>Rules + LLM</th><th>LLM only</th></tr>${[['B','Base'],['H','Hard'],['N','Healthy']].map(([c,n])=>{const s=g.filter(r=>grp(r.id)==c);
+ return`<tr><td>${n} (${s.length})</td>${['rules','hyb','llm'].map(v=>{const x=s.filter(r=>ok(r[v])).length;return`<td>${ph(`${x}/${s.length}`)} <small>${wilson(x,s.length)}</small></td>`}).join('')}</tr>`}).join('')}</table></div>
+<p><small>95% Wilson intervals. They are only a rough guide: the scenarios were chosen, not sampled. The hard ones were chosen to defeat the rules.</small></p>`};
+const cell=(x,p)=>`<td class="${ok(x)?'y':'n'}${p!==undefined&&p!==ok(x)?' wrong':''}">${ok(x)?'✓':'✗'} ${x}/5</td>`;
+const full=k=>`<h3>Every scenario, beside its prediction</h3><div class="scroll"><table><tr><th>Scenario</th><th>Rules: predicted</th><th>Rules</th><th>Rules + LLM: predicted</th><th>Rules + LLM</th><th>LLM only</th></tr>
+${grid(k).map(r=>`<tr><td>${r.id} ${F[r.id]}</td><td>${r.pr?'✓':'✗'}</td>${cell(r.rules,r.pr)}<td>${r.ph?'✓':'✗'}</td>${cell(r.hyb,r.ph)}${cell(r.llm)}</tr>`).join('')}</table></div>
+<p><small>Correct diagnoses out of 5 trials; 3 or more counts as right. Outlined cells are wrong predictions. ${ph('All results are placeholders.')}</small></p>`;
+const extra=`<ul><li><b>Healthy scenarios don't show that the LLM is safe.</b> Rules and rules + LLM always tie on them, because the LLM is only called after a check fails.</li>
+<li><b>A stronger model:</b> ${ph('[one of the two fixed sentences from scoring.md]')} Claude Opus 5.6, one trial per scenario. Suggestive only.</li>
+<li><b>Discarded trials:</b> ${ph('n of 110, by reason')}.</li></ul><p><a>Method and decision rule</a> · <a>Scenarios and predictions</a> · <a>All reports and transcripts</a></p>`;
+const results=k=>`<h2>Results</h2>${groups(k)}${full(k)}${extra}`;
+const quick=`<h2>Try it</h2><pre>${ph('docker compose up demo')}                         # the demo pipeline, with a wrong remap
+${ph('docker compose run diagnose --variant rules')}    # rules only, no GPU needed
+${ph('docker compose run diagnose --variant hybrid')}   # adds qwen3.5:9b through Ollama, 8 GB GPU</pre>
+<p><b>On your own system,</b> the tool's container must share network <b>and IPC</b> with it. Without shared IPC, it receives nothing.</p>`;
+const how=`<h2>How it works</h2><p><code>${CAM}</code></p><p>The tool watches the running system once for 15 s and saves a recording. The rules check it against the manifest. If a check fails, the LLM looks through the <b>same recording</b>. It can't take new measurements.</p>`;
+const limits=`<h2>What this doesn't show</h2><ul>
+<li><b>One small system.</b> Every result comes from a five-node demo pipeline written for this project. The arm moves but doesn't really grasp anything.</li>
+<li><b>The rules were kept simple on purpose.</b> They get four measurements, so their failures on H1, H2, H7 and H8 aren't a limit of rules in general.</li>
+<li><b>One author</b> wrote both the rules and the scenarios.</li>
+<li><b>Large images aren't tested.</b> The camera is 320×240.</li>
+<li><b>It must run while the failure is happening.</b> It sees only its 15 s window.</li></ul>`;
+const others=`<h2>Existing tools</h2><div class="scroll"><table><tr><th>Tool</th><th>Which of the five faults</th><th>Names a root cause</th><th>Compares its LLM with rules</th></tr>
+<tr><td><code>ros2 doctor</code></td><td>QoS mismatch; hints at remaps</td><td>No</td><td>No LLM</td></tr>
+<tr><td>ros2_medkit</td><td>QoS mismatch, near-miss remaps, dead nodes</td><td>Fault codes</td><td>No</td></tr>
+<tr><td>ROS Graph Debugger</td><td>Can flag all five, separately</td><td>No</td><td>No</td></tr>
+<tr><td>RobotOps (Lyrical only)</td><td>All but QoS mismatch</td><td>Yes</td><td>No</td></tr>
+<tr><td><b>This tool</b></td><td>All five, with a manifest</td><td>Yes</td><td>Yes</td></tr></table></div><p><small>As of December 2026, from source and documentation. Of these, we ran only <code>ros2 doctor</code>.</small></p>`;
+const h1=k=>{const y=ok(grid(k).find(r=>r.id=='H1').hyb);return`<h2>One failure, two answers</h2>
+<p>The arm stops. Every node is up and every sensor topic is on rate, but the arm's transforms are 2 s old. Who is to blame?</p>
+<div class="two"><div><b>The rules</b><p>Stale TF: <code>/robot_state_publisher</code></p><p>“Its input meets its minimum rate, so the delay starts here.”</p><p class="n">✗ Wrong. It only copies a late timestamp.</p></div>
+<div><b>The rules + LLM</b> ${ph('placeholder')}${y?`<p>Stale TF: <code>/arm_controller</code></p><p>“The joint states arrive on time, but are already stamped 2 s old.”</p><p class="y">✓ Right. It overruled the rules.</p>`:`<p>Stale TF: <code>/robot_state_publisher</code></p><p>“I agree with the rules.”</p><p class="n">✗ Wrong. It never checked the input's timestamps.</p>`}</div></div>
+<p>${y?'One good answer proves nothing. So we ran 22 scenarios:':'An LLM was supposed to catch this. So we ran 22 scenarios to see what it does catch:'}</p>`};
+
+const V={
+A:{name:'Result first',why:'Reads like a small paper. The finding and the numbers fill the first screen, and the tool comes after.',f:k=>top_+head(k)+groups(k)+ai(k)+full(k)+extra+`<h2>The tool</h2>`+what+rec('A',k)+report+how+quick+limits+others},
+B:{name:'Tool first',why:'Reads like a product. A robot stops and the tool says why, with the result in one sentence above it.',f:k=>top_+what+head(k)+rec('B',k)+`<h2>What it prints</h2>`+report+ai(k)+results(k)+quick+how+limits+others},
+C:{name:'One failure, two answers',why:'Reads like a story. One hard failure sets up the question that the benchmark answers.',f:k=>top_+h1(k)+head(k)+rec('C',k)+ai(k)+results(k)+`<h2>What it prints</h2>`+what+report+quick+how+limits+others}};
+
+// ---- storyboards -----------------------------------------------------------------------------------------
+const arm=s=>s=='none'?'':`<svg viewBox="0 0 120 188" role="img" aria-label="Arm ${s}"><rect width="120" height="188" fill="#161b22"/><path d="M8 150H112" stroke="#484f58" stroke-width="3"/>
+${s=='moving'?'<path d="M40 150V112L30 78L52 60" fill="none" stroke="#484f58" stroke-width="7" stroke-linejoin="round"/><path d="M48 46Q72 36 88 62" fill="none" stroke="#7ee787" stroke-width="2" stroke-dasharray="4 3"/><path d="M40 150V112L62 80L88 104V122" fill="none" stroke="#d7dae0" stroke-width="7" stroke-linejoin="round"/>':'<path d="M40 150V112L36 76L60 70" fill="none" stroke="#ff7b72" stroke-width="7" stroke-linejoin="round"/>'}
+<rect x="82" y="136" width="14" height="14" fill="#e5c07b"/><text x="60" y="174" fill="#9198a1" font-size="11" text-anchor="middle">${s=='moving'?'arm cycling':'arm parked'}</text></svg>`;
+const scr=f=>`<div class="scr">${arm(f.arm)}<pre>${f.term}</pre></div>`;
+const card=k=>{const{w,l,p}=stats(k),g=grid(k),n=(v,c)=>g.filter(r=>grp(r.id)==c&&ok(r[v])).length;return`<b>${headline(k)}</b>\n\n${[['','rules','rules + LLM'],...[['base','B',10],['hard','H',8],['healthy','N',4]].map(([a,c,m])=>[a,n('rules',c)+'/'+m,n('hyb',c)+'/'+m])].map(r=>r[0].padEnd(10)+r[1].padEnd(9)+r[2]).join('\n')}\n\np = ${p.toFixed(3)}   PLACEHOLDER RESULTS`};
+const short=`$ ros2-diagnose --manifest pipeline.yaml --variant rules\n\n<b>ROOT CAUSE  Wrong remap: /object_detector\n            on /camera/image_raw</b>\n\n  Expected /camera/image  [M3]\n\n  Should recover once this is fixed\n    • /detections: silent\n    • /grasp_pose: silent\n    • frame object: never arrived`;
+const nodes='$ ros2 node list\n/arm_controller\n/camera_driver\n/grasp_planner\n/object_detector\n/robot_state_publisher';
+const FR={
+A:k=>[{t:'0–5 s',arm:'none',term:nodes+'\n$ ros2 topic hz /grasp_pose\n(nothing)',c:'Every node is up. Nothing reaches the arm.',n:'Scenario B3. No arm on screen, so no RViz.'},
+{t:'5–14 s',arm:'none',term:short,c:'One root cause, three symptoms.',n:'Rules only. The 15 s wait is sped up and labelled.'},
+{t:'14–20 s',arm:'none',term:card(k),c:'Does an LLM do better?',n:'Result card. Changes with the result.'}],
+B:k=>{const y=ok(grid(k).find(r=>r.id=='H1').hyb);return[
+{t:'0–8 s',arm:'moving',term:'$ ros2 launch demo pipeline.launch.py\n\n5 nodes up\n/cycle_count 1, 2, 3 …',c:'A small pick-and-place pipeline.',n:'RViz beside a terminal.'},
+{t:'8–16 s',arm:'parked',term:nodes,c:'One launch remap is wrong. The arm parks, but every node is up.',n:'Scenario B3: an ordinary launch-file mistake.'},
+{t:'16–24 s',arm:'parked',term:'$ ros2-diagnose --manifest pipeline.yaml --variant rules\n\nWatching for 15 s…\n\n              [sped up]',c:'It watches, and changes nothing.',n:'Rules only, so this part is true whatever the LLM result.'},
+{t:'24–38 s',arm:'parked',term:short,c:'Four checks failed. One root cause.',n:'The longest shot. Hold it long enough to read.'},
+{t:'38–46 s',arm:'moving',term:'  Node(executable=\'object_detector\',\n-   remappings=[(\'/camera/image\',\n-                \'/camera/image_raw\')]\n  )\n\n$ ros2 launch demo pipeline.launch.py\n/cycle_count 1, 2, 3 …',c:'A person makes the fix. The arm moves again.',n:'Shows the diagnosis was right, and that the tool is read-only.'},
+{t:'46–60 s',arm:'none',term:`Harder: joint states stamped 2 s late (H1)\n  rules        ✗ blamed the wrong node\n  rules + LLM  ${y?'✓ found the real cause':'✗ blamed the wrong node'}\n\n`+card(k),c:'Does an LLM do better?',n:'The only shot that depends on the result. Uses H1\'s first scored trial, chosen in advance, right or wrong.'}]},
+C:k=>{const y=ok(grid(k).find(r=>r.id=='H1').hyb);return[
+{t:'0–10 s',arm:'parked',term:nodes,c:'The arm stopped. Every node is up.',n:'Scenario H1. Needs the benchmark\'s fault executable.'},
+{t:'10–22 s',arm:'parked',term:'/camera/image   30 Hz  ok\n/detections     30 Hz  ok\n/joint_states   50 Hz  ok\n/grasp_pose      0 Hz\n9 arm frames     2 s old',c:'The inputs are on rate, but the transforms are 2 s old.',n:'The viewer must already know TF.'},
+{t:'22–36 s',arm:'parked',term:'<b>RULES\nStale TF: /robot_state_publisher</b>\n\n“Its input meets its minimum rate, so\n the delay starts here.”\n\n✗ wrong',c:'The rules blame the wrong node.',n:'The first thing the tool does on screen is fail.'},
+{t:'36–60 s',arm:'parked',term:y?'<b>RULES + LLM\nStale TF: /arm_controller</b>\n\n/joint_states: 50 Hz, header stamps\n2.02 s old  [E2]\n\n✓ right':'<b>RULES + LLM\nStale TF: /robot_state_publisher</b>\n\n“I agree with the rules.”\n\n✗ wrong',c:y?'The LLM checks the timestamps and overrules them.':'The LLM agrees with the wrong answer.',n:y?'Strong, but one example the benchmark may not support.':'Nothing has worked in this recording. This is where the layout breaks.'},
+{t:'60–75 s',arm:'none',term:card(k),c:'So we ran 22 scenarios.',n:'Result card.'}]}};
+const story=(v,k)=>`<h1>Storyboard ${v}: ${V[v].name}</h1><p>${REC[v]}. Silent, with captions on screen. ${ph('Terminal output is invented.')}</p><div class="frames">${FR[v](k).map((f,i)=>`<div class="frame">${scr(f)}<div class="cap"><b>${i+1}. ${f.t} · “${f.c}”</b><span>${f.n}</span></div></div>`).join('')}</div>`;
+
+// ---- switcher --------------------------------------------------------------------------------------------
+const $=i=>document.getElementById(i),q=new URLSearchParams(location.search),K=Object.keys(V);
+let v=V[q.get('variant')]?q.get('variant'):'B',k=R[q.get('result')]?q.get('result'):'none',sb=q.get('view')=='storyboard';
+$('res').innerHTML=Object.keys(R).map(x=>`<option value="${x}">Result: ${R[x].label}</option>`).join('');
+function show(){$('name').textContent=v+'. '+V[v].name;$('res').value=k;$('view').textContent=sb?'README':'Storyboard';
+ $('about').innerHTML=`<b>Prototype for issue #16. Every result is invented;</b> <span class="ph">yellow</span> marks what the real benchmark or build fills in. ${V[v].why}`;
+ $('out').innerHTML=sb?story(v,k):V[v].f(k)+'<div class="fold"><span>first screen ends about here</span></div>';
+ try{history.replaceState(null,'',`?variant=${v}&result=${k}${sb?'&view=storyboard':''}`)}catch(e){}}
+const mv=n=>{v=K[(K.indexOf(v)+n+3)%3];show()};
+$('prev').onclick=()=>mv(-1);$('next').onclick=()=>mv(1);$('res').onchange=e=>{k=e.target.value;show()};$('view').onclick=()=>{sb=!sb;show();if(!document.documentElement.classList.contains('emb'))scrollTo(0,0)};
+addEventListener('keydown',e=>{if(e.target.tagName=='SELECT')return;if(e.key=='ArrowLeft')mv(-1);if(e.key=='ArrowRight')mv(1)});show();
+</script></body></html>
