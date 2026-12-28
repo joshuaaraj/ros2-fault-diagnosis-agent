@@ -1,6 +1,6 @@
 # ROS 2 fault-diagnosis agent
 
-A tool that inspects a running ROS 2 Jazzy system, names the root cause of a failure, and shows its evidence. It is being built; so far only the first two nodes of the demo pipeline exist.
+A tool that inspects a running ROS 2 Jazzy system, names the root cause of a failure, and shows its evidence. It is being built; so far it can name a dead node in a two-node demo pipeline.
 
 The repo has three separate parts:
 
@@ -14,5 +14,7 @@ To start the pipeline, you need only Docker:
 docker build -t demo-pipeline pipeline
 docker run --rm --init --name demo-pipeline --network none --ipc shareable demo-pipeline
 ```
+
+To diagnose it, see [`tool/`](tool/README.md#run-it).
 
 Terms are defined in [`GLOSSARY.md`](GLOSSARY.md).
