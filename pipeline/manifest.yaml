@@ -1,0 +1,17 @@
+nodes: [/camera_driver, /object_detector]
+topics:
+  /camera/image:
+    type: sensor_msgs/msg/Image
+    publishers: [/camera_driver]
+    subscribers: [/object_detector]
+    min_rate_hz: 25
+    reliability: best_effort
+    durability: volatile
+  /detections:
+    type: vision_msgs/msg/Detection2DArray
+    publishers: [/object_detector]
+    min_rate_hz: 20
+    reliability: reliable
+    durability: volatile
+frames:
+  - {parent: camera_optical_frame, child: object, publisher: /object_detector, max_age_s: 0.5}
