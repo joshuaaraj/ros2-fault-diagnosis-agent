@@ -109,7 +109,8 @@ def test_launch_option_changes_the_frame_rate(launch):
 
 def test_launch_option_remaps_a_topic(launch):
     pipeline = launch('object_detector_args:=-r /camera/image:=/other/image')
-    detector = pipeline.ros('ros2', 'node', 'info', '--no-daemon', '/object_detector')
+    detector = pipeline.ros(
+        'ros2', 'node', 'info', '--no-daemon', '--spin-time', '2', '/object_detector')
     assert '/other/image: sensor_msgs/msg/Image' in detector
     assert '/camera/image' not in detector
 
