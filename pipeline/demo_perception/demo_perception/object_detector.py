@@ -1,4 +1,6 @@
 """Finds a coloured square in camera images and publishes where it is."""
+from typing import NamedTuple
+
 from geometry_msgs.msg import TransformStamped
 import numpy as np
 import rclpy
@@ -22,6 +24,19 @@ MIN_REDNESS = 80
 IMAGE_TIMEOUT_S = 2.0
 
 
+class Square(NamedTuple):
+    """The square's edges in an image, in pixels."""
+
+    left: int
+    top: int
+    right: int
+    bottom: int
+
+    @property
+    def centre(self):
+        return (self.left + self.right) / 2, (self.top + self.bottom) / 2
+
+
 def qos_overrides():
     """
     Policies that `qos_overrides` parameters may change on our topics.
@@ -38,14 +53,14 @@ def qos_overrides():
 
 
 def find_square(image):
-    """Return the square's (left, top, right, bottom) edges in pixels, or None."""
+    """Return the Square in an image, or None."""
     rows = np.frombuffer(image.data, np.uint8).reshape(image.height, image.step)
     pixels = rows[:, :image.width * 3].reshape(image.height, image.width, 3).astype(np.int16)
     redness = pixels[:, :, 0] - pixels[:, :, 1:].max(axis=2)
     ys, xs = np.nonzero(redness >= MIN_REDNESS)
     if xs.size == 0:
         return None
-    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    return Square(int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
 
 
 class ObjectDetector(Node):
@@ -89,12 +104,11 @@ class ObjectDetector(Node):
     def publish_detections(self, header, square):
         message = Detection2DArray(header=header)
         if square is not None:
-            left, top, right, bottom = square
             detection = Detection2D(header=header)
-            detection.bbox.center.position.x = (left + right) / 2
-            detection.bbox.center.position.y = (top + bottom) / 2
-            detection.bbox.size_x = float(right - left)
-            detection.bbox.size_y = float(bottom - top)
+            position = detection.bbox.center.position
+            position.x, position.y = square.centre
+            detection.bbox.size_x = float(square.right - square.left)
+            detection.bbox.size_y = float(square.bottom - square.top)
             result = ObjectHypothesisWithPose()
             result.hypothesis.class_id = 'object'
             result.hypothesis.score = 1.0
@@ -103,13 +117,11 @@ class ObjectDetector(Node):
         self._detections.publish(message)
 
     def publish_transform(self, header, square):
-        left, top, right, bottom = square
+        x, y = square.centre
         metres_per_pixel = TABLE_DISTANCE_M / FOCAL_LENGTH_PX
         transform = TransformStamped(header=header, child_frame_id='object')
-        transform.transform.translation.x = (
-            ((left + right) / 2 - IMAGE_CENTRE_PX[0]) * metres_per_pixel)
-        transform.transform.translation.y = (
-            ((top + bottom) / 2 - IMAGE_CENTRE_PX[1]) * metres_per_pixel)
+        transform.transform.translation.x = (x - IMAGE_CENTRE_PX[0]) * metres_per_pixel
+        transform.transform.translation.y = (y - IMAGE_CENTRE_PX[1]) * metres_per_pixel
         transform.transform.translation.z = TABLE_DISTANCE_M
         transform.transform.rotation.w = 1.0
         self._transforms.sendTransform(transform)

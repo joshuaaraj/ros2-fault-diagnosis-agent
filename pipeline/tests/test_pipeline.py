@@ -1,10 +1,7 @@
 """The pipeline runs in Docker and is observed from outside with ROS tools."""
-from pathlib import Path
-
 import pytest
-import yaml
 
-MANIFEST = yaml.safe_load(Path(__file__).parents[1].joinpath('manifest.yaml').read_text())
+from conftest import MANIFEST
 
 
 @pytest.fixture(scope='module')
@@ -122,7 +119,7 @@ def test_launch_option_overrides_a_subscribers_reliability_and_durability(launch
     pipeline = launch('object_detector_args:=' + ' '.join([
         override.format('reliability', 'reliable'),
         override.format('durability', 'transient_local')]))
-    publisher, subscriber = pipeline.endpoints('/camera/image').split('Subscription count')
+    publisher, subscriber = pipeline.topic_info('/camera/image').split('Subscription count')
     assert 'Reliability: BEST_EFFORT' in publisher and 'Durability: VOLATILE' in publisher
     assert 'Reliability: RELIABLE' in subscriber
     assert 'Durability: TRANSIENT_LOCAL' in subscriber

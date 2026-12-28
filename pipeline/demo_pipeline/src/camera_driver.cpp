@@ -19,7 +19,7 @@ constexpr int kWidth = 320;
 constexpr int kHeight = 240;
 
 // Ideal pinhole camera looking straight down. /object_detector assumes the same
-// focal length and distance to the table.
+// image centre, focal length and distance to the table.
 constexpr double kFocalLengthPx = 277.0;
 constexpr double kTableDistanceM = 1.0;
 

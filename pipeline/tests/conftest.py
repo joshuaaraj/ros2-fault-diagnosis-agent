@@ -6,8 +6,10 @@ import uuid
 from pathlib import Path
 
 import pytest
+import yaml
 
 IMAGE = os.environ.get('PIPELINE_IMAGE', 'demo-pipeline')
+MANIFEST = yaml.safe_load(Path(__file__).parents[1].joinpath('manifest.yaml').read_text())
 LAUNCH = ['ros2', 'launch', 'demo_pipeline', 'pipeline.launch.py']
 
 
@@ -34,7 +36,7 @@ class Pipeline:
     def nodes(self):
         return sorted(self.ros('ros2', 'node', 'list', '--no-daemon', '--spin-time', '2').split())
 
-    def endpoints(self, topic):
+    def topic_info(self, topic):
         return self.ros(
             'ros2', 'topic', 'info', '-v', '--no-daemon', '--spin-time', '2', topic)
 
@@ -44,7 +46,7 @@ class Pipeline:
 
     def wait_until_up(self):
         deadline = time.monotonic() + 30
-        while len(self.nodes()) < 2:
+        while not set(MANIFEST['nodes']) <= set(self.nodes()):
             assert time.monotonic() < deadline, f'nodes did not start:\n{self.logs()}'
 
     def logs(self):
