@@ -1,4 +1,9 @@
-nodes: [/camera_driver, /object_detector]
+nodes:
+  - /camera_driver
+  - /object_detector
+  - /grasp_planner
+  - /arm_controller
+  - /robot_state_publisher
 topics:
   /camera/image:
     type: sensor_msgs/msg/Image
@@ -10,8 +15,46 @@ topics:
   /detections:
     type: vision_msgs/msg/Detection2DArray
     publishers: [/object_detector]
+    subscribers: [/grasp_planner]
     min_rate_hz: 20
     reliability: reliable
     durability: volatile
+  /grasp_pose:
+    type: geometry_msgs/msg/PoseStamped
+    publishers: [/grasp_planner]
+    subscribers: [/arm_controller]
+    min_rate_hz: 20
+    reliability: reliable
+    durability: volatile
+  /joint_states:
+    type: sensor_msgs/msg/JointState
+    publishers: [/arm_controller]
+    subscribers: [/robot_state_publisher]
+    min_rate_hz: 40
+    reliability: reliable
+    durability: volatile
+  /cycle_count:
+    type: std_msgs/msg/UInt32
+    publishers: [/arm_controller]
+    reliability: reliable
+    durability: volatile
+  /tf:
+    type: tf2_msgs/msg/TFMessage
+    publishers: [/object_detector, /robot_state_publisher]
+    subscribers: [/grasp_planner]
+    reliability: reliable
+    durability: volatile
 frames:
+  - {parent: panda_link0, child: camera_optical_frame, publisher: /robot_state_publisher, static: true}
   - {parent: camera_optical_frame, child: object, publisher: /object_detector, max_age_s: 0.5}
+  - {parent: panda_link0, child: panda_link1, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link1, child: panda_link2, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link2, child: panda_link3, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link3, child: panda_link4, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link4, child: panda_link5, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link5, child: panda_link6, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link6, child: panda_link7, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link7, child: panda_link8, publisher: /robot_state_publisher, static: true}
+  - {parent: panda_link8, child: panda_hand, publisher: /robot_state_publisher, static: true}
+  - {parent: panda_hand, child: panda_leftfinger, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_hand, child: panda_rightfinger, publisher: /robot_state_publisher, max_age_s: 0.5}

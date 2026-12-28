@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- The stock Panda, and a camera fixed 1 m above the table, looking straight down. -->
+<robot name="panda" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find moveit_resources_panda_description)/urdf/panda.urdf"/>
+
+  <link name="camera_optical_frame"/>
+  <joint name="camera_joint" type="fixed">
+    <parent link="panda_link0"/>
+    <child link="camera_optical_frame"/>
+    <!-- Optical z points down, and the top of the image points away from the arm.
+         /camera_driver and /object_detector assume the same height. -->
+    <origin xyz="0.5 0 1.0" rpy="${pi} 0 ${-pi/2}"/>
+  </joint>
+</robot>

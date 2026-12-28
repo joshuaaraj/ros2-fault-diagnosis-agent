@@ -46,6 +46,8 @@ fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.
 
 The [demo pipeline's manifest](../pipeline/manifest.yaml) shows the format. Every field is optional, and what is left out isn't checked. Names are fully qualified and match exactly, without wildcards. A frame may also have `static: true`, and then no `max_age_s`.
 
+A topic's `reliability` and `durability` are what its publishers offer. A subscriber may ask for less, as `/robot_state_publisher` does on `/joint_states`.
+
 If `nodes` is given, every publisher and subscriber must be in it; one that isn't is treated as a contradiction, since it is usually a typo.
 
 **Checked so far:** that each node runs, and that it has its publishers and subscribers. Types, rates, QoS and frames are read but not checked yet, so "No fault found" says nothing about them.
