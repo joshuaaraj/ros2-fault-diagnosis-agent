@@ -11,7 +11,7 @@ from fault_diagnosis.report import build_report, render
 
 
 def main(argv=None):
-    """Return 0 if the command finished, whatever it found, and 2 if it could not."""
+    """Return 0 if the command finished, whatever it found, 2 if it could not and 130 on Ctrl+C."""
     arguments = _parser().parse_args(argv)
     try:
         arguments.command(arguments)
@@ -71,7 +71,7 @@ def _record(arguments):
     except ModuleNotFoundError as error:
         raise InputError(f'recording needs ROS 2, but {error.name} is not installed') from error
 
-    print(f'Recording for {arguments.window:g} s, after up to 10 s of discovery...',
+    print(f'Recording for {arguments.window:g} s, once discovery settles...',
           file=sys.stderr)
     path = arguments.out / 'recordings' / f'{new_id()}.json'
     write_json(path, record(arguments.window))

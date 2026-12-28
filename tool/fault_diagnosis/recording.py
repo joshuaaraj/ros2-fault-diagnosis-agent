@@ -2,7 +2,7 @@
 The recording format: one JSON file, written by the recorder and read by the diagnosis.
 
 `nodes` and `endpoints` are the graph at the end of the window. `changes` lists what appeared
-and disappeared during it.
+and disappeared during it. An endpoint's `node` is null if it was never discovered.
 """
 import json
 
@@ -34,4 +34,8 @@ def _has_graph(recording):
     return (
         isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
         and isinstance(endpoints, list)
-        and all(isinstance(e, dict) and {'kind', 'node', 'topic'} <= e.keys() for e in endpoints))
+        and all(isinstance(e, dict)
+                and isinstance(e.get('kind'), str)
+                and isinstance(e.get('topic'), str)
+                and 'node' in e and isinstance(e['node'], (str, type(None)))
+                for e in endpoints))

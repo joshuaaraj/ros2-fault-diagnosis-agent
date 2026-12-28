@@ -1,6 +1,6 @@
 """Reads and validates the manifest, the statement of what the system should look like."""
-import math
 import re
+import sys
 
 import yaml
 
@@ -38,10 +38,11 @@ def parse_manifest(file):
     """
     try:
         return _manifest(yaml.load(file.content, _Loader))
-    except yaml.YAMLError as error:
-        raise InputError(f'manifest {file.path} is not valid YAML: {error}') from error
     except _Invalid as error:
         raise InputError(f'manifest {file.path}: {error}') from error
+    # PyYAML lets a ValueError out for a value such as the date 2024-99-99.
+    except (yaml.YAMLError, ValueError) as error:
+        raise InputError(f'manifest {file.path} is not valid YAML: {error}') from error
 
 
 def _manifest(data):
@@ -80,6 +81,13 @@ def _frames(value, where):
     for child in children:
         if children.count(child) > 1:
             raise _Invalid(f'{where} lists the child {child!r} twice; a frame has one parent')
+    parents = {f['child']: f['parent'] for f in frames if 'child' in f and 'parent' in f}
+    for child in parents:
+        ancestor = parents[child]
+        for _ in parents:
+            if ancestor == child:
+                raise _Invalid(f'{where} form a circle through {child!r}')
+            ancestor = parents.get(ancestor)
     return frames
 
 
@@ -161,7 +169,7 @@ def _one_of(*choices):
 
 def _positive_number(value, where):
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
-            or not math.isfinite(value) or value <= 0:
+            or not 0 < value <= sys.float_info.max:
         raise _Invalid(f'{where} must be a number above 0, not {value!r}')
     return value
 

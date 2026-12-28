@@ -43,6 +43,12 @@ class Target:
     def exec(self, *command, **options):
         return docker('exec', '-i', self.name, '/ros_entrypoint.sh', *command, **options)
 
+    def wait_until_up(self):
+        deadline = time.monotonic() + 30
+        while 'object_detector' not in self.exec(
+                'ros2', 'node', 'list', '--no-daemon', '--spin-time', '2').stdout:
+            assert time.monotonic() < deadline, 'the pipeline did not start'
+
     def start_tool(self, *arguments, manifest=MANIFEST):
         return subprocess.Popen(
             ['docker', 'run', '--rm', '--init',
@@ -64,9 +70,11 @@ class Target:
 @pytest.fixture
 def target(tmp_path):
     target = Target(tmp_path)
-    time.sleep(5)
-    yield target
-    docker('rm', '-f', target.name)
+    try:
+        target.wait_until_up()
+        yield target
+    finally:
+        docker('rm', '-f', target.name)
 
 
 def test_healthy_pipeline_has_no_fault(target):

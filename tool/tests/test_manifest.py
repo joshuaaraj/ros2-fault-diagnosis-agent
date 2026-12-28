@@ -37,6 +37,10 @@ BAD = {
     'a maximum age for a static frame':
         (FRAME % 'parent: a, child: b, static: true, max_age_s: 1', 'max_age_s'),
     'a frame inside itself': (FRAME % 'parent: a, child: a', "'a'"),
+    'frames in a circle':
+        ('frames: [{parent: a, child: b}, {parent: b, child: c}, {parent: c, child: a}]', 'circle'),
+    'an impossible date': ('nodes: [2024-99-99]', 'YAML'),
+    'an enormous rate': (TOPIC % ('min_rate_hz: 1' + '0' * 400), 'min_rate_hz'),
     'two parents for a frame': ('frames: [{parent: a, child: c}, {parent: b, child: c}]', "'c'"),
 }
 

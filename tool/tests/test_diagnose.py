@@ -76,6 +76,14 @@ def test_missing_endpoint_of_a_running_node_is_left_unexplained(run):
     assert 'M3 (confirmed): /talker does not publish /chatter' in result.out
 
 
+def test_missing_endpoint_is_only_suspected_if_an_endpoints_node_is_unknown(run):
+    unknown = dict(PUBLISHER, node=None)
+    result = run(recording(endpoints=[unknown, SUBSCRIBER]))
+
+    assert result.report['answer']['unexplained_violations'] == ['M3']
+    assert 'M3 (suspected): /talker does not publish /chatter' in result.out
+
+
 def test_cause_beside_an_unexplained_violation_is_partly_diagnosed(run):
     result = run(recording(nodes=['/listener'], endpoints=[]))
 
@@ -142,7 +150,8 @@ def test_unusable_recording_gives_a_clear_error(run):
     newer = dict(recording(), schema_version=2)
     incomplete = recording()
     del incomplete['nodes']
-    for bad in ('{"nodes": [', '[]', newer, incomplete):
+    malformed = recording(endpoints=[dict(PUBLISHER, topic=None)])
+    for bad in ('{"nodes": [', '[]', newer, incomplete, malformed):
         result = run(bad)
         assert result.code == 2
         assert 'recording.json' in result.err

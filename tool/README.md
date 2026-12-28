@@ -29,7 +29,9 @@ docker exec demo-pipeline pkill -9 camera_driver
 
 If the system uses a `ROS_DOMAIN_ID`, pass the same one with `-e ROS_DOMAIN_ID=...`.
 
-The exit code is 0 when a diagnosis was made, whatever it found, and 2 for an error such as a bad manifest.
+The exit code is 0 when a diagnosis was made, whatever it found, 2 for an error such as a bad manifest, and 130 after Ctrl+C.
+
+The report also lists nodes and topics that the manifest leaves out; they are never faults. It skips `/rosout` and `/parameter_events`, which every node has, and `/tf` and `/tf_static` if the manifest has frames.
 
 ## Record and diagnose separately
 
@@ -44,7 +46,7 @@ fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.
 
 The [demo pipeline's manifest](../pipeline/manifest.yaml) shows the format. Every field is optional, and what is left out isn't checked. Names are fully qualified and match exactly, without wildcards. A frame may also have `static: true`, and then no `max_age_s`.
 
-If `nodes` is given, every publisher and subscriber must be in it.
+If `nodes` is given, every publisher and subscriber must be in it; one that isn't is treated as a contradiction, since it is usually a typo.
 
 **Checked so far:** that each node runs, and that it has its publishers and subscribers. Types, rates, QoS and frames are read but not checked yet, so "No fault found" says nothing about them.
 
