@@ -16,6 +16,7 @@ ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / 'pipeline' / 'manifest.yaml'
 NODES = ['/arm_controller', '/camera_driver', '/grasp_planner', '/object_detector',
          '/robot_state_publisher']
+LAUNCH = ['ros2', 'launch', 'demo_pipeline', 'pipeline.launch.py']
 RECORDER = '/fault_diagnosis_recorder'
 
 EXTRA_NODES = """
@@ -36,11 +37,12 @@ def docker(*command, **options):
 class Target:
     """A running pipeline, and the tool pointed at it."""
 
-    def __init__(self, out):
+    def __init__(self, out, *launch_arguments):
         self.name = f'live-test-{uuid.uuid4().hex[:8]}'
         self.out = out
         docker('run', '-d', '--init', '--name', self.name, '--network', 'none',
-               '--ipc', 'shareable', 'demo-pipeline', check=True)
+               '--ipc', 'shareable', 'demo-pipeline',
+               *(LAUNCH + list(launch_arguments) if launch_arguments else []), check=True)
 
     def exec(self, *command, **options):
         return docker('exec', '-i', self.name, '/ros_entrypoint.sh', *command, **options)
@@ -70,8 +72,9 @@ class Target:
 
 
 @pytest.fixture
-def target(tmp_path):
-    target = Target(tmp_path)
+def target(tmp_path, request):
+    """The healthy pipeline, or one with the launch argument given by `launched_with`."""
+    target = Target(tmp_path, *getattr(request, 'param', ()))
     try:
         target.wait_until_up()
         yield target
@@ -79,11 +82,15 @@ def target(tmp_path):
         docker('rm', '-f', target.name)
 
 
+def launched_with(argument):
+    return pytest.mark.parametrize('target', [[argument]], indirect=True, ids=[''])
+
+
 def test_healthy_pipeline_has_no_fault(target):
     code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
     assert code == 0, err
     assert out.startswith('No fault found.')
-    assert 'Checks: 0 failed, 17 passed' in out
+    assert 'Checks: 0 failed, 23 passed' in out
     _, healthy = target.latest('recordings/*.json')
     assert healthy['nodes'] == NODES
     assert healthy['changes'] == []
@@ -117,6 +124,43 @@ def test_killed_camera_is_named_as_a_dead_node(target):
     assert offline['report_id'] != live['report_id']
     for field in ('answer', 'rules_answer', 'measurements'):
         assert offline[field] == live[field]
+
+
+def assert_detector_is_blamed(target, fault_type, *quotes):
+    code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
+    assert code == 0, err
+    _, report = target.latest('diagnoses/*/report.json')
+    assert report['answer']['outcome'] == 'diagnosed', out
+    (cause,) = report['answer']['root_causes']
+    assert (cause['fault_type'], cause['location'], cause['topic'], cause['label']) == (
+        fault_type, '/object_detector', '/camera/image', 'confirmed')
+    for quote in quotes:
+        assert quote in out
+
+
+@launched_with('object_detector_args:='
+               '-p qos_overrides./camera/image.subscription.reliability:=reliable')
+def test_detector_asking_for_reliable_images_is_a_qos_mismatch(target):
+    assert_detector_is_blamed(
+        target, 'qos_mismatch',
+        'Diagnosed: /object_detector has a QoS mismatch on /camera/image.',
+        'manifest: topics./camera/image.reliability: best_effort')
+
+
+@launched_with('object_detector_args:='
+               '-p qos_overrides./camera/image.subscription.durability:=transient_local')
+def test_detector_asking_for_stored_images_is_a_qos_mismatch(target):
+    assert_detector_is_blamed(
+        target, 'qos_mismatch',
+        'Diagnosed: /object_detector has a QoS mismatch on /camera/image.',
+        'manifest: topics./camera/image.durability: volatile')
+
+
+@launched_with('object_detector_args:=-r /camera/image:=/other/image')
+def test_detector_on_a_wrong_topic_is_a_wrong_remap(target):
+    assert_detector_is_blamed(
+        target, 'wrong_remap',
+        '/object_detector subscribes to /other/image instead of /camera/image')
 
 
 def test_recorder_leaves_no_trace_and_hides_nobody_else(target):

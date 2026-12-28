@@ -1,6 +1,6 @@
 # ROS 2 fault-diagnosis agent
 
-A tool that inspects a running ROS 2 Jazzy system, names the root cause of a failure, and shows its evidence. It is being built; so far it can name a dead node in the demo pipeline.
+A tool that inspects a running ROS 2 Jazzy system, names the root cause of a failure, and shows its evidence. It is being built; so far it can name a dead node, a QoS mismatch and a wrong remap in the demo pipeline.
 
 The repo has three separate parts:
 

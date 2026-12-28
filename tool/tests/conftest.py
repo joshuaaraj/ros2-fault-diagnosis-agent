@@ -21,26 +21,41 @@ frames:
 """
 
 
-def endpoint(kind, node, topic='/chatter'):
+def endpoint(kind, node, topic='/chatter', *, type='std_msgs/msg/String',
+             reliability='reliable', durability='volatile'):
     return {
-        'kind': kind, 'node': node, 'topic': topic, 'type': 'std_msgs/msg/String',
+        'kind': kind, 'node': node, 'topic': topic, 'type': type,
         'gid': f'{kind}{node}{topic}'.encode().hex(),
-        'qos': {'reliability': 'reliable', 'durability': 'volatile'},
+        'qos': {'reliability': reliability, 'durability': durability},
     }
 
 
 PUBLISHER = endpoint('publisher', '/talker')
 SUBSCRIBER = endpoint('subscriber', '/listener')
 
+# What ROS 2 Jazzy's qos_check_compatible() says about an incompatible pair.
+RELIABILITY = 'ERROR: Best effort publisher and reliable subscription;'
+DURABILITY = 'ERROR: Volatile publisher and transient local subscription;'
+DEADLINE = 'ERROR: Subscription has a deadline, but publisher does not;'
 
-def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER)):
+
+def pair(publisher, subscriber, reason='', compatibility=None):
     return {
-        'schema_version': 1,
+        'topic': publisher['topic'], 'publisher': publisher['gid'],
+        'subscriber': subscriber['gid'],
+        'compatibility': compatibility or ('error' if reason else 'ok'), 'reason': reason,
+    }
+
+
+def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER), qos_pairs=()):
+    return {
+        'schema_version': 2,
         'started_at': '2026-01-02T03:04:05Z',
         'window_s': 15.0,
         'discovery': {'duration_s': 3.0, 'settled': True},
         'nodes': list(nodes),
         'endpoints': list(endpoints),
+        'qos_pairs': list(qos_pairs),
         'changes': [],
     }
 

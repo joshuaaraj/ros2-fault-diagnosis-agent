@@ -1,7 +1,7 @@
 """A recording and a manifest go in; report.json and the printed report come out."""
 import hashlib
 
-from conftest import MANIFEST, PUBLISHER, SUBSCRIBER, endpoint, recording
+from conftest import MANIFEST, PUBLISHER, SUBSCRIBER, endpoint, pair, recording
 
 
 def causes(answer):
@@ -147,11 +147,14 @@ def test_diagnosing_a_recording_again_gives_the_same_answer_in_a_new_folder(run)
 
 
 def test_unusable_recording_gives_a_clear_error(run):
-    newer = dict(recording(), schema_version=2)
+    other_versions = [dict(recording(), schema_version=version) for version in (1, 3)]
     incomplete = recording()
     del incomplete['nodes']
     malformed = recording(endpoints=[dict(PUBLISHER, topic=None)])
-    for bad in ('{"nodes": [', '[]', newer, incomplete, malformed):
+    no_pairs = recording()
+    del no_pairs['qos_pairs']
+    dangling = recording(endpoints=[PUBLISHER], qos_pairs=[pair(PUBLISHER, SUBSCRIBER)])
+    for bad in ('{"nodes": [', '[]', *other_versions, incomplete, malformed, no_pairs, dangling):
         result = run(bad)
         assert result.code == 2
         assert 'recording.json' in result.err

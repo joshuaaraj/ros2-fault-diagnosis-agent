@@ -1,5 +1,5 @@
 """Builds report.json, and renders the printed report from nothing else."""
-from fault_diagnosis.checks import measure
+from fault_diagnosis.checks import ROS_TOPICS, TF_TOPICS, measure
 from fault_diagnosis.files import new_id
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.recording import parse_recording
@@ -7,12 +7,12 @@ from fault_diagnosis.rules import apply_rules
 
 SCHEMA_VERSION = 1
 
-FAULTS = {'dead_node': 'a dead node'}
+FAULTS = {
+    'dead_node': '{location} is a dead node',
+    'qos_mismatch': '{location} has a QoS mismatch on {topic}',
+    'wrong_remap': '{location} has a wrong remap of {topic}',
+}
 SOURCES = {'rules': 'the rules'}
-
-# Topics that every ROS node brings with it, so a manifest doesn't need to list them.
-ROS_TOPICS = {'/rosout', '/parameter_events'}
-TF_TOPICS = {'/tf', '/tf_static'}
 
 
 def build_report(recording_file, manifest_file):
@@ -51,7 +51,19 @@ def _notes(recording, manifest):
         'no_nodes_seen': not recording['nodes'],
         'unlisted_nodes': sorted(set(recording['nodes']) - set(manifest['nodes'])),
         'unlisted_topics': sorted({e['topic'] for e in recording['endpoints']} - known_topics),
+        'type_differences': _type_differences(recording, manifest),
     }
+
+
+def _type_differences(recording, manifest):
+    found = {}
+    for e in recording['endpoints']:
+        expected = manifest['topics'].get(e['topic'], {}).get('type')
+        if expected and e['type'] != expected:
+            found.setdefault((e['topic'], expected, e['type']), set()).add(
+                e['node'] or 'an undiscovered node')
+    return [{'topic': topic, 'expected': expected, 'found': type_, 'nodes': sorted(nodes)}
+            for (topic, expected, type_), nodes in sorted(found.items())]
 
 
 def render(report):
@@ -62,6 +74,7 @@ def render(report):
     source = SOURCES[answer['source']]
 
     sections = [[_verdict(answer), f'{"Blamed" if causes else "Answered"} by: {source}']]
+    sections[0] += [f'What to do: {cause["advice"]}.' for cause in causes if cause['advice']]
     if causes:
         sections.append(['Evidence'] + [
             line for cause in causes for i in cause['evidence']
@@ -84,25 +97,37 @@ def render(report):
         if notes[f'unlisted_{kind}']:
             lines.append(f'Not in the manifest, and not a fault: {kind} '
                          + ', '.join(notes[f'unlisted_{kind}']))
+    lines += [f'Type differs from the manifest, and not a fault: {d["topic"]} is {d["found"]}, '
+              f'not {d["expected"]}, at {", ".join(d["nodes"])}'
+              for d in notes['type_differences']]
     if lines:
         sections.append(lines)
 
     statuses = [m['status'] for m in report['measurements']]
-    sections.append([
-        f'Checks: {statuses.count("failed")} failed, {statuses.count("passed")} passed'])
+    counts = f'Checks: {statuses.count("failed")} failed, {statuses.count("passed")} passed'
+    if 'undetermined' in statuses:
+        counts += f', {statuses.count("undetermined")} undetermined'
+    sections.append([counts])
     return '\n\n'.join('\n'.join(section) for section in sections) + '\n'
 
 
 def _verdict(answer):
     outcome = answer['outcome']
     outcome = outcome[0].upper() + outcome[1:]
-    causes = ', '.join(
-        f'{cause["location"]} is {FAULTS[cause["fault_type"]]}' for cause in answer['root_causes'])
+    causes = ', '.join(_fault(cause) for cause in answer['root_causes'])
     if causes:
         return f'{outcome}: {causes}.'
     if answer['unexplained_violations']:
         return f'{outcome}: checks failed, but no known fault explains them.'
     return f'{outcome}.'
+
+
+def _fault(cause):
+    if cause['fault_type'] == 'wrong_remap' and not cause['topic']:
+        fault = f'{cause["location"]} is running under a wrong name'
+    else:
+        fault = FAULTS[cause['fault_type']].format(**cause)
+    return fault + (' (suspected)' if cause['label'] == 'suspected' else '')
 
 
 def _finding(measurement):
@@ -113,5 +138,5 @@ def _measurement(measurement):
     return [
         _finding(measurement),
         f'     measured: {measurement["value"]}, expected: {measurement["limit"]}',
-        f'     manifest: {measurement["manifest_entry"]}',
+        f'     manifest: {measurement["manifest_entry"] or "does not say which side is wrong"}',
     ]

@@ -1,6 +1,6 @@
 # Tool
 
-Watches a running ROS 2 system for one window, then says what is wrong and shows its evidence. So far it knows one fault: a dead node.
+Watches a running ROS 2 system for one window, then says what is wrong and shows its evidence. So far it knows three faults: a dead node, a QoS mismatch and a wrong remap.
 
 ## Run it
 
@@ -27,11 +27,13 @@ To see it find a fault, kill the camera, wait about 20 s for it to leave the ROS
 docker exec demo-pipeline pkill -9 camera_driver
 ```
 
+The pipeline's [launch options](../pipeline/README.md#launch-options) can give its nodes wrong QoS or a wrong topic name.
+
 If the system uses a `ROS_DOMAIN_ID`, pass the same one with `-e ROS_DOMAIN_ID=...`.
 
 The exit code is 0 when a diagnosis was made, whatever it found, 2 for an error such as a bad manifest, and 130 after Ctrl+C.
 
-The report also lists nodes and topics that the manifest leaves out; they are never faults. It skips `/rosout` and `/parameter_events`, which every node has, and `/tf` and `/tf_static` if the manifest has frames.
+The report also lists nodes and topics that the manifest leaves out, and topic types that differ from it; they are never faults. It skips `/rosout` and `/parameter_events`, which every node has, and `/tf` and `/tf_static` if the manifest has frames.
 
 ## Record and diagnose separately
 
@@ -50,7 +52,15 @@ A topic's `reliability` and `durability` are what its publishers offer. A subscr
 
 If `nodes` is given, every publisher and subscriber must be in it; one that isn't is treated as a contradiction, since it is usually a typo.
 
-**Checked so far:** that each node runs, and that it has its publishers and subscribers. Types, rates, QoS and frames are read but not checked yet, so "No fault found" says nothing about them.
+**Checked so far:** that each node runs, that it has its publishers and subscribers, and that publishers and subscribers have compatible QoS. Rates and frames are read but not checked yet, so "No fault found" says nothing about them.
+
+## What it can and can't blame
+
+- **QoS mismatch:** ROS itself judges every pair, on every topic, and the recording stores its result. The manifest's `reliability` and `durability` only decide which side is wrong. If they are left out, or one side is a node that isn't in the manifest, the pair is reported as unexplained and nobody is blamed. A compatible difference from the manifest is not a fault.
+- **Wrong remap of a topic:** a node lacks an intended topic and uses one that isn't intended for it. This is confirmed if it is the only such topic of the intended `type`, and suspected if there are several or the manifest gives no `type`. If fewer topics are found than are missing, nothing is blamed.
+- **Node under a wrong name:** recognised only if the node took the name of another node in the manifest. A node running under an unlisted name is reported as a dead node, with the unlisted name in the notes.
+
+Recordings made before QoS pairs were stored (format 1) can't be diagnosed; record again.
 
 ## Layout
 

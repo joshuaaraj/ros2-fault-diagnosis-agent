@@ -3,27 +3,93 @@
 
 def apply_rules(measurements):
     failed = [m for m in measurements if m['status'] == 'failed']
-    dead = {m['node']: m for m in failed if m['check'] == 'node_running'}
-    own_endpoints = [m for m in failed
-                     if m['check'] != 'node_running' and m['node'] in dead]
-    explained = [*dead.values(), *own_endpoints]
-    causes = [{
-        'fault_type': 'dead_node',
-        'location': node,
-        'label': label('dead_node', node, measurements),
-        'evidence': [m['id']],
-        'should_recover': [e['id'] for e in own_endpoints if e['node'] == node],
-    } for node, m in dead.items()]
-    unexplained = [m['id'] for m in failed if m not in explained]
+    causes, dismissed = [], []
+    for find in (_absent_nodes, _wrong_topics, _qos_mismatches):
+        handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
+        for cause, symptoms in find([m for m in failed if m['id'] not in handled]):
+            causes.append({
+                **cause,
+                'label': label(cause, measurements),
+                'should_recover': [m['id'] for m, _ in symptoms],
+            })
+            dismissed += [{'measurement': m['id'], 'reason': reason} for m, reason in symptoms]
+    handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
+    unexplained = [m['id'] for m in failed if m['id'] not in handled]
     return {
         'outcome': outcome(causes, unexplained),
         'root_causes': causes,
         'unexplained_violations': unexplained,
-        'dismissed_symptoms': [{
-            'measurement': m['id'],
-            'reason': f'{m["node"]} is not running, so it has no endpoints',
-        } for m in own_endpoints],
+        'dismissed_symptoms': dismissed,
     }
+
+
+# Each rule yields its causes, each with the symptoms it explains and why.
+
+def _absent_nodes(failed):
+    for m in _of('node_running', failed):
+        node = m['node']
+        if m['used_instead']:
+            cause = _cause('wrong_remap', node, None, [m], _find_the_name(node))
+            why = f'{node} is running under another name, so its endpoints are there too'
+        else:
+            cause = _cause('dead_node', node, None, [m])
+            why = f'{node} is not running, so it has no endpoints'
+        yield cause, [(e, why) for e in _missing_endpoints(failed) if e['node'] == node]
+
+
+def _wrong_topics(failed):
+    # One node can lack a topic both as publisher and as subscriber. That is still one cause.
+    wrong = {}
+    for m in _missing_endpoints(failed):
+        if m['used_instead']:
+            wrong.setdefault((m['node'], m['topic']), []).append(m)
+    for (node, topic), evidence in wrong.items():
+        used = {name for m in evidence for name in m['used_instead']}
+        yield _cause('wrong_remap', node, topic, evidence, _find_the_name(node)), [
+            (m, f'{node} should not be using {m["topic"]}')
+            for m in _of('qos_compatible', failed)
+            if m['topic'] in used and node in (m['publisher'], m['subscriber'])]
+
+
+def _find_the_name(node):
+    return (f'find where {node} gets the wrong name; it could be a remap or the code, '
+            "and this evidence can't tell which")
+
+
+def _qos_mismatches(failed):
+    failed = _of('qos_compatible', failed)
+    proven = {}
+    for m in failed:
+        if m['proves']:
+            proven.setdefault((m['node'], m['topic']), []).append(m)
+    for (node, topic), evidence in proven.items():
+        settings = {m['setting']: m['intended'] for m in evidence}
+        (first, value), *others = settings.items()
+        advice = f'change the {first} of {node} on {topic} to {value}' + ''.join(
+            f', and its {setting} to {value}' for setting, value in others)
+        yield _cause('qos_mismatch', node, topic, evidence, advice), [
+            (m, f'{node} has the wrong {m["setting"]} on {topic}, whoever it is paired with')
+            for m in failed
+            if m not in evidence and (m['node'], m['topic']) == (node, topic)
+            and m['setting'] in settings]
+
+
+def _cause(fault_type, location, topic, evidence, advice=None):
+    return {
+        'fault_type': fault_type,
+        'location': location,
+        'topic': topic,
+        'advice': advice,
+        'evidence': [m['id'] for m in evidence],
+    }
+
+
+def _of(check, failed):
+    return [m for m in failed if m['check'] == check]
+
+
+def _missing_endpoints(failed):
+    return _of('publisher_exists', failed) + _of('subscriber_exists', failed)
 
 
 def outcome(causes, unexplained):
@@ -32,7 +98,7 @@ def outcome(causes, unexplained):
     return "I don't know" if unexplained else 'no fault found'
 
 
-def label(fault_type, location, measurements):
-    """Return 'confirmed' only if a check proved this fault type at this location."""
-    fault = {'fault_type': fault_type, 'location': location}
+def label(cause, measurements):
+    """Return 'confirmed' only if a check proved this fault at this node and topic."""
+    fault = {field: cause[field] for field in ('fault_type', 'location', 'topic')}
     return 'confirmed' if any(m['proves'] == fault for m in measurements) else 'suspected'

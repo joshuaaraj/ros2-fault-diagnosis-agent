@@ -10,6 +10,7 @@ import rclpy
 from rclpy.context import Context
 from rclpy.node import Node
 from rclpy.parameter import Parameter
+from rclpy.qos import QoSCompatibility, qos_check_compatible
 from rclpy.signals import SignalHandlerOptions
 
 from fault_diagnosis.recording import SCHEMA_VERSION
@@ -17,6 +18,12 @@ from fault_diagnosis.recording import SCHEMA_VERSION
 # A fixed name, so that a recorder that was killed a moment ago is removed too.
 NODE_NAME = 'fault_diagnosis_recorder'
 OWN_NODES = {f'/{NODE_NAME}'}
+
+COMPATIBILITY = {
+    QoSCompatibility.OK: 'ok',
+    QoSCompatibility.WARNING: 'warning',
+    QoSCompatibility.ERROR: 'error',
+}
 
 # What rmw calls an endpoint's node before it has discovered that node.
 UNKNOWN_NODE = '_NODE_NAME_UNKNOWN_'
@@ -37,7 +44,7 @@ def record(window_s):
         try:
             discovery = _discover(node)
             started_at = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-            graph, changes = _observe(node, window_s)
+            graph, qos_pairs, changes = _observe(node, window_s)
         finally:
             node.destroy_node()
     finally:
@@ -48,6 +55,7 @@ def record(window_s):
         'window_s': window_s,
         'discovery': discovery,
         **graph,
+        'qos_pairs': qos_pairs,
         'changes': changes,
     }
 
@@ -67,10 +75,10 @@ def _create_node(context):
 
 def _discover(node):
     start = last_change = time.monotonic()
-    graph = _graph(node)
+    graph, _ = _graph(node)
     while True:
         time.sleep(POLL_S)
-        latest = _graph(node)
+        latest, _ = _graph(node)
         now = time.monotonic()
         if latest != graph:
             graph, last_change = latest, now
@@ -80,16 +88,16 @@ def _discover(node):
 
 
 def _observe(node, window_s):
-    """Return the graph at the end of the window, and the changes during it."""
+    """Return the graph and QoS pairs at the end of the window, and the changes during it."""
     start = time.monotonic()
-    graph = _graph(node)
+    graph, profiles = _graph(node)
     changes = []
     while (left := start + window_s - time.monotonic()) > 0:
         time.sleep(min(POLL_S, left))
-        latest = _graph(node)
+        latest, profiles = _graph(node)
         changes += _changes(graph, latest, round(time.monotonic() - start, 3))
         graph = latest
-    return graph, changes
+    return graph, _qos_pairs(graph['endpoints'], profiles), changes
 
 
 def _changes(old, new, t_s):
@@ -104,21 +112,46 @@ def _changes(old, new, t_s):
     return [{'t_s': t_s, **change} for change in changes]
 
 
+def _qos_pairs(endpoints, profiles):
+    """Return ROS's own verdict on every publisher and subscriber that share a topic."""
+    subscribers = {}
+    for e in endpoints:
+        if e['kind'] == 'subscriber':
+            subscribers.setdefault(e['topic'], []).append(e['gid'])
+    pairs = []
+    for e in endpoints:
+        if e['kind'] != 'publisher':
+            continue
+        for subscriber in subscribers.get(e['topic'], []):
+            compatibility, reason = qos_check_compatible(
+                profiles[e['gid']], profiles[subscriber])
+            pairs.append({
+                'topic': e['topic'],
+                'publisher': e['gid'],
+                'subscriber': subscriber,
+                'compatibility': COMPATIBILITY[compatibility],
+                'reason': reason,
+            })
+    return pairs
+
+
 def _graph(node):
+    """Return the graph as it is recorded, and each endpoint's QoS profile by gid."""
     nodes = [_full_name(name, namespace)
              for name, namespace in node.get_node_names_and_namespaces()]
-    endpoints = [
-        _endpoint(kind, topic, info)
+    found = [
+        (_endpoint(kind, topic, info), info.qos_profile)
         for topic, _ in node.get_topic_names_and_types()
         for kind, infos in (
             ('publisher', node.get_publishers_info_by_topic(topic)),
             ('subscriber', node.get_subscriptions_info_by_topic(topic)))
         for info in infos]
-    return {
+    graph = {
         'nodes': sorted(n for n in nodes if n not in OWN_NODES),
-        'endpoints': sorted((e for e in endpoints if e['node'] not in OWN_NODES),
+        'endpoints': sorted((e for e, _ in found if e['node'] not in OWN_NODES),
                             key=lambda e: (e['topic'], e['kind'], e['gid'])),
     }
+    return graph, {e['gid']: profile for e, profile in found}
 
 
 def _endpoint(kind, topic, info):
