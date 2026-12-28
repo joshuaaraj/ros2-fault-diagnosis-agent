@@ -2,15 +2,11 @@
 import pytest
 
 from conftest import (
-    DEADLINE, DURABILITY, MANIFEST, PUBLISHER, RELIABILITY, SUBSCRIBER, endpoint, pair, recording)
+    DEADLINE, DURABILITY, MANIFEST, PUBLISHER, RELIABILITY, SUBSCRIBER, causes, endpoint, pair,
+    recording)
 
 BEST_EFFORT = MANIFEST.replace('reliability: reliable', 'reliability: best_effort')
 WEAK_PUBLISHER = endpoint('publisher', '/talker', reliability='best_effort')
-
-
-def causes(result):
-    return [(c['fault_type'], c['location'], c['topic'], c['label'])
-            for c in result.report['answer']['root_causes']]
 
 
 def mismatch(publisher, subscriber, reason, **options):

@@ -1,11 +1,7 @@
 """A recording and a manifest go in; report.json and the printed report come out."""
 import hashlib
 
-from conftest import MANIFEST, PUBLISHER, SUBSCRIBER, endpoint, pair, recording
-
-
-def causes(answer):
-    return [(c['fault_type'], c['location'], c['label']) for c in answer['root_causes']]
+from conftest import MANIFEST, PUBLISHER, SUBSCRIBER, causes, endpoint, pair, recording
 
 
 def test_absent_node_is_named_as_a_dead_node(run):
@@ -14,7 +10,7 @@ def test_absent_node_is_named_as_a_dead_node(run):
     assert result.code == 0
     answer = result.report['answer']
     assert answer['outcome'] == 'diagnosed'
-    assert causes(answer) == [('dead_node', '/talker', 'confirmed')]
+    assert causes(result) == [('dead_node', '/talker', None, 'confirmed')]
     assert answer['unexplained_violations'] == []
     assert answer['source'] == 'rules'
     assert answer['fallback_reason'] is None
@@ -89,7 +85,7 @@ def test_cause_beside_an_unexplained_violation_is_partly_diagnosed(run):
 
     answer = result.report['answer']
     assert answer['outcome'] == 'partly diagnosed'
-    assert causes(answer) == [('dead_node', '/talker', 'confirmed')]
+    assert causes(result) == [('dead_node', '/talker', None, 'confirmed')]
     assert answer['unexplained_violations'] == ['M4']
     assert result.out.startswith('Partly diagnosed: /talker is a dead node.')
 
@@ -97,8 +93,8 @@ def test_cause_beside_an_unexplained_violation_is_partly_diagnosed(run):
 def test_every_dead_node_is_named(run):
     result = run(recording(nodes=[], endpoints=[]))
 
-    assert causes(result.report['answer']) == [
-        ('dead_node', '/talker', 'confirmed'), ('dead_node', '/listener', 'confirmed')]
+    assert causes(result) == [
+        ('dead_node', '/talker', None, 'confirmed'), ('dead_node', '/listener', None, 'confirmed')]
     assert 'No node was visible at all' in result.out
 
 

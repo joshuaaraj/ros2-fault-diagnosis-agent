@@ -1,4 +1,5 @@
 """The rules: turn failed checks into root causes, dismissed symptoms and what is left over."""
+from fault_diagnosis.checks import fault
 
 
 def apply_rules(measurements):
@@ -29,7 +30,7 @@ def _absent_nodes(failed):
     for m in _of('node_running', failed):
         node = m['node']
         if m['used_instead']:
-            cause = _cause('wrong_remap', node, None, [m], _find_the_name(node))
+            cause = _cause('wrong_remap', node, None, [m], _name_advice(node))
             why = f'{node} is running under another name, so its endpoints are there too'
         else:
             cause = _cause('dead_node', node, None, [m])
@@ -44,14 +45,15 @@ def _wrong_topics(failed):
         if m['used_instead']:
             wrong.setdefault((m['node'], m['topic']), []).append(m)
     for (node, topic), evidence in wrong.items():
-        used = {name for m in evidence for name in m['used_instead']}
-        yield _cause('wrong_remap', node, topic, evidence, _find_the_name(node)), [
+        # A topic that is only suspected may be one the node should use, so its QoS still counts.
+        used = {name for m in evidence if m['proves'] for name in m['used_instead']}
+        yield _cause('wrong_remap', node, topic, evidence, _name_advice(node)), [
             (m, f'{node} should not be using {m["topic"]}')
             for m in _of('qos_compatible', failed)
             if m['topic'] in used and node in (m['publisher'], m['subscriber'])]
 
 
-def _find_the_name(node):
+def _name_advice(node):
     return (f'find where {node} gets the wrong name; it could be a remap or the code, '
             "and this evidence can't tell which")
 
@@ -76,9 +78,7 @@ def _qos_mismatches(failed):
 
 def _cause(fault_type, location, topic, evidence, advice=None):
     return {
-        'fault_type': fault_type,
-        'location': location,
-        'topic': topic,
+        **fault(fault_type, location, topic),
         'advice': advice,
         'evidence': [m['id'] for m in evidence],
     }
@@ -100,5 +100,5 @@ def outcome(causes, unexplained):
 
 def label(cause, measurements):
     """Return 'confirmed' only if a check proved this fault at this node and topic."""
-    fault = {field: cause[field] for field in ('fault_type', 'location', 'topic')}
-    return 'confirmed' if any(m['proves'] == fault for m in measurements) else 'suspected'
+    named = fault(cause['fault_type'], cause['location'], cause['topic'])
+    return 'confirmed' if any(m['proves'] == named for m in measurements) else 'suspected'

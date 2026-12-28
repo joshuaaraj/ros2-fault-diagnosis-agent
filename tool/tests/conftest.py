@@ -60,6 +60,11 @@ def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER),
     }
 
 
+def causes(result):
+    return [(c['fault_type'], c['location'], c['topic'], c['label'])
+            for c in result.report['answer']['root_causes']]
+
+
 @pytest.fixture
 def run(tmp_path, capsys):
     """Run the `diagnose` command and return its exit code, output and saved report."""

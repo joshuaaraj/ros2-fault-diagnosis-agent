@@ -1,14 +1,9 @@
 """Wrong remaps: a listed node uses another topic name, or runs under another node's name."""
 from conftest import (
-    MANIFEST, PUBLISHER, RELIABILITY, SUBSCRIBER, endpoint, pair, recording)
+    MANIFEST, PUBLISHER, RELIABILITY, SUBSCRIBER, causes, endpoint, pair, recording)
 
 LOST = endpoint('subscriber', '/listener', '/chatter_raw')
 UNTYPED = MANIFEST.replace('    type: std_msgs/msg/String\n', '')
-
-
-def causes(result):
-    return [(c['fault_type'], c['location'], c['topic'], c['label'])
-            for c in result.report['answer']['root_causes']]
 
 
 def test_node_on_a_wrong_topic_name_is_a_wrong_remap_and_not_a_dead_node(run):
@@ -99,6 +94,29 @@ def test_qos_mismatch_on_the_wrong_topic_should_recover_with_the_remap(run):
     assert result.report['answer']['outcome'] == 'diagnosed'
 
 
+def test_qos_mismatch_is_kept_if_the_wrong_topic_is_only_suspected(run):
+    old = endpoint('subscriber', '/listener', '/chatter_old')
+    other = endpoint('publisher', '/talker', '/chatter_raw', reliability='best_effort')
+    result = run(recording(endpoints=[PUBLISHER, other, old, LOST],
+                           qos_pairs=[pair(other, LOST, RELIABILITY)]))
+
+    assert causes(result) == [('wrong_remap', '/listener', '/chatter', 'suspected')]
+    assert result.report['answer']['unexplained_violations'] == ['M5']
+
+
+def test_wrong_remap_onto_a_topic_the_node_already_uses_is_suspected(run):
+    manifest = '''\
+topics:
+  /left: {type: std_msgs/msg/String, subscribers: [/listener]}
+  /right: {type: std_msgs/msg/String, subscribers: [/listener]}
+'''
+    right = endpoint('subscriber', '/listener', '/right')
+    result = run(recording(endpoints=[right, dict(right, gid='ff')]), manifest=manifest)
+
+    assert causes(result) == [('wrong_remap', '/listener', '/left', 'suspected')]
+    assert '/listener subscribes to /right instead of /left' in result.out
+
+
 def test_absent_node_running_under_another_listed_name_is_a_wrong_remap(run):
     result = run(recording(
         nodes=['/listener', '/listener'],
@@ -107,7 +125,35 @@ def test_absent_node_running_under_another_listed_name_is_a_wrong_remap(run):
     assert causes(result) == [('wrong_remap', '/talker', None, 'confirmed')]
     assert result.report['answer']['outcome'] == 'diagnosed'
     assert result.out.startswith('Diagnosed: /talker is running under a wrong name.')
-    assert '/talker is running as a second /listener' in result.out
+    assert '/talker is running under the name /listener' in result.out
+
+
+def test_absent_node_that_took_the_place_of_another_listed_node_is_a_wrong_remap(run):
+    result = run(recording(nodes=['/listener'], endpoints=[endpoint('publisher', '/listener')]))
+
+    assert causes(result) == [('wrong_remap', '/talker', None, 'confirmed')]
+    # What became of the real /listener is not known.
+    assert result.report['answer']['unexplained_violations'] == ['M4']
+
+
+def test_endpoints_of_a_renamed_node_are_not_blamed_on_the_owner_of_the_name(run):
+    manifest = '''\
+nodes: [/a, /b]
+topics:
+  /from_a: {type: std_msgs/msg/String, publishers: [/a]}
+  /from_b: {type: std_msgs/msg/String, publishers: [/b]}
+'''
+    result = run(recording(nodes=['/b'], endpoints=[endpoint('publisher', '/b', '/from_a')]),
+                 manifest=manifest)
+
+    assert causes(result) == [('wrong_remap', '/a', None, 'confirmed')]
+
+
+def test_listed_node_that_also_has_the_absent_nodes_endpoints_is_not_that_node(run):
+    result = run(recording(
+        nodes=['/listener'], endpoints=[endpoint('publisher', '/listener'), SUBSCRIBER]))
+
+    assert causes(result) == [('dead_node', '/talker', None, 'confirmed')]
 
 
 def test_second_node_without_the_absent_nodes_endpoints_does_not_stand_in_for_it(run):
@@ -116,17 +162,16 @@ def test_second_node_without_the_absent_nodes_endpoints_does_not_stand_in_for_it
     assert causes(result) == [('dead_node', '/talker', None, 'confirmed')]
 
 
-def test_shared_topic_is_no_evidence_that_an_absent_node_has_another_name(run):
+def test_second_copy_of_a_node_is_not_an_absent_node_that_shares_its_topics(run):
     manifest = """\
 nodes: [/a, /b]
 topics: {/chatter: {subscribers: [/a, /b]}}
 """
-    one = recording(nodes=['/b', '/b'], endpoints=[endpoint('subscriber', '/b')])
-    assert causes(run(one, manifest=manifest)) == [('dead_node', '/a', None, 'confirmed')]
+    result = run(recording(nodes=['/b', '/b'], endpoints=[
+        endpoint('subscriber', '/b'), dict(endpoint('subscriber', '/b'), gid='ff')]),
+        manifest=manifest)
 
-    two = recording(nodes=['/b', '/b'], endpoints=[
-        endpoint('subscriber', '/b'), dict(endpoint('subscriber', '/b'), gid='ff')])
-    assert causes(run(two, manifest=manifest)) == [('wrong_remap', '/a', None, 'confirmed')]
+    assert causes(result) == [('dead_node', '/a', None, 'confirmed')]
 
 
 def test_unlisted_node_is_not_used_as_evidence_that_an_absent_node_was_renamed(run):

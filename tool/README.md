@@ -57,8 +57,8 @@ If `nodes` is given, every publisher and subscriber must be in it; one that isn'
 ## What it can and can't blame
 
 - **QoS mismatch:** ROS itself judges every pair, on every topic, and the recording stores its result. The manifest's `reliability` and `durability` only decide which side is wrong. If they are left out, or one side is a node that isn't in the manifest, the pair is reported as unexplained and nobody is blamed. A compatible difference from the manifest is not a fault.
-- **Wrong remap of a topic:** a node lacks an intended topic and uses one that isn't intended for it. This is confirmed if it is the only such topic of the intended `type`, and suspected if there are several or the manifest gives no `type`. If fewer topics are found than are missing, nothing is blamed.
-- **Node under a wrong name:** recognised only if the node took the name of another node in the manifest. A node running under an unlisted name is reported as a dead node, with the unlisted name in the notes.
+- **Wrong remap of a topic:** a node lacks an intended topic and uses one that isn't intended for it. This is confirmed if it is the only such topic of the intended `type`, and suspected if there are several, if the manifest gives no `type`, or if it is a second endpoint on a topic the node should use anyway. If fewer topics are found than are missing, nothing is blamed.
+- **Node under a wrong name:** recognised only if the node took the name of another node in the manifest, and has an endpoint that the other shouldn't have. A node running under an unlisted name is reported as a dead node, with the unlisted name in the notes.
 
 Recordings made before QoS pairs were stored (format 1) can't be diagnosed; record again.
 
