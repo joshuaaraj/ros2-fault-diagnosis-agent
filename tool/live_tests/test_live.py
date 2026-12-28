@@ -14,6 +14,8 @@ import pytest
 
 ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / 'pipeline' / 'manifest.yaml'
+NODES = ['/arm_controller', '/camera_driver', '/grasp_planner', '/object_detector',
+         '/robot_state_publisher']
 RECORDER = '/fault_diagnosis_recorder'
 
 EXTRA_NODES = """
@@ -45,8 +47,8 @@ class Target:
 
     def wait_until_up(self):
         deadline = time.monotonic() + 30
-        while 'object_detector' not in self.exec(
-                'ros2', 'node', 'list', '--no-daemon', '--spin-time', '2').stdout:
+        while not set(NODES) <= set(self.exec(
+                'ros2', 'node', 'list', '--no-daemon', '--spin-time', '2').stdout.split()):
             assert time.monotonic() < deadline, 'the pipeline did not start'
 
     def start_tool(self, *arguments, manifest=MANIFEST):
@@ -81,9 +83,9 @@ def test_healthy_pipeline_has_no_fault(target):
     code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
     assert code == 0, err
     assert out.startswith('No fault found.')
-    assert 'Checks: 0 failed, 5 passed' in out
+    assert 'Checks: 0 failed, 17 passed' in out
     _, healthy = target.latest('recordings/*.json')
-    assert healthy['nodes'] == ['/camera_driver', '/object_detector']
+    assert healthy['nodes'] == NODES
     assert healthy['changes'] == []
     (camera,) = [e for e in healthy['endpoints']
                  if (e['kind'], e['topic']) == ('publisher', '/camera/image')]
@@ -135,14 +137,14 @@ def test_recorder_leaves_no_trace_and_hides_nobody_else(target):
 
     assert out.startswith('No fault found.')
     _, recording = target.latest('recordings/*.json')
-    assert recording['nodes'] == ['/_hidden', '/camera_driver', '/extra', '/object_detector']
+    assert recording['nodes'] == sorted([*NODES, '/_hidden', '/extra'])
     assert RECORDER not in json.dumps(recording)
     appeared = {
         c['node'] for c in recording['changes'] if c['change'] == 'appeared' and 'node' in c}
     assert {'/_hidden', '/extra'} <= appeared
     _, report = target.latest('diagnoses/*/report.json')
     assert report['notes']['unlisted_nodes'] == ['/_hidden', '/extra']
-    assert report['notes']['unlisted_topics'] == ['/extra_topic']
+    assert report['notes']['unlisted_topics'] == ['/extra_topic', '/robot_description']
 
 
 def test_bad_manifest_stops_before_recording(target, tmp_path):

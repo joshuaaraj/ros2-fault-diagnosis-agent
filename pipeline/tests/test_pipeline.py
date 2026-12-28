@@ -1,4 +1,7 @@
 """The pipeline runs in Docker and is observed from outside with ROS tools."""
+import math
+import time
+
 import pytest
 
 from conftest import MANIFEST
@@ -11,8 +14,8 @@ def healthy(launch):
 
 @pytest.fixture(scope='module')
 def seen(healthy):
-    # Long enough to see the square jump at least once.
-    return healthy.observe(8)
+    # Long enough to see at least two cycles complete.
+    return healthy.observe(25)
 
 
 def test_camera_publishes_a_colour_image_at_about_30_hz(seen):
@@ -65,7 +68,9 @@ def test_object_frame_follows_the_square_with_the_images_timestamp(seen):
     pairs = set()
     checked = 0
     for transform in seen['transforms']:
-        assert (transform['parent'], transform['child']) == ('camera_optical_frame', 'object')
+        if transform['child'] != 'object':
+            continue
+        assert transform['parent'] == 'camera_optical_frame'
         if transform['stamp'] not in centres:
             continue
         x, y, z = transform['xyz']
@@ -79,22 +84,94 @@ def test_object_frame_follows_the_square_with_the_images_timestamp(seen):
     assert len(pairs) == len({c for c, _ in pairs}) == len({p for _, p in pairs}) >= 2
 
 
+def in_base_frame(camera_position):
+    """Where a table position is from the arm's base, given the camera's fixed mounting."""
+    x, y = camera_position
+    return 0.5 - y, -x, 0.0
+
+
+TARGETS = [in_base_frame(position) for position in TABLE_POSITIONS]
+
+
+def test_planner_targets_the_object_in_the_arms_base_frame(seen):
+    assert seen['rates']['/grasp_pose'] == pytest.approx(30, abs=2)
+    aimed_at = set()
+    for target in seen['targets']:
+        assert target['frame'] == 'panda_link0'
+        nearest = min(TARGETS, key=lambda p: math.dist(p, target['xyz']))
+        assert target['xyz'] == pytest.approx(nearest, abs=0.004)
+        aimed_at.add(nearest)
+    assert len(aimed_at) >= 2
+
+
+def test_arm_turns_its_base_towards_the_latest_target(seen):
+    bearings = {target['stamp']: math.atan2(target['xyz'][1], target['xyz'][0])
+                for target in seen['targets']}
+    lowest = max(state['positions']['panda_joint2'] for state in seen['joint_states'])
+    checked = set()
+    for state in seen['joint_states']:
+        if state['positions']['panda_joint2'] < lowest - 1e-6:
+            continue
+        # The arm last took a target when it began to descend, 1.25 to 1.75 s ago.
+        if state['stamp'] - min(bearings) < 2e9:
+            continue
+        taken = [bearing for stamp, bearing in bearings.items()
+                 if 1e9 <= state['stamp'] - stamp <= 2e9]
+        base = state['positions']['panda_joint1']
+        assert min(abs(base - bearing) for bearing in taken) < 0.01
+        checked.add(round(base, 2))
+    assert len(checked) >= 2
+
+
+def oldest_age(seen, frame):
+    """The greatest age that the newest transform of a frame reached while we watched."""
+    stamps = [(t['received'], t['stamp'] / 1e9) for t in seen['transforms']
+              if (t['parent'], t['child']) == (frame['parent'], frame['child'])]
+    assert stamps, f'{frame} was not published'
+    replaced = [received for received, _ in stamps[1:]] + [seen['ended']]
+    return max(until - stamp for until, (_, stamp) in zip(replaced, stamps))
+
+
 def test_healthy_pipeline_matches_its_manifest(healthy, seen):
     assert healthy.nodes() == sorted(MANIFEST['nodes'])
     for name, expected in MANIFEST['topics'].items():
         live = seen['topics'][name]
         for side in ('publishers', 'subscribers'):
             if side in expected:
-                assert sorted(e['node'] for e in live[side]) == sorted(expected[side])
+                assert sorted(e['node'] for e in live[side]) == sorted(expected[side]), name
             for endpoint in live[side]:
-                for field in ('type', 'reliability', 'durability'):
-                    assert endpoint[field] == expected[field], (name, endpoint)
-        assert seen['rates'][name] >= expected['min_rate_hz']
-    for frame in MANIFEST['frames']:
-        ages = [t['age_s'] for t in seen['transforms']
-                if (t['parent'], t['child']) == (frame['parent'], frame['child'])]
-        assert ages and max(ages) <= frame['max_age_s']
-        assert [e['node'] for e in seen['topics']['/tf']['publishers']] == [frame['publisher']]
+                assert endpoint['type'] == expected['type'], (name, endpoint)
+                assert endpoint['durability'] == expected['durability'], (name, endpoint)
+        for endpoint in live['publishers']:
+            assert endpoint['reliability'] == expected['reliability'], (name, endpoint)
+        if 'min_rate_hz' in expected:
+            assert seen['rates'][name] >= expected['min_rate_hz'], name
+    static = [frame for frame in MANIFEST['frames'] if frame.get('static')]
+    assert sorted(seen['static_frames']) == sorted([f['parent'], f['child']] for f in static)
+    moving = [frame for frame in MANIFEST['frames'] if not frame.get('static')]
+    assert {(t['parent'], t['child']) for t in seen['transforms']} == {
+        (f['parent'], f['child']) for f in moving}
+    for frame in moving:
+        assert oldest_age(seen, frame) <= frame['max_age_s'], frame
+
+
+def test_subscribers_ask_for_the_intended_reliability(seen):
+    reliability = {name: [e['reliability'] for e in seen['topics'][name]['subscribers']]
+                   for name in MANIFEST['topics']}
+    assert reliability == {
+        '/camera/image': ['best_effort'],
+        '/detections': ['reliable'],
+        '/grasp_pose': ['reliable'],
+        '/joint_states': ['best_effort'],
+        '/cycle_count': [],
+        '/tf': ['reliable'],
+    }
+
+
+def test_cycle_count_keeps_rising(seen):
+    counts = seen['cycle_counts']
+    assert len(counts) >= 2
+    assert counts == list(range(counts[0], counts[0] + len(counts)))
 
 
 def test_healthy_pipeline_logs_no_warnings(healthy, seen):
@@ -103,7 +180,8 @@ def test_healthy_pipeline_logs_no_warnings(healthy, seen):
 
 def test_launch_option_changes_the_frame_rate(launch):
     pipeline = launch('camera_driver_args:=-p frame_rate:=15.0')
-    assert '15.0' in pipeline.ros('ros2', 'param', 'get', '/camera_driver', 'frame_rate')
+    assert '15.0' in pipeline.ros(
+        'ros2', 'param', 'get', '--no-daemon', '--spin-time', '2', '/camera_driver', 'frame_rate')
     assert pipeline.observe(5)['rates']['/camera/image'] == pytest.approx(15, abs=1.5)
 
 
@@ -127,3 +205,28 @@ def test_launch_option_overrides_a_subscribers_reliability_and_durability(launch
 
     assert pipeline.observe(6)['rates']['/detections'] == 0
     assert 'No image received for' in pipeline.logs()
+
+
+def test_launch_option_changes_the_joint_state_rate(launch):
+    pipeline = launch('arm_controller_args:=-p publish_rate:=20.0')
+    assert pipeline.observe(5)['rates']['/joint_states'] == pytest.approx(20, abs=2)
+
+
+def test_killing_the_camera_stops_the_cycles_but_not_the_arm(launch):
+    pipeline = launch()
+    before = pipeline.observe(12)
+    assert before['cycle_counts']
+    pipeline.ros('pkill', '-9', 'camera_driver')
+    # One cycle takes about 10 s, and the arm finishes the one it is in.
+    time.sleep(13)
+
+    after = pipeline.observe(12)
+    assert after['cycle_counts'] == []
+    assert after['targets'] == []
+    assert after['rates']['/joint_states'] >= 40
+    for frame in MANIFEST['frames']:
+        if frame['child'].startswith('panda_') and not frame.get('static'):
+            assert oldest_age(after, frame) <= frame['max_age_s'], frame
+    held = [state['positions'] for state in after['joint_states']]
+    assert all(positions == held[0] for positions in held)
+    assert held[0]['panda_joint1'] == 0.0

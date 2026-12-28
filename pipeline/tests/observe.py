@@ -3,10 +3,12 @@ import json
 import sys
 import time
 
+from geometry_msgs.msg import PoseStamped
 import numpy as np
 import rclpy
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import Image, JointState
+from std_msgs.msg import UInt32
 from tf2_msgs.msg import TFMessage
 from vision_msgs.msg import Detection2DArray
 
@@ -15,6 +17,11 @@ QOS = QoSProfile(
     depth=100,
     reliability=ReliabilityPolicy.BEST_EFFORT,
     durability=DurabilityPolicy.VOLATILE,
+)
+STATIC_QOS = QoSProfile(
+    depth=100,
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
 )
 
 
@@ -34,7 +41,8 @@ def square_box(image):
 
 rclpy.init()
 node = rclpy.create_node('observer')
-images, detections, transforms = [], [], []
+images, detections, targets, joint_states, cycle_counts = [], [], [], [], []
+transforms, static_transforms = [], []
 
 
 def keep(store):
@@ -52,11 +60,16 @@ def endpoints(infos):
 
 node.create_subscription(Image, '/camera/image', keep(images), QOS)
 node.create_subscription(Detection2DArray, '/detections', keep(detections), QOS)
+node.create_subscription(PoseStamped, '/grasp_pose', keep(targets), QOS)
+node.create_subscription(JointState, '/joint_states', keep(joint_states), QOS)
+node.create_subscription(UInt32, '/cycle_count', keep(cycle_counts), QOS)
 node.create_subscription(TFMessage, '/tf', keep(transforms), QOS)
+node.create_subscription(TFMessage, '/tf_static', keep(static_transforms), STATIC_QOS)
 
 end = time.monotonic() + WINDOW_S
 while time.monotonic() < end:
     rclpy.spin_once(node, timeout_sec=0.1)
+ended = time.time()
 
 
 def rate(store):
@@ -75,6 +88,8 @@ print(json.dumps({
     'rates': {
         '/camera/image': rate(images),
         '/detections': rate(detections),
+        '/grasp_pose': rate(targets),
+        '/joint_states': rate(joint_states),
     },
     'images': [{
         'stamp': stamp_ns(m.header),
@@ -88,11 +103,24 @@ print(json.dumps({
         'frame': m.header.frame_id,
         'centers': [[d.bbox.center.position.x, d.bbox.center.position.y] for d in m.detections],
     } for _, m in detections],
+    'targets': [{
+        'stamp': stamp_ns(m.header),
+        'frame': m.header.frame_id,
+        'xyz': [m.pose.position.x, m.pose.position.y, m.pose.position.z],
+    } for _, m in targets],
+    'joint_states': [{
+        'stamp': stamp_ns(m.header),
+        'positions': dict(zip(m.name, m.position)),
+    } for _, m in joint_states],
+    'cycle_counts': [m.data for _, m in cycle_counts],
+    'static_frames': [
+        [t.header.frame_id, t.child_frame_id] for _, m in static_transforms for t in m.transforms],
+    'ended': ended,
     'transforms': [{
         'stamp': stamp_ns(t.header),
         'parent': t.header.frame_id,
         'child': t.child_frame_id,
-        'age_s': received - stamp_ns(t.header) / 1e9,
+        'received': received,
         'xyz': [t.transform.translation.x, t.transform.translation.y, t.transform.translation.z],
     } for received, m in transforms for t in m.transforms],
 }))

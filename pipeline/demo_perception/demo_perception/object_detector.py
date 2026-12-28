@@ -20,8 +20,8 @@ TABLE_DISTANCE_M = 1.0
 # How much redder than green and blue a pixel must be to belong to the square.
 MIN_REDNESS = 80
 
-# How long to go without an image before saying so.
-IMAGE_TIMEOUT_S = 2.0
+# How long to go without an image before saying so. Longer than start-up takes.
+IMAGE_TIMEOUT_S = 5.0
 
 
 class Square(NamedTuple):
