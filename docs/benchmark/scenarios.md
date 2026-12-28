@@ -1,6 +1,6 @@
 # Benchmark scenarios and predictions
 
-The v1 benchmark has 22 scenarios: 10 base, 8 hard and 4 healthy. All run on the demo pipeline, with the same manifest. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md); the pipeline is described in [#8](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/8).
+The v1 benchmark has 22 scenarios: 10 base, 8 hard and 4 healthy. All run on the demo pipeline, with the same manifest. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md); the pipeline is described in [#8](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/8). Scoring and the decision rule are in [`scoring.md`](scoring.md).
 
 The predictions were written before any rules, prompts or pipeline code existed, and before any model was tried. They are not edited afterwards, including the wrong ones.
 
