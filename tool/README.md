@@ -71,7 +71,7 @@ A check that couldn't be run is neither passed nor failed. The printed report li
 - **A rate or a frame's age** can't be told from what was heard: see [Rates](#rates) and [Frames](#frames). A message type that isn't installed beside the tool is one such reason.
 - **Simulated time:** a stamp's age can't be told if it may be in simulated time. If nothing publishes or subscribes to `/clock`, that is ruled out. Otherwise it is decided for each moving frame. Its age isn't checked if at least one of these holds:
   - **It depends on the clock:** the node that publishes the frame, or any node [upstream](#causes-and-symptoms) of it, publishes or subscribes to `/clock`. A node with `use_sim_time` set subscribes to it.
-  - **Its stamps are far from real time:** one was more than a day from when it was sent. This catches a simulator that sends its frames through a separate bridge node.
+  - **Its stamps are far from real time:** they are usually (by the median) more than a day from when they were sent. This catches a simulator that sends its frames through a separate bridge node.
   - **Its publisher isn't known:** the manifest gives none and `/tf` doesn't have exactly one, or the one in the manifest has no publisher there, so another node must have sent the frame.
 
   A `/clock` publisher or subscriber that was there for only part of the window counts too. If its node was never discovered, it could be any node, so no moving frame's age is checked. That a frame never arrives is still a violation.

@@ -7,6 +7,7 @@ ones, which the publisher's sequence numbers show. ROS doesn't say which publish
 so they are followed for each child frame on its own.
 """
 import math
+from statistics import median
 
 from fault_diagnosis.blind_spots import heard_until_s
 from fault_diagnosis.dataflow import TF_TOPICS
@@ -45,10 +46,14 @@ def recently_heard(recording):
             if start_ns <= arrived < end_ns for child in held}
 
 
-def longest_stamp_gap_s(child, recording):
-    """Return how far a frame's stamps were at most from when they were sent, before or after."""
-    return max((abs(sent - held[child]) / 1e9 for topic in TF_TOPICS
-                for (_, sent, *_), held in _messages(recording, topic) if child in held), default=0)
+def usual_stamp_gap_s(child, recording):
+    """
+    Return how far the stamps of a frame that arrived were from when they were sent.
+
+    It is the median, so that a few bad stamps don't count.
+    """
+    return median(abs(sent - held[child]) / 1e9 for topic in TF_TOPICS
+                  for (_, sent, *_), held in _messages(recording, topic) if child in held)
 
 
 def measure_age(child, max_age_s, recording, owners):

@@ -2,10 +2,10 @@
 import math
 from collections import Counter
 
-from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, frame_topic, inputs
+from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, find_links, frame_topic, inputs
 from fault_diagnosis.frames import (
     ALLOWED_SHARE, describe, heard_frames, measure_age, received_parents, recently_heard)
-from fault_diagnosis.blind_spots import NAMELESS, names_hidden, why_unheard
+from fault_diagnosis.blind_spots import NAMELESS, names_hidden, seen_endpoints, why_unheard
 from fault_diagnosis.rates import (
     OUT_OF_ORDER, longest_silence, measure_rates, publishers, steady_to_the_end, unseen)
 from fault_diagnosis.simulated_time import why_age_unknown
@@ -38,7 +38,7 @@ def measure(recording, manifest, links):
     signs_of_life = _signs_of_life(recording, manifest, rates)
     outputs = [
         *_min_rates(recording, manifest, rates, signs_of_life),
-        *_frames(recording, manifest, links, signs_of_life),
+        *_frames(recording, manifest, signs_of_life),
     ]
     _prove_faults(outputs, links, recording)
     measurements = [
@@ -297,11 +297,13 @@ def _min_rates(recording, manifest, rates, signs_of_life):
     return measurements
 
 
-def _frames(recording, manifest, links, signs_of_life):
+def _frames(recording, manifest, signs_of_life):
     """Judge the age of every listed frame, or only its arrival if it has no maximum age."""
     listed = [f for f in manifest['frames'] if 'child' in f]
     owners = _owners(manifest)
     heard, recent = heard_frames(recording), recently_heard(recording)
+    # Simulated time can also come from a node that was there for only part of the window.
+    links = find_links({**recording, 'endpoints': seen_endpoints(recording)}, manifest)
     measurements = []
     for expected in listed:
         child, max_age_s = expected['child'], expected.get('max_age_s')

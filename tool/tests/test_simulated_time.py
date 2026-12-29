@@ -135,10 +135,30 @@ def test_frame_that_never_arrives_is_a_violation_even_if_its_publisher_uses_the_
 
 @pytest.mark.parametrize('change', ['appeared', 'disappeared'])
 def test_clock_endpoint_that_was_there_for_a_part_of_the_window_counts(run, change):
-    gone = {'t_s': 5.0, 'change': change, 'endpoint': clock('/arm')}
-    result = run(robot(changes=[gone], link_age_s=3))
+    event = {'t_s': 5.0, 'change': change, 'endpoint': clock('/arm')}
+    result = run(robot(changes=[event], link_age_s=3))
 
     assert ages(result)['object'] == PASSED and ages(result)['link'][0] == 'not_run'
+
+
+def test_node_upstream_that_vanished_during_the_window_counts(run):
+    # Only the graph shows that it feeds /camera, and no longer at the end of the window.
+    raw = endpoint('subscriber', '/camera', '/raw')
+    gone = [{'t_s': 10.0, 'change': 'disappeared', 'endpoint': e}
+            for e in (clock('/simulator'), endpoint('publisher', '/simulator', '/raw'))]
+    result = run(robot(raw, changes=gone, object_age_s=3, link_age_s=3))
+
+    assert ages(result)['object'][0] == 'not_run' and ages(result)['link'] == FAILED
+
+
+def test_one_stamp_far_from_real_time_does_not_hide_a_stale_frame(run):
+    # Such as one that was not filled in.
+    link = transforms(50, 'link', stamp_age_s=3)
+    link['transforms'][0][0][2] = 0
+    tf = together(transforms(50, 'object', first=5000), link)
+    result = run(robot(clock('/simulator'), tf=tf))
+
+    assert ages(result) == {'object': PASSED, 'link': FAILED}
 
 
 def test_clock_endpoint_of_an_undiscovered_node_counts_for_every_frame(run):

@@ -6,7 +6,7 @@ simulated time. So this is decided for each frame.
 """
 from fault_diagnosis.blind_spots import seen_endpoints
 from fault_diagnosis.dataflow import CLOCK_TOPIC, find_path, node
-from fault_diagnosis.frames import heard_frames, longest_stamp_gap_s
+from fault_diagnosis.frames import heard_frames, usual_stamp_gap_s
 
 # Stamps further than this from when they were sent are taken to be in simulated time.
 MAX_STAMP_GAP_S = 24 * 60 * 60
@@ -17,26 +17,26 @@ def why_age_unknown(expected, recording, links):
     Return why the age of a frame that arrived can't be judged, or None if it can.
 
     `expected` is the frame in the manifest, and `links` are those between nodes, topics and
-    frames.
+    frames at any time during the window.
     """
-    users = _nodes_on(recording, CLOCK_TOPIC)
-    if not users:
+    clock_users = _nodes_on(recording, CLOCK_TOPIC)
+    if not clock_users:
         return None
-    reason = _why_simulated(expected, recording, links, users)
+    reason = _why_simulated(expected, recording, links, clock_users)
     return f'{reason}, so the age of a stamp is unknown' if reason else None
 
 
-def _why_simulated(expected, recording, links, users):
-    if None in users:
+def _why_simulated(expected, recording, links, clock_users):
+    if None in clock_users:
         return f'an undiscovered node uses {CLOCK_TOPIC}'
     sender = _sender(expected, recording)
-    if sender in users:
+    if sender in clock_users:
         return f'{sender} uses {CLOCK_TOPIC}'
     if sender:
-        for user in sorted(users):
+        for user in sorted(clock_users):
             if find_path(links, node(user), node(sender)):
                 return f'{sender} depends on {user}, which uses {CLOCK_TOPIC}'
-    if longest_stamp_gap_s(expected['child'], recording) > MAX_STAMP_GAP_S:
+    if usual_stamp_gap_s(expected['child'], recording) > MAX_STAMP_GAP_S:
         return ('the stamps are more than a day from when they were sent, and something uses '
                 f'{CLOCK_TOPIC}')
     if not sender:
