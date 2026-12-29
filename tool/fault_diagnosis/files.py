@@ -43,11 +43,11 @@ def make_folder(path):
     _match_owner(path)
 
 
-def write_json(path, value):
+def write_json(path, value, indent=2):
     """Write a new file. An existing one is never overwritten."""
     make_folder(path.parent)
     with open(path, 'x', encoding='utf-8') as file:
-        json.dump(value, file, indent=2)
+        json.dump(value, file, indent=indent)
         file.write('\n')
     _match_owner(path)
 

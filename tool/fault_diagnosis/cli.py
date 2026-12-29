@@ -60,11 +60,12 @@ def _seconds(text):
 
 def _run(arguments):
     # Fail on a bad manifest now, not after the recording.
-    parse_manifest(read_input(arguments.manifest))
-    _diagnose(_record(arguments), arguments)
+    manifest = parse_manifest(read_input(arguments.manifest))
+    types = {topic: expected.get('type') for topic, expected in manifest['topics'].items()}
+    _diagnose(_record(arguments, types), arguments)
 
 
-def _record(arguments):
+def _record(arguments, intended_types=None):
     # Only the recorder needs ROS, so nothing else may import it.
     try:
         from fault_diagnosis.recorder import record
@@ -74,7 +75,7 @@ def _record(arguments):
     print(f'Recording for {arguments.window:g} s, once discovery settles...',
           file=sys.stderr)
     path = arguments.out / 'recordings' / f'{new_id()}.json'
-    write_json(path, record(arguments.window))
+    write_json(path, record(arguments.window, intended_types or {}), indent=None)
     print(f'Saved {path}', file=sys.stderr)
     return path
 

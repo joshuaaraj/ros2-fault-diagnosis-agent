@@ -1,7 +1,8 @@
 """
-Watches a running ROS 2 system for one window. The only module that needs ROS.
+Watches a running ROS 2 system for one window. Needs ROS, as does the probe it uses.
 
-It only reads the graph: it publishes nothing, offers no services and sends no requests.
+It only reads the graph and listens: it publishes nothing, offers no services and sends no
+requests.
 """
 import time
 from collections import Counter
@@ -13,6 +14,7 @@ from rclpy.parameter import Parameter
 from rclpy.qos import QoSCompatibility, qos_check_compatible
 from rclpy.signals import SignalHandlerOptions
 
+from fault_diagnosis.probe import Probe
 from fault_diagnosis.recording import SCHEMA_VERSION
 
 # A fixed name, so that a recorder that was killed a moment ago is removed too.
@@ -33,9 +35,20 @@ MIN_DISCOVERY_S = 3.0
 MAX_DISCOVERY_S = 10.0
 POLL_S = 0.1
 
+# Listen a little before and after the window. A new subscription needs a moment to connect, and
+# the messages on either side show whether any were missed at its edges.
+MARGIN_S = 1.0
 
-def record(window_s):
-    """Wait for discovery to settle, observe for `window_s` seconds and return the recording."""
+# The remapping in `_create_node` also applies to subscriptions.
+UNAVAILABLE = {'/parameter_events': 'this tool cannot listen to it'}
+
+
+def record(window_s, intended_types):
+    """
+    Wait for discovery to settle, observe for `window_s` seconds and return the recording.
+
+    `intended_types` maps topics to listen to, even if they aren't in the graph, to their types.
+    """
     context = Context()
     # Leave Ctrl+C to Python.
     rclpy.init(context=context, signal_handler_options=SignalHandlerOptions.NO)
@@ -43,19 +56,26 @@ def record(window_s):
         node = _create_node(context)
         try:
             discovery = _discover(node)
-            started_at = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-            graph, qos_pairs, changes = _observe(node, window_s)
+            probe = Probe(node, UNAVAILABLE, intended_types)
+            probe.follow(_graph(node)[0]['endpoints'])
+            probe.listen(time.monotonic() + MARGIN_S)
+            window_start_ns = time.time_ns()
+            graph, qos_pairs, changes = _observe(node, probe, window_s)
+            probe.listen(time.monotonic() + MARGIN_S)
         finally:
             node.destroy_node()
     finally:
         rclpy.shutdown(context=context)
     return {
         'schema_version': SCHEMA_VERSION,
-        'started_at': started_at,
+        'started_at': time.strftime(
+            '%Y-%m-%dT%H:%M:%SZ', time.gmtime(window_start_ns // 10**9)),
+        'window_start_ns': window_start_ns,
         'window_s': window_s,
         'discovery': discovery,
         **graph,
         'qos_pairs': qos_pairs,
+        'topics': probe.topics,
         'changes': changes,
     }
 
@@ -87,14 +107,16 @@ def _discover(node):
             return {'duration_s': round(now - start, 3), 'settled': settled}
 
 
-def _observe(node, window_s):
+def _observe(node, probe, window_s):
     """Return the graph and QoS pairs at the end of the window, and the changes during it."""
     start = time.monotonic()
     graph, profiles = _graph(node)
     changes = []
-    while (left := start + window_s - time.monotonic()) > 0:
-        time.sleep(min(POLL_S, left))
+    end = start + window_s
+    while (now := time.monotonic()) < end:
+        probe.listen(min(now + POLL_S, end))
         latest, profiles = _graph(node)
+        probe.follow(latest['endpoints'])
         changes += _changes(graph, latest, round(time.monotonic() - start, 3))
         graph = latest
     return graph, _qos_pairs(graph['endpoints'], profiles), changes

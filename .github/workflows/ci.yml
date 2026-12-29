@@ -32,4 +32,5 @@ jobs:
       - run: docker build -t demo-pipeline pipeline
       - run: docker build -t fault-diagnosis tool
       - run: pip install './tool[test]'
-      - run: pytest -n 4 tool/live_tests
+      # Not more at once: a runner has 4 cores, and a starved pipeline really is slow.
+      - run: pytest -n 2 tool/live_tests

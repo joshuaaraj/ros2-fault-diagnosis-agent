@@ -23,7 +23,7 @@ Evidence
 
 Not in the manifest, and not a fault: topics /chatter_raw
 
-Checks: 1 failed, 3 passed
+Checks: 1 failed, 4 passed
 """
 
 

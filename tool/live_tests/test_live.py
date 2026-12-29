@@ -1,9 +1,11 @@
 """
 The tool's container watches a real pipeline container.
 
-Needs the images `demo-pipeline` and `fault-diagnosis`.
+Needs the images `demo-pipeline` and `fault-diagnosis`. PIPELINE_IMAGE and TOOL_IMAGE can name
+others.
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -12,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+PIPELINE_IMAGE = os.environ.get('PIPELINE_IMAGE', 'demo-pipeline')
+TOOL_IMAGE = os.environ.get('TOOL_IMAGE', 'fault-diagnosis')
 ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / 'pipeline' / 'manifest.yaml'
 NODES = ['/arm_controller', '/camera_driver', '/grasp_planner', '/object_detector',
@@ -41,7 +45,7 @@ class Target:
         self.name = f'live-test-{uuid.uuid4().hex[:8]}'
         self.out = out
         docker('run', '-d', '--init', '--name', self.name, '--network', 'none',
-               '--ipc', 'shareable', 'demo-pipeline',
+               '--ipc', 'shareable', PIPELINE_IMAGE,
                *(LAUNCH + list(launch_arguments) if launch_arguments else []), check=True)
 
     def exec(self, *command, **options):
@@ -55,10 +59,10 @@ class Target:
 
     def start_tool(self, *arguments, manifest=MANIFEST):
         return subprocess.Popen(
-            ['docker', 'run', '--rm', '--init',
+            ['docker', 'run', '--rm', '--init', '--name', f'{self.name}-tool',
              '--network', f'container:{self.name}', '--ipc', f'container:{self.name}',
              '-v', f'{manifest}:/work/manifest.yaml:ro', '-v', f'{self.out}:/work/runs',
-             'fault-diagnosis', *arguments],
+             TOOL_IMAGE, *arguments],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def run_tool(self, *arguments, **options):
@@ -79,18 +83,33 @@ def target(tmp_path, request):
         target.wait_until_up()
         yield target
     finally:
-        docker('rm', '-f', target.name)
+        docker('rm', '-f', target.name, f'{target.name}-tool')
 
 
 def launched_with(argument):
     return pytest.mark.parametrize('target', [[argument]], indirect=True, ids=[''])
 
 
+HEALTHY_RATES = {
+    '/camera/image': pytest.approx(30, rel=0.03),
+    '/detections': pytest.approx(30, rel=0.03),
+    '/grasp_pose': pytest.approx(30, rel=0.03),
+    '/joint_states': pytest.approx(50, rel=0.03),
+}
+
+
+def rates(target):
+    """Return the measured rates of the topics that have a minimum."""
+    _, report = target.latest('diagnoses/*/report.json')
+    return {r['topic']: r['rate_hz'] for r in report['rates'] if r['topic'] in HEALTHY_RATES}
+
+
 def test_healthy_pipeline_has_no_fault(target):
     code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
     assert code == 0, err
     assert out.startswith('No fault found.')
-    assert 'Checks: 0 failed, 23 passed' in out
+    assert 'Checks: 0 failed, 27 passed' in out
+    assert rates(target) == HEALTHY_RATES
     _, healthy = target.latest('recordings/*.json')
     assert healthy['nodes'] == NODES
     assert healthy['changes'] == []
@@ -124,6 +143,43 @@ def test_killed_camera_is_named_as_a_dead_node(target):
     assert offline['report_id'] != live['report_id']
     for field in ('answer', 'rules_answer', 'measurements'):
         assert offline[field] == live[field]
+
+
+@launched_with('camera_driver_args:=-p frame_rate:=10.0')
+def test_slow_camera_is_a_slow_publisher_and_the_topics_after_it_are_symptoms(target):
+    code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
+    assert code == 0, err
+    assert out.startswith('Diagnosed: /camera_driver is a slow publisher on /camera/image.')
+    slow = pytest.approx(10, rel=0.03)
+    assert rates(target) == {
+        **HEALTHY_RATES, '/camera/image': slow, '/detections': slow, '/grasp_pose': slow}
+
+    _, report = target.latest('diagnoses/*/report.json')
+    (cause,) = report['answer']['root_causes']
+    assert (cause['fault_type'], cause['location'], cause['topic'], cause['label']) == (
+        'slow_publisher', '/camera_driver', '/camera/image', 'confirmed')
+    topics = {m['id']: m['topic'] for m in report['measurements']}
+    assert [topics[i] for i in cause['should_recover']] == ['/detections', '/grasp_pose']
+    dismissed = report['rules_answer']['dismissed_symptoms']
+    assert [topics[d['measurement']] for d in dismissed] == ['/detections', '/grasp_pose']
+
+
+def test_rates_are_right_even_if_the_tool_misses_messages(target):
+    process = target.start_tool('run', '--manifest', 'manifest.yaml')
+    time.sleep(10)
+    # The recorder is now inside its window. Freeze it, so that its queues overflow.
+    docker('pause', f'{target.name}-tool', check=True)
+    time.sleep(5)
+    docker('unpause', f'{target.name}-tool', check=True)
+    out, err = process.communicate(timeout=90)
+    assert process.returncode == 0, err
+
+    _, report = target.latest('diagnoses/*/report.json')
+    assert rates(target) == HEALTHY_RATES
+    for rate in report['rates']:
+        if rate['topic'] in HEALTHY_RATES:
+            assert rate['corrected'] and rate['lost'] > 50, rate
+    assert out.startswith('No fault found.')
 
 
 def assert_detector_is_blamed(target, fault_type, *quotes):
@@ -175,7 +231,9 @@ def test_recorder_leaves_no_trace_and_hides_nobody_else(target):
     extra.kill()
 
     assert RECORDER in seen
-    names = [line.split(':')[0].strip() for line in seen.splitlines() if ': ' in line]
+    assert '/camera/image: ' in seen.split('Publishers:')[0]
+    names = [line.split(':')[0].strip()
+             for line in seen.split('Publishers:')[1].splitlines() if ': ' in line]
     assert all(name.startswith(RECORDER + '/') for name in names), seen
     assert 'srv' not in seen
 

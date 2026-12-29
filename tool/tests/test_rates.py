@@ -1,0 +1,178 @@
+"""Sending rates: measured from what the probe heard, and corrected for what it missed."""
+import pytest
+
+from conftest import (
+    MANIFEST, PUBLISHER, SUBSCRIBER, WINDOW_START_NS, causes, endpoint, heard, recording)
+
+SECOND = endpoint('publisher', '/talker_2')
+
+
+def rate(result, topic='/chatter'):
+    (found,) = [r for r in result.report['rates'] if r['topic'] == topic]
+    return found
+
+
+def rate_check(result):
+    (check,) = [m for m in result.report['measurements'] if m['check'] == 'min_rate']
+    return check
+
+
+def test_topic_below_its_minimum_rate_is_a_slow_publisher(run):
+    result = run(recording(topics={'/chatter': heard(4)}))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'confirmed')]
+    assert result.out == """\
+Diagnosed: /talker is a slow publisher on /chatter.
+Blamed by: the rules
+What to do: check the rate that /talker is set to publish /chatter at, and whether it is \
+overloaded.
+
+Evidence
+  M5 (confirmed): /chatter is published at 4.00 Hz
+     measured: 4.00 Hz, expected: at least 5 Hz
+     manifest: topics./chatter.min_rate_hz: 5
+
+Checks: 1 failed, 4 passed
+"""
+
+
+def test_rate_is_corrected_for_messages_that_the_tool_missed(run):
+    result = run(recording(topics={
+        '/chatter': heard(10, lost=lambda t: 3 < t < 4 or 6 < t < 13)}))
+
+    assert result.report['answer']['outcome'] == 'no fault found'
+    assert rate(result) == {
+        'topic': '/chatter', 'rate_hz': 10.0, 'received': 70, 'lost': 80, 'corrected': True,
+        'loss_unknown_because': None}
+    assert rate_check(result)['reason'] == (
+        '/chatter is published at 10.00 Hz, corrected for the 80 of 150 messages '
+        'that this tool missed')
+
+
+def test_messages_missed_across_the_edge_of_the_window_are_shared_out(run):
+    result = run(recording(topics={
+        '/chatter': heard(10, lost=lambda t: -0.5 < t < 0.5 or 14.7 < t < 15.3)}))
+
+    assert rate(result)['rate_hz'] == 10.0
+    assert rate(result)['lost'] == 8
+
+
+def test_slow_publisher_that_was_also_missed_says_that_its_rate_was_corrected(run):
+    result = run(recording(topics={'/chatter': heard(4, lost=lambda t: 3 < t < 4)}))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'confirmed')]
+    assert ('/chatter is published at 4.00 Hz, corrected for the 4 of 60 messages '
+            'that this tool missed') in result.out
+
+
+def test_difference_between_two_machines_clocks_does_not_matter(run):
+    result = run(recording(topics={'/chatter': heard(10, clock_error_s=-3600)}))
+
+    assert rate(result)['rate_hz'] == 10.0
+
+
+def test_message_stored_from_before_the_window_does_not_count(run):
+    stored = heard(1, start_s=-0.6, end_s=0.4)
+    stored['messages'][0][1] -= 100 * 10**9
+    result = run(recording(topics={'/chatter': stored}))
+
+    assert rate(result)['rate_hz'] == 0.0
+
+
+def test_running_node_that_publishes_nothing_is_only_a_suspected_slow_publisher(run):
+    result = run(recording(topics={'/chatter': heard(0)}))
+
+    # It may have stopped responding, which would make it a dead node.
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
+    assert '/chatter is silent' in result.out
+    assert 'measured: 0.00 Hz, expected: at least 5 Hz' in result.out
+    assert 'check whether /talker has stopped responding' in result.out
+
+
+def test_publisher_that_was_not_there_all_the_time_is_only_suspected(run):
+    appeared = {'t_s': 9.0, 'change': 'appeared', 'endpoint': PUBLISHER}
+    result = run(recording(topics={'/chatter': heard(10, start_s=9.0)}, changes=[appeared]))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
+
+
+def test_low_rate_with_several_publishers_is_not_checked(run):
+    result = run(recording(endpoints=[PUBLISHER, SECOND, SUBSCRIBER],
+                           topics={'/chatter': heard(4)}))
+
+    assert result.report['answer']['outcome'] == 'no fault found'
+    assert rate(result)['lost'] is None and not rate(result)['corrected']
+    assert rate_check(result)['status'] == 'not_run'
+    assert """\
+Not checked
+  M5: /chatter was received at 4.00 Hz, but how many messages this tool missed is unknown: \
+it has several publishers, and ROS doesn't say which one sent a message
+""" in result.out
+    assert result.out.endswith('Checks: 0 failed, 4 passed, 1 not run\n')
+
+
+def test_publisher_that_was_replaced_during_the_window_counts_as_a_second_one(run):
+    gone = {'t_s': 5.0, 'change': 'disappeared', 'endpoint': dict(PUBLISHER, gid='ff')}
+    result = run(recording(topics={'/chatter': heard(4)}, changes=[gone]))
+
+    assert rate_check(result)['status'] == 'not_run'
+
+
+def test_high_enough_rate_with_several_publishers_still_passes(run):
+    result = run(recording(endpoints=[PUBLISHER, SECOND, SUBSCRIBER]))
+
+    assert rate_check(result)['status'] == 'passed'
+
+
+def test_silence_with_several_publishers_is_a_violation_but_blames_nobody(run):
+    result = run(recording(endpoints=[PUBLISHER, SECOND, SUBSCRIBER], topics={}))
+
+    assert causes(result) == []
+    assert result.report['answer']['unexplained_violations'] == ['M5']
+
+
+def test_sequence_numbers_that_do_not_fit_one_publisher_are_not_used(run):
+    restarted = heard(4)
+    for row in restarted['messages'][30:]:
+        row[2] -= 100
+    unnumbered = heard(4)
+    for row in unnumbered['messages']:
+        row[2] = None
+    for topic in (restarted, unnumbered):
+        result = run(recording(topics={'/chatter': topic}))
+        assert rate_check(result)['status'] == 'not_run'
+
+
+def test_topic_that_the_tool_could_not_listen_to_is_not_checked(run):
+    problem = {'type': 'my_msgs/msg/Mine', 'problem': 'my_msgs is not installed', 'messages': []}
+    result = run(recording(topics={'/chatter': problem}))
+
+    assert result.report['answer']['outcome'] == 'no fault found'
+    assert rate(result)['rate_hz'] is None
+    assert 'M5: the rate of /chatter is unknown: my_msgs is not installed' in result.out
+
+
+def test_every_topic_has_a_rate_but_only_a_minimum_makes_a_check(run):
+    result = run(recording(topics={'/chatter': heard(10), '/extra': heard(2)}),
+                 manifest=MANIFEST.replace('    min_rate_hz: 5\n', ''))
+
+    assert rate(result, '/extra')['rate_hz'] == 2.0
+    assert not [m for m in result.report['measurements'] if m['check'] == 'min_rate']
+
+
+def test_header_stamps_do_not_change_the_diagnosis(run):
+    stamped = heard(10)
+    for row in stamped['messages']:
+        row[3] = WINDOW_START_NS - 10**12
+    plain, old = run(recording()), run(recording(topics={'/chatter': stamped}))
+
+    assert plain.report['measurements'] == old.report['measurements']
+
+
+@pytest.mark.parametrize('broken', [
+    {'messages': []}, {'type': 'x', 'problem': None, 'messages': [[1, 2, 3]]},
+    {'type': 'x', 'problem': None, 'messages': [[None, 2, 3, None]]}])
+def test_malformed_messages_give_a_clear_error(run, broken):
+    result = run(recording(topics={'/chatter': broken}))
+
+    assert result.code == 2 and 'recording.json' in result.err

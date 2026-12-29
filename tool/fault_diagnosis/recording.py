@@ -6,12 +6,18 @@ and disappeared during it. An endpoint's `node` is null if it was never discover
 
 `qos_pairs` holds ROS's own compatibility result for every publisher and subscriber that share a
 topic, so the diagnosis doesn't need ROS to judge them. A pair names its endpoints by `gid`.
+
+`topics` holds what the probe heard on each topic, from shortly before the window to shortly after
+it. A message is `[arrived_ns, sent_ns, sequence_number, header_stamp_ns]`, all but the last from
+the middleware, and never includes contents. The number and the stamp are null if there is none.
+`problem` says why messages may be missing for another reason than loss, such as a type that isn't
+installed. Times are nanoseconds since 1970, as is `window_start_ns`.
 """
 import json
 
 from fault_diagnosis.files import InputError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def parse_recording(file):
@@ -26,9 +32,9 @@ def parse_recording(file):
     if version != SCHEMA_VERSION:
         raise InputError(
             f'{file.path} has recording format {version!r}; this tool reads {SCHEMA_VERSION}')
-    if not _has_graph(recording):
-        raise InputError(f'{file.path} is not a complete recording: '
-                         'its nodes, endpoints or QoS pairs are missing or malformed')
+    if not (_has_graph(recording) and _has_messages(recording)):
+        raise InputError(f'{file.path} is not a complete recording: its nodes, endpoints, '
+                         'QoS pairs, topics or changes are missing or malformed')
     return recording
 
 
@@ -37,16 +43,43 @@ def _has_graph(recording):
     return (
         isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
         and isinstance(endpoints, list)
-        and all(isinstance(e, dict)
-                and isinstance(e.get('kind'), str)
-                and isinstance(e.get('topic'), str)
-                and isinstance(e.get('type'), str)
-                and isinstance(e.get('gid'), str)
-                and isinstance(e.get('qos'), dict)
-                and {'reliability', 'durability'} <= e['qos'].keys()
-                and 'node' in e and isinstance(e['node'], (str, type(None)))
-                for e in endpoints)
+        and all(_is_endpoint(e) for e in endpoints)
         and _has_pairs(recording.get('qos_pairs'), {e['gid'] for e in endpoints}))
+
+
+def _is_endpoint(e):
+    return (
+        isinstance(e, dict)
+        and isinstance(e.get('kind'), str)
+        and isinstance(e.get('topic'), str)
+        and isinstance(e.get('type'), str)
+        and isinstance(e.get('gid'), str)
+        and isinstance(e.get('qos'), dict)
+        and {'reliability', 'durability'} <= e['qos'].keys()
+        and 'node' in e and isinstance(e['node'], (str, type(None))))
+
+
+def _has_messages(recording):
+    topics, changes = recording.get('topics'), recording.get('changes')
+    return (
+        isinstance(recording.get('window_start_ns'), int)
+        and isinstance(recording.get('window_s'), (int, float)) and recording['window_s'] > 0
+        and isinstance(changes, list)
+        and all(isinstance(c, dict) and ('endpoint' not in c or _is_endpoint(c['endpoint']))
+                for c in changes)
+        and isinstance(topics, dict)
+        and all(isinstance(t, dict)
+                and isinstance(t.get('problem', 0), (str, type(None)))
+                and isinstance(t.get('messages'), list)
+                and all(_is_message(m) for m in t['messages'])
+                for t in topics.values()))
+
+
+def _is_message(message):
+    return (
+        isinstance(message, list) and len(message) == 4
+        and all(isinstance(value, int) for value in message[:2])
+        and all(isinstance(value, (int, type(None))) for value in message[2:]))
 
 
 def _has_pairs(pairs, gids):

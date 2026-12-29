@@ -30,7 +30,7 @@ so no data passes between them
      measured: incompatible, expected: compatible
      manifest: topics./chatter.reliability: best_effort
 
-Checks: 1 failed, 4 passed
+Checks: 1 failed, 5 passed
 """
 
 
@@ -78,7 +78,7 @@ def test_compatible_difference_from_the_manifest_is_no_fault(run):
     result = run(recording(endpoints=[generous, modest], qos_pairs=[pair(generous, modest)]))
 
     assert result.report['answer']['outcome'] == 'no fault found'
-    assert result.out.endswith('Checks: 0 failed, 5 passed\n')
+    assert result.out.endswith('Checks: 0 failed, 6 passed\n')
 
 
 def test_no_side_is_blamed_if_the_manifest_does_not_say_which_is_wrong(run):
@@ -128,4 +128,4 @@ def test_pair_that_ros_cannot_judge_is_neither_passed_nor_failed(run):
              'warning')]))
 
     assert result.report['answer']['outcome'] == 'no fault found'
-    assert result.out.endswith('Checks: 0 failed, 4 passed, 1 undetermined\n')
+    assert result.out.endswith('Checks: 0 failed, 5 passed, 1 undetermined\n')

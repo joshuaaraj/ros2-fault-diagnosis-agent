@@ -1,8 +1,9 @@
 """Compares a recording with the manifest. Every check gives one measurement."""
 from collections import Counter
 
-# Topics that every ROS node brings with it, so a manifest doesn't need to list them.
-ROS_TOPICS = {'/rosout', '/parameter_events'}
+from fault_diagnosis.dataflow import ROS_TOPICS, find_links, inputs
+from fault_diagnosis.rates import measure_rates, publishers, silent
+
 TF_TOPICS = {'/tf', '/tf_static'}
 
 ENDPOINTS = [
@@ -20,11 +21,12 @@ QOS_SETTINGS = {
 
 
 def measure(recording, manifest):
-    """Return the measurements, with IDs M1, M2, ...: nodes, then endpoints, then QoS pairs."""
+    """Return the measurements, with IDs M1, M2, ...: nodes, endpoints, QoS pairs, rates."""
     measurements = [
         *_nodes(recording, manifest),
         *_endpoints(recording, manifest),
         *_qos_pairs(recording, manifest),
+        *_min_rates(recording, manifest),
     ]
     return [{'id': f'M{i}', **m} for i, m in enumerate(measurements, start=1)]
 
@@ -210,6 +212,75 @@ def _qos_measurement(publisher, subscriber, *, status, reason, node=None, settin
         'label': 'confirmed' if status == 'failed' else None,
         'proves': proves,
     }
+
+
+def _min_rates(recording, manifest):
+    rates = measure_rates(recording)
+    links = find_links(recording, manifest)
+    measurements = []
+    for topic, expected in manifest['topics'].items():
+        if 'min_rate_hz' not in expected:
+            continue
+        rate = rates.get(topic) or silent(topic)
+        node = _only_publisher(recording, topic)
+        measurements.append({
+            'check': 'min_rate',
+            # The node that publishes the topic, if there is exactly one.
+            'node': node,
+            'topic': topic,
+            'status': _rate_status(rate, expected['min_rate_hz']),
+            'value': 'unknown' if rate['rate_hz'] is None else f'{rate["rate_hz"]:.2f} Hz',
+            'limit': f'at least {expected["min_rate_hz"]:g} Hz',
+            'silent': rate['rate_hz'] == 0,
+            'manifest_entry': f'topics.{topic}.min_rate_hz: {expected["min_rate_hz"]:g}',
+            'reason': _rate_reason(rate),
+            'label': None,
+            'proves': None,
+        })
+    enough = {m['topic'] for m in measurements if m['status'] == 'passed'}
+    for m in measurements:
+        if m['status'] != 'failed':
+            continue
+        m['label'] = 'confirmed'
+        # A silent node may have stopped responding, and a slow input could be the reason.
+        if (m['node'] and not m['silent'] and _publisher_stayed(recording, m['topic'])
+                and enough.issuperset(inputs(links, m['node']))):
+            m['proves'] = fault('slow_publisher', m['node'], m['topic'])
+    return measurements
+
+
+def _rate_status(rate, minimum):
+    if rate['rate_hz'] is not None and rate['rate_hz'] >= minimum:
+        return 'passed'
+    return 'not_run' if rate['loss_unknown_because'] else 'failed'
+
+
+def _rate_reason(rate):
+    topic, hz, unknown = rate['topic'], rate['rate_hz'], rate['loss_unknown_because']
+    if hz is None:
+        return f'the rate of {topic} is unknown: {unknown}'
+    if unknown:
+        return (f'{topic} was received at {hz:.2f} Hz, but how many messages this tool missed '
+                f'is unknown: {unknown}')
+    if hz == 0:
+        return f'{topic} is silent'
+    reason = f'{topic} is published at {hz:.2f} Hz'
+    if rate['corrected']:
+        reason += (f', corrected for the {rate["lost"]} of {rate["received"] + rate["lost"]} '
+                   'messages that this tool missed')
+    return reason
+
+
+def _only_publisher(recording, topic):
+    found = [e['node'] for e in recording['endpoints']
+             if (e['kind'], e['topic']) == ('publisher', topic)]
+    return found[0] if len(found) == 1 else None
+
+
+def _publisher_stayed(recording, topic):
+    """Whether the publishers of a topic were the same all through the window."""
+    changed = {c['endpoint']['gid'] for c in recording['changes'] if 'endpoint' in c}
+    return not changed & publishers(recording, topic)
 
 
 def _ros_says(pair, publisher, subscriber):

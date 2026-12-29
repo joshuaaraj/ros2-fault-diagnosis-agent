@@ -20,13 +20,12 @@ def test_dead_node_accounts_for_its_own_missing_endpoints(run):
     result = run(recording(nodes=['/listener'], endpoints=[SUBSCRIBER]))
 
     failed = {m['id']: m for m in result.report['measurements'] if m['status'] == 'failed'}
-    assert sorted(m['manifest_entry'] for m in failed.values()) == [
-        'nodes: /talker', 'topics./chatter.publishers: /talker']
-    (dismissed,) = result.report['rules_answer']['dismissed_symptoms']
-    assert failed[dismissed['measurement']]['manifest_entry'].startswith('topics.')
-    assert '/talker' in dismissed['reason']
+    dismissed = result.report['rules_answer']['dismissed_symptoms']
+    assert [failed[d['measurement']]['manifest_entry'] for d in dismissed] == [
+        'topics./chatter.publishers: /talker', 'topics./chatter.min_rate_hz: 5']
+    assert all('/talker' in d['reason'] for d in dismissed)
     (cause,) = result.report['answer']['root_causes']
-    assert cause['should_recover'] == [dismissed['measurement']]
+    assert cause['should_recover'] == [d['measurement'] for d in dismissed]
 
 
 def test_printed_report_leads_with_the_verdict_and_shows_its_evidence(run):
@@ -43,8 +42,9 @@ Evidence
 
 Should recover once this is fixed
   M3 (confirmed): /talker does not publish /chatter
+  M5 (confirmed): /chatter is silent
 
-Checks: 2 failed, 2 passed
+Checks: 3 failed, 2 passed
 """
 
 
@@ -57,7 +57,7 @@ def test_healthy_system_has_no_fault(run):
 No fault found.
 Answered by: the rules
 
-Checks: 0 failed, 4 passed
+Checks: 0 failed, 5 passed
 """
 
 
@@ -143,14 +143,17 @@ def test_diagnosing_a_recording_again_gives_the_same_answer_in_a_new_folder(run)
 
 
 def test_unusable_recording_gives_a_clear_error(run):
-    other_versions = [dict(recording(), schema_version=version) for version in (1, 3)]
+    other_versions = [dict(recording(), schema_version=version) for version in (2, 4)]
     incomplete = recording()
     del incomplete['nodes']
     malformed = recording(endpoints=[dict(PUBLISHER, topic=None)])
     no_pairs = recording()
     del no_pairs['qos_pairs']
+    no_topics = recording()
+    del no_topics['topics']
     dangling = recording(endpoints=[PUBLISHER], qos_pairs=[pair(PUBLISHER, SUBSCRIBER)])
-    for bad in ('{"nodes": [', '[]', *other_versions, incomplete, malformed, no_pairs, dangling):
+    for bad in ('{"nodes": [', '[]', *other_versions, incomplete, malformed, no_pairs, no_topics,
+                dangling):
         result = run(bad)
         assert result.code == 2
         assert 'recording.json' in result.err

@@ -1,6 +1,6 @@
 # Tool
 
-Watches a running ROS 2 system for one window, then says what is wrong and shows its evidence. So far it knows three faults: a dead node, a QoS mismatch and a wrong remap.
+Watches a running ROS 2 system for one window, then says what is wrong and shows its evidence. So far it knows four faults: a dead node, a QoS mismatch, a wrong remap and a slow publisher.
 
 ## Run it
 
@@ -27,7 +27,7 @@ To see it find a fault, kill the camera, wait about 20 s for it to leave the ROS
 docker exec demo-pipeline pkill -9 camera_driver
 ```
 
-The pipeline's [launch options](../pipeline/README.md#launch-options) can give its nodes wrong QoS or a wrong topic name.
+The pipeline's [launch options](../pipeline/README.md#launch-options) can give its nodes wrong QoS, a wrong topic name or a low rate.
 
 If the system uses a `ROS_DOMAIN_ID`, pass the same one with `-e ROS_DOMAIN_ID=...`.
 
@@ -37,7 +37,7 @@ The report also lists nodes and topics that the manifest leaves out, and topic t
 
 ## Record and diagnose separately
 
-`record` takes the place of `run --manifest manifest.yaml` above and only saves the recording. `diagnose` needs Python 3.10 or newer, but not ROS or Docker:
+`record` takes the place of `run --manifest manifest.yaml` above and only saves the recording. `diagnose` needs Python 3.10 or newer, but not ROS or Docker. `record` doesn't see the manifest, so it listens only to topics that are in the live graph:
 
 ```sh
 pip install ./tool
@@ -52,7 +52,7 @@ A topic's `reliability` and `durability` are what its publishers offer. A subscr
 
 If `nodes` is given, every publisher and subscriber must be in it; one that isn't is treated as a contradiction, since it is usually a typo.
 
-**Checked so far:** that each node runs, that it has its publishers and subscribers, and that publishers and subscribers have compatible QoS. Rates and frames are read but not checked yet, so "No fault found" says nothing about them.
+**Checked so far:** that each node runs, that it has its publishers and subscribers, that publishers and subscribers have compatible QoS, and that each topic with a `min_rate_hz` is published at least that often. Frames are read but not checked yet, so "No fault found" says nothing about them.
 
 ## What it can and can't blame
 
@@ -60,11 +60,30 @@ If `nodes` is given, every publisher and subscriber must be in it; one that isn'
 - **Wrong remap of a topic:** a node lacks an intended topic and uses one that isn't intended for it. This is confirmed if it is the only such topic of the intended `type`, and suspected if there are several, if the manifest gives no `type`, or if it is a second endpoint on a topic the node should use anyway. If fewer topics are found than are missing, nothing is blamed.
 - **Node under a wrong name:** recognised only if the node took the name of another node in the manifest, and has an endpoint that the other shouldn't have. A node running under an unlisted name is reported as a dead node, with the unlisted name in the notes.
 
-Recordings made before QoS pairs were stored (format 1) can't be diagnosed; record again.
+Recordings in an older format, made before QoS pairs (1) or messages (2) were stored, can't be diagnosed; record again.
+
+## Rates
+
+A topic's rate is the number of messages sent in the window, divided by its length. `report.json` gives the rate of every topic, and the printed report shows the ones that are too low.
+
+- **The tool can miss messages** if it is overloaded. It counts them from the gaps in the publisher's sequence numbers, and a rate says when it was corrected this way.
+- **With several publishers** that is impossible, because `rclpy` doesn't say which one sent a message. A rate that is high enough still passes, but one that seems too low is listed under "Not checked".
+- **Message types** must be installed beside the tool. Its image has those of `ros:jazzy` and `vision_msgs`. A topic of another type is listed under "Not checked" too; to measure it, add its package to the [`Dockerfile`](Dockerfile).
+- **Use a long enough window.** For a minimum of 0.1 Hz, 15 s holds only one or two messages, so the count says little.
+- `/parameter_events` can't be measured.
+
+## Causes and symptoms
+
+If a topic is too slow and another violation is upstream of it, the slow topic is a symptom. What is upstream comes from the manifest's `publishers` and `subscribers`, or from the live graph where these are left out. `report.json` gives the reason for each symptom under `dismissed_symptoms`.
+
+- A fault that is downstream of another one is therefore not named until the first is fixed. Faults on separate branches are all named.
+- A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and meets it. Otherwise a slow input could be the reason, and it is suspected.
+- A running node that publishes nothing is a suspected slow publisher: it may also have stopped responding.
+- In a loop, two slow topics can each have slowed the other. Then neither is blamed.
 
 ## Layout
 
-`recorder.py` is the only module that needs ROS. It is read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. The rest reads only a recording and a manifest.
+`recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording never holds message contents, only each message's times and sequence number. The rest reads only a recording and a manifest.
 
 The tool never imports from `benchmark/`, and its image doesn't contain it.
 

@@ -1,7 +1,9 @@
 """Builds report.json, and renders the printed report from nothing else."""
-from fault_diagnosis.checks import ROS_TOPICS, TF_TOPICS, measure
+from fault_diagnosis.checks import TF_TOPICS, measure
+from fault_diagnosis.dataflow import ROS_TOPICS, find_links
 from fault_diagnosis.files import new_id
 from fault_diagnosis.manifest import parse_manifest
+from fault_diagnosis.rates import measure_rates
 from fault_diagnosis.recording import parse_recording
 from fault_diagnosis.rules import apply_rules
 
@@ -10,6 +12,7 @@ SCHEMA_VERSION = 1
 FAULTS = {
     'dead_node': '{location} is a dead node',
     'qos_mismatch': '{location} has a QoS mismatch on {topic}',
+    'slow_publisher': '{location} is a slow publisher on {topic}',
     'wrong_remap': '{location} has a wrong remap of {topic}',
 }
 SOURCES = {'rules': 'the rules'}
@@ -20,7 +23,7 @@ def build_report(recording_file, manifest_file):
     manifest = parse_manifest(manifest_file)
     recording = parse_recording(recording_file)
     measurements = measure(recording, manifest)
-    rules_answer = apply_rules(measurements)
+    rules_answer = apply_rules(measurements, find_links(recording, manifest))
     return {
         'schema_version': SCHEMA_VERSION,
         'report_id': new_id(),
@@ -36,6 +39,8 @@ def build_report(recording_file, manifest_file):
         },
         'rules_answer': rules_answer,
         'measurements': measurements,
+        # Every topic's rate, also of those without a minimum.
+        'rates': list(measure_rates(recording).values()),
         'notes': _notes(recording, manifest),
         'evidence': [],
         'llm': None,
@@ -79,14 +84,25 @@ def render(report):
         sections.append(['Evidence'] + [
             line for cause in causes for i in cause['evidence']
             for line in _measurement(measurements[i])])
-    recovering = [measurements[i] for cause in causes for i in cause['should_recover']]
+    # Two causes can share a symptom.
+    recovering = dict.fromkeys(i for cause in causes for i in cause['should_recover'])
     if recovering:
-        sections.append(
-            ['Should recover once this is fixed'] + [_finding(m) for m in recovering])
+        fixed = 'this is' if len(causes) == 1 else 'these are'
+        sections.append([f'Should recover once {fixed} fixed']
+                        + [_finding(measurements[i]) for i in recovering])
     if answer['unexplained_violations']:
         sections.append(['Unexplained'] + [
             line for i in answer['unexplained_violations']
             for line in _measurement(measurements[i])])
+        symptoms = [d for d in report['rules_answer']['dismissed_symptoms']
+                    if d['measurement'] not in recovering]
+        if symptoms:
+            sections.append(['Symptoms of the unexplained'] + [
+                line for d in symptoms
+                for line in (_finding(measurements[d['measurement']]), f'     {d["reason"]}')])
+    not_run = [m for m in report['measurements'] if m['status'] == 'not_run']
+    if not_run:
+        sections.append(['Not checked'] + [f'  {m["id"]}: {m["reason"]}' for m in not_run])
 
     notes = report['notes']
     lines = []
@@ -107,6 +123,8 @@ def render(report):
     counts = f'Checks: {statuses.count("failed")} failed, {statuses.count("passed")} passed'
     if 'undetermined' in statuses:
         counts += f', {statuses.count("undetermined")} undetermined'
+    if not_run:
+        counts += f', {len(not_run)} not run'
     sections.append([counts])
     return '\n\n'.join('\n'.join(section) for section in sections) + '\n'
 

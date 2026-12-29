@@ -47,16 +47,43 @@ def pair(publisher, subscriber, reason='', compatibility=None):
     }
 
 
-def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER), qos_pairs=()):
+WINDOW_START_NS = 1_767_323_045_000_000_000
+WINDOW_S = 15.0
+
+
+def heard(hz, *, lost=lambda t_s: False, clock_error_s=0.0, first=100, start_s=-1.0,
+          end_s=WINDOW_S + 0.5):
+    """
+    A probed topic whose publisher sends at `hz`, by default from before the window to after it.
+
+    `lost` says which messages the probe missed, by the time they were sent.
+    """
+    rows = []
+    for i in range(round((end_s - start_s) * hz)):
+        t_s = start_s + (i + 0.5) / hz
+        if not lost(t_s):
+            arrived_ns = WINDOW_START_NS + round((t_s + 0.001) * 1e9)
+            sent_ns = WINDOW_START_NS + round((t_s + clock_error_s) * 1e9)
+            rows.append([arrived_ns, sent_ns, first + i, None])
+    return {'type': 'std_msgs/msg/String', 'problem': None, 'messages': rows}
+
+
+def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER), qos_pairs=(),
+              topics=None, changes=()):
+    """By default, every topic that has a publisher is published at 10 Hz."""
+    if topics is None:
+        topics = {e['topic']: heard(10) for e in endpoints if e['kind'] == 'publisher'}
     return {
-        'schema_version': 2,
+        'schema_version': 3,
         'started_at': '2026-01-02T03:04:05Z',
-        'window_s': 15.0,
+        'window_start_ns': WINDOW_START_NS,
+        'window_s': WINDOW_S,
         'discovery': {'duration_s': 3.0, 'settled': True},
         'nodes': list(nodes),
         'endpoints': list(endpoints),
         'qos_pairs': list(qos_pairs),
-        'changes': [],
+        'topics': topics,
+        'changes': list(changes),
     }
 
 
