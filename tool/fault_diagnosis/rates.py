@@ -6,6 +6,7 @@ Header stamps are recorded, but never used here: they say when data was made, no
 """
 
 SEVERAL = "it has several publishers, and ROS doesn't say which one sent a message"
+OUT_OF_ORDER = 'the sequence numbers are out of order, as if there were several publishers'
 
 
 def measure_rates(recording):
@@ -37,7 +38,7 @@ def _rate(name, probed, recording):
     if not problem and any(number is None for _, number in sent):
         problem = 'the messages carry no sequence numbers'
     if not problem and any(b <= a for (_, a), (_, b) in zip(sent, sent[1:])):
-        problem = 'the sequence numbers are out of order, as if there were several publishers'
+        problem = OUT_OF_ORDER
     if not problem:
         received = sum(0 <= t < window_s for t, _ in sent)
         return _result(name, received, _lost(sent, window_s), window_s)

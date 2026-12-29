@@ -80,6 +80,7 @@ If a topic is too slow and another violation is upstream of it, the slow topic i
 - A fault that is downstream of another one is therefore not named until the first is fixed. Faults on separate branches are all named.
 - A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and clearly meets it, and the node published throughout the window. Otherwise there could be another reason, and it is suspected.
 - An input **clearly meets** its minimum if it still would with one message fewer in the window, or one fewer per publisher if it has several. An input published exactly at its minimum passes its own check, but not clearly: the count can't tell it from one that is slightly too slow. So the node after it is only suspected, however long the window, unless uneven timing happens to fit an extra message in. To have it confirmed, set the minimum a little below the intended rate.
+- The graph may not show every publisher of an input. So only messages that the tool received count towards clearly meeting the minimum, not those it seems to have missed: the gap could lie between two publishers. An input with one known publisher, whose sequence numbers are out of order, never clearly meets it.
 - A running node that publishes nothing is a suspected slow publisher: it may also have stopped responding.
 - In a loop, two slow topics can each have slowed the other. Then neither is blamed.
 

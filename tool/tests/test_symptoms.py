@@ -111,6 +111,62 @@ def test_each_publisher_of_an_input_may_have_been_caught_once_too_often(run):
     assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
 
 
+def hidden_second_publisher(first_s, second_s, second_number):
+    """Two nodes send /a at 0.09 Hz each, but the graph shows only /source. Its minimum is 0.2."""
+    both = heard(0.09, start_s=first_s - 0.5 / 0.09, end_s=16)
+    both['messages'] += heard(
+        0.09, start_s=second_s - 0.5 / 0.09, end_s=16, first=second_number)['messages']
+    both['messages'].sort()
+    slow_input = chain(b=2)
+    slow_input['topics']['/a'] = both
+    return slow_input, MANIFEST.replace('min_rate_hz: 25', 'min_rate_hz: 0.2')
+
+
+@pytest.mark.parametrize('second_number', [100, 103, 500])
+@pytest.mark.parametrize('first_s', range(0, 12, 2))
+@pytest.mark.parametrize('second_s', range(0, 12, 2))
+def test_input_with_a_hidden_second_publisher_does_not_confirm_a_slow_publisher(
+        run, first_s, second_s, second_number):
+    result = run(*hidden_second_publisher(first_s, second_s, second_number))
+
+    assert ('slow_publisher', '/filter', '/b', 'confirmed') not in causes(result)
+
+
+@pytest.mark.parametrize('first_s, second_s, second_number', [
+    (0, 2, 100),    # Four messages, whose numbers are out of order.
+    (5, 6, 103),    # Two messages, whose numbers look as if the tool missed two more.
+])
+def test_input_that_a_hidden_second_publisher_lets_pass_leaves_a_suspect(
+        run, first_s, second_s, second_number):
+    result = run(*hidden_second_publisher(first_s, second_s, second_number))
+
+    assert rate_status(result, '/a') == 'passed'
+    assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
+
+
+def test_messages_that_the_tool_missed_do_not_prove_that_an_input_is_healthy(run):
+    # Of 450 messages, 30 or 90 are missed. The minimum asks for 375.
+    for missed_s, label in ((1, 'confirmed'), (3, 'suspected')):
+        slow_filter = chain(b=10)
+        slow_filter['topics']['/a'] = heard(30, lost=lambda t: 5 < t < 5 + missed_s)
+        result = run(slow_filter)
+
+        assert rate_status(result, '/a') == 'passed'
+        assert causes(result) == [('slow_publisher', '/filter', '/b', label)]
+
+
+def test_input_whose_several_publishers_are_all_known_can_confirm_a_slow_publisher(run):
+    # Their sequence numbers are out of order too, but the graph shows both.
+    second = endpoint('publisher', '/other', '/a', reliability='best_effort')
+    both = heard(20)
+    both['messages'] = sorted(both['messages'] + heard(20)['messages'])
+    slow_filter = chain(b=10, endpoints=(A, second, FILTER, B, SINK, C))
+    slow_filter['topics']['/a'] = both
+    result = run(slow_filter)
+
+    assert causes(result) == [('slow_publisher', '/filter', '/b', 'confirmed')]
+
+
 def test_everything_that_a_dead_node_silenced_is_a_symptom(run):
     result = run(chain(a=0, b=0, nodes=NODES[:3], endpoints=(FILTER, B, SINK, C)))
 

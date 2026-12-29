@@ -3,7 +3,7 @@ import math
 from collections import Counter
 
 from fault_diagnosis.dataflow import ROS_TOPICS, find_links, inputs
-from fault_diagnosis.rates import measure_rates, publishers, silent
+from fault_diagnosis.rates import OUT_OF_ORDER, measure_rates, publishers, silent
 
 TF_TOPICS = {'/tf', '/tf_static'}
 
@@ -266,7 +266,7 @@ def _judge_rate(rate, minimum, recording):
     if rate['rate_hz'] is None:
         return 'not_run', reason
     window_s = recording['window_s']
-    shortfall = _shortfall(rate, minimum, window_s)
+    shortfall = _shortfall(rate['received'] + (rate['lost'] or 0), minimum, window_s)
     if shortfall <= 0:
         return 'passed', reason
     if rate['loss_unknown_because']:
@@ -282,15 +282,23 @@ def _judge_rate(rate, minimum, recording):
 
 
 def _clearly_meets(rate, minimum, recording):
-    """Whether a rate would still meet its minimum with one message fewer per publisher."""
-    return (rate['rate_hz'] is not None
-            and -_shortfall(rate, minimum, recording['window_s']) >= _tolerance(rate, recording))
+    """
+    Whether a rate would still meet its minimum with one message fewer per publisher.
+
+    Only messages that were received count. A gap in the numbers looks like messages that this
+    tool missed, but it could also lie between two publishers, one of them not in the graph.
+    """
+    if rate['loss_unknown_because'] == OUT_OF_ORDER:
+        # The graph shows too few publishers, so nobody knows how many messages to allow for.
+        return False
+    spare = -_shortfall(rate['received'], minimum, recording['window_s'])
+    return spare >= _tolerance(rate, recording)
 
 
-def _shortfall(rate, minimum, window_s):
+def _shortfall(messages, minimum, window_s):
     """Return how many messages are missing from what the minimum asks for."""
     # Rounded, so that 0.07 Hz * 100 s is 7 messages and not a little more.
-    return round(minimum * window_s - rate['received'] - (rate['lost'] or 0), 6)
+    return round(minimum * window_s - messages, 6)
 
 
 def _tolerance(rate, recording):
