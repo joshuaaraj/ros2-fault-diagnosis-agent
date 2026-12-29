@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from fault_diagnosis import investigation
 from fault_diagnosis.cli import main
 from fault_diagnosis.ollama import PINNED_BUILDS
 
@@ -189,10 +190,16 @@ class ScriptedOllama:
         self.build = PINNED_BUILDS['qwen3.5:9b']
         self.capabilities = ['completion', 'tools', 'thinking']
         self.delay_s = 0
+        # How many requests fail before the server says what models it has.
+        self.setup_errors = 0
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
+                if fake.setup_errors:
+                    fake.setup_errors -= 1
+                    self.answer({'error': 'starting'}, status=503)
+                    return
                 self.answer({
                     '/api/version': {'version': '0.0.0-fake'},
                     '/api/tags': {'models': [
@@ -211,13 +218,18 @@ class ScriptedOllama:
                 time.sleep(fake.delay_s)
                 # The last reply repeats for ever.
                 reply = fake.script[min(len(fake.requests), len(fake.script)) - 1]
+                if reply.get('hang_up'):
+                    return
+                if 'body' in reply:
+                    self.answer(reply['body'])
+                    return
                 if 'error' in reply:
-                    self.answer(reply, status=500)
+                    self.answer({'error': reply['error']}, reply.get('status', 500))
                     return
                 self.answer({
                     'message': {'role': 'assistant', 'content': '', **reply}, 'done': True,
                     'done_reason': reply.get('done_reason', 'stop'),
-                    'prompt_eval_count': 100, 'eval_count': 10})
+                    'prompt_eval_count': 100, 'eval_count': reply.get('eval_count', 10)})
 
             def answer(self, value, status=200):
                 try:
@@ -249,8 +261,10 @@ def ollama():
 
 
 @pytest.fixture
-def ask(run, ollama):
+def ask(run, ollama, monkeypatch):
     """Diagnose with a scripted LLM. Each turn is a list of tool calls, or a whole reply."""
+    monkeypatch.setattr(investigation, 'RETRY_WAITS_S', (0, 0))
+
     def ask(recording, *turns, manifest=MANIFEST, options=()):
         ollama.requests.clear()
         ollama.script = [{'tool_calls': turn} if isinstance(turn, list) else turn

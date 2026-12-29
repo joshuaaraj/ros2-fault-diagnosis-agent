@@ -1,11 +1,14 @@
 """Reaches a local model through Ollama's native API."""
 import http.client
 import json
+import time
 import urllib.error
 import urllib.request
 
 from fault_diagnosis.files import InputError
-from fault_diagnosis.llm import LLMError, LLMTimeout, Reply
+from fault_diagnosis.llm import (
+    CONTEXT_LIMIT, CONTEXT_TOKENS, MAX_OUTPUT_TOKENS, OUTPUT_LIMIT, LLMContextFull, LLMError,
+    LLMServerError, LLMTimeout, Reply)
 
 DEFAULT_MODEL = 'qwen3.5:9b'
 DEFAULT_URL = 'http://localhost:11434'
@@ -18,20 +21,46 @@ PINNED_BUILDS = {
 
 # What differs from the settings that a model ships with. A model may ship with a presence penalty,
 # which would punish it for repeating the names and IDs that it has to cite.
-OPTIONS = {'num_ctx': 32768, 'presence_penalty': 0}
+OPTIONS = {
+    'num_ctx': CONTEXT_TOKENS, 'num_predict': MAX_OUTPUT_TOKENS, 'presence_penalty': 0}
 THINK = False
 
 SETUP_TIMEOUT_S = 10
+
+# How Ollama's two engines say that a conversation is longer than the context.
+TOO_LONG = ('exceed_context_size_error', 'exceeds the context length')
 
 
 class Ollama:
     """An LLM, as llm.py describes it."""
 
     def __init__(self, model, seed, url=DEFAULT_URL):
-        """Raise InputError if the model can't be used."""
+        """
+        Raise InputError if the model can't be used.
+
+        A server that can't be reached is no error yet: `chat` tries again.
+        """
+        if not url.startswith(('http://', 'https://')):
+            raise InputError(f'the URL of Ollama must start with http:// or https://, not {url}')
         self._url = url.rstrip('/')
         self._seed = seed
         self._model = model if ':' in model else f'{model}:latest'
+        self._ready = False
+        self.identity = {
+            'provider': 'ollama',
+            'provider_version': None,
+            'model': self._model,
+            'build': None,
+            'seed': seed,
+            'settings': {**OPTIONS, 'think': THINK},
+        }
+        try:
+            self._set_up()
+        except LLMError:
+            pass
+
+    def _set_up(self):
+        """Check the model. Raise InputError if it can't be used, or LLMError if nobody answers."""
         try:
             version = self._send('/api/version')['version']
             builds = {m['name']: m['digest'] for m in self._send('/api/tags')['models']}
@@ -39,21 +68,20 @@ class Ollama:
                 raise InputError(f'Ollama has no model {self._model}; get it with '
                                  f'"ollama pull {self._model}"')
             shown = self._send('/api/show', {'model': self._model})
-        except LLMError as error:
-            raise InputError(str(error)) from error
-        except (KeyError, TypeError) as error:
+        except LLMTimeout as error:
+            # This is not the time that the LLM gets for its diagnosis.
+            raise LLMError(str(error)) from error
+        except (AttributeError, KeyError, TypeError) as error:
             raise InputError(f'{self._url} does not answer like Ollama') from error
         self._check_build(builds[self._model])
         if 'tools' not in shown.get('capabilities', ()):
             raise InputError(f'{self._model} cannot call tools, so it cannot diagnose')
-        self.identity = {
-            'provider': 'ollama',
+        self.identity |= {
             'provider_version': version,
-            'model': self._model,
             'build': builds[self._model],
-            'seed': seed,
             'settings': {**_shipped(shown.get('parameters') or ''), **OPTIONS, 'think': THINK},
         }
+        self._ready = True
 
     def _check_build(self, build):
         pinned = PINNED_BUILDS.get(self._model, build)
@@ -64,6 +92,12 @@ class Ollama:
                 'another name with "ollama cp" and choose that with --model')
 
     def chat(self, messages, tools, timeout_s):
+        end = time.monotonic() + timeout_s
+        if not self._ready:
+            try:
+                self._set_up()
+            except InputError as error:
+                raise LLMError(str(error)) from error
         response = self._send('/api/chat', {
             'model': self._model,
             'messages': [_to_ollama(m) for m in messages],
@@ -74,15 +108,17 @@ class Ollama:
             # Fail if the conversation doesn't fit, instead of leaving out its older part.
             'truncate': False,
             'shift': False,
-        }, timeout_s)
+        }, max(end - time.monotonic(), 0.001))
         try:
-            if response.get('done_reason') == 'length':
-                raise LLMError('the reply was cut off, as the context is full')
             message = _from_ollama(response['message'])
-            return Reply(message, response.get('prompt_eval_count', 0),
-                         response.get('eval_count', 0))
+            output_tokens = response.get('eval_count', 0)
+            cut_off = None
+            if response.get('done_reason') == 'length':
+                # Ollama gives the same reason for both limits.
+                cut_off = OUTPUT_LIMIT if output_tokens >= MAX_OUTPUT_TOKENS else CONTEXT_LIMIT
+            return Reply(message, response.get('prompt_eval_count', 0), output_tokens, cut_off)
         except (KeyError, TypeError, AttributeError) as error:
-            raise LLMError('Ollama sent a reply that is not a chat message') from error
+            raise LLMServerError('Ollama sent a reply that is not a chat message') from error
 
     def _send(self, path, body=None, timeout_s=SETUP_TIMEOUT_S):
         data = None if body is None else json.dumps(body).encode()
@@ -92,11 +128,24 @@ class Ollama:
             with urllib.request.urlopen(request, timeout=timeout_s) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
-            raise LLMError(f'Ollama answered with an error: {_error_text(error)}') from error
+            text = str(_error_text(error))
+            if any(sign in text for sign in TOO_LONG):
+                kind = LLMContextFull
+            elif error.code == 429 or error.code >= 500:
+                kind = LLMServerError
+            else:
+                kind = LLMError
+            raise kind(f'Ollama answered with an error: {text}') from error
         except (OSError, http.client.HTTPException, ValueError) as error:
-            if isinstance(getattr(error, 'reason', error), TimeoutError):
+            reason = getattr(error, 'reason', error)
+            if isinstance(reason, TimeoutError):
                 raise LLMTimeout(f'Ollama did not answer within {timeout_s:.0f} s') from error
-            raise LLMError(f'cannot use Ollama at {self._url}: {error}') from error
+            # A URLError means that the request was never sent. Trying again won't help then,
+            # unless the connection was there but broke.
+            unreachable = (isinstance(error, urllib.error.URLError)
+                           and not isinstance(reason, (ConnectionResetError, BrokenPipeError)))
+            kind = LLMError if unreachable else LLMServerError
+            raise kind(f'cannot use Ollama at {self._url}: {error}') from error
 
 
 def _error_text(error):

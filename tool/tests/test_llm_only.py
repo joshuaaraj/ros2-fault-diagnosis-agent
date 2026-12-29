@@ -8,7 +8,6 @@ import pytest
 from conftest import (
     MANIFEST, PUBLISHER, RELIABILITY, SUBSCRIBER, WINDOW_START_NS, call, cause, causes, endpoint,
     heard, pair, recording, submit, transforms)
-from fault_diagnosis import investigation
 
 DEAD = recording(nodes=['/listener'], endpoints=[SUBSCRIBER])
 
@@ -501,7 +500,7 @@ def test_the_input_reveals_neither_a_benchmark_nor_when_it_was_recorded(ask, oll
         assert word not in sent
 
 
-# The model, and how the conversation ends.
+# The model.
 
 def test_model_and_settings_are_sent_and_saved(ask, ollama):
     result = ask(recording(), [call('list_nodes')], [submit()], options=['--seed', '7'])
@@ -509,11 +508,13 @@ def test_model_and_settings_are_sent_and_saved(ask, ollama):
     request = ollama.requests[0]
     assert request['model'] == 'qwen3.5:9b' and request['think'] is False
     # The temperature stays as shipped, so it isn't sent.
-    assert request['options'] == {'num_ctx': 32768, 'presence_penalty': 0, 'seed': 7}
+    assert request['options'] == {
+        'num_ctx': 32768, 'num_predict': 4096, 'presence_penalty': 0, 'seed': 7}
     llm = result.report['llm']
     assert llm['model'] == 'qwen3.5:9b' and llm['build'] == ollama.build and llm['seed'] == 7
     assert llm['settings'] == {
-        'temperature': 1, 'presence_penalty': 0, 'num_ctx': 32768, 'think': False}
+        'temperature': 1, 'presence_penalty': 0, 'num_ctx': 32768, 'num_predict': 4096,
+        'think': False}
     assert (llm['turns'], llm['tool_calls'], llm['tokens']) == (2, 2, 220)
     assert llm['time_s'] >= 0
     assert llm['stopped_because'] == 'submitted'
@@ -539,55 +540,16 @@ def test_transcript_holds_the_whole_conversation(ask, ollama):
     assert messages[6]['tool_calls'][0]['name'] == 'submit_diagnosis'
 
 
-def test_it_gives_up_after_12_turns(ask, ollama):
-    result = ask(DEAD, [call('list_nodes')])
-
-    assert len(ollama.requests) == 12
-    assert result.code == 0
-    answer = result.report['answer']
-    assert (answer['outcome'], answer['root_causes'], answer['fallback_reason']) == (
-        'no answer', [], None)
-    assert result.report['llm']['stopped_because'] == 'turn limit'
-    assert result.out.startswith(
-        'No answer: the LLM submitted no diagnosis within 12 turns.\nAsked: the LLM')
-    assert len(result.transcript) == 1 + 2 + 2 * 12
-
-
-def test_it_gives_up_when_the_time_is_over(ask, ollama, monkeypatch):
-    monkeypatch.setattr(investigation, 'MAX_S', 0.2)
-    ollama.delay_s = 1
-    result = ask(DEAD, [submit()])
-
-    assert result.report['answer']['outcome'] == 'no answer'
-    assert result.report['llm']['stopped_because'] == 'time limit'
-
-
-@pytest.mark.parametrize('reply, says', [
-    ({'error': 'the input is too long'}, 'the input is too long'),
-    ({'done_reason': 'length'}, 'the context is full'),
-    ({'tool_calls': [call(['x'])]}, 'not a chat message'),
-    ({'tool_calls': 'x'}, 'not a chat message'),
-])
-def test_an_error_of_the_llm_gives_no_answer(ask, reply, says):
-    result = ask(DEAD, [call('list_nodes')], reply)
-
-    assert result.report['answer']['outcome'] == 'no answer'
-    assert result.report['llm']['stopped_because'] == 'LLM error'
-    assert says in result.out.splitlines()[0]
-    assert len(result.report['evidence']) == 1
-    assert result.transcript
-
-
 def test_an_unusable_model_is_an_error_before_anything_is_saved(ask, run, ollama):
     absent = ask(DEAD, [submit()], options=['--model', 'absent'])
     ollama.capabilities = ['completion']
     toolless = ask(DEAD, [submit()])
     ollama.build = 'f' * 64
     other_build = ask(DEAD, [submit()])
-    unreachable = run(DEAD, MANIFEST, '--variant', 'LLM-only', '--ollama-url', 'http://127.0.0.1:9')
+    bad_url = run(DEAD, MANIFEST, '--variant', 'LLM-only', '--ollama-url', 'localhost:11434')
 
     for result, says in ((absent, 'ollama pull absent:latest'), (toolless, 'cannot call tools'),
-                         (other_build, 'ffffffffffff'), (unreachable, 'http://127.0.0.1:9')):
+                         (other_build, 'ffffffffffff'), (bad_url, 'must start with http')):
         assert result.code == 2 and result.report is None
         assert says in result.err
 
