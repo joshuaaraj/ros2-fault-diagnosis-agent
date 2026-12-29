@@ -103,13 +103,13 @@ fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.
 - **The last turn** is the 12th, or the one after the 30th call. The model is told that only a submission is accepted, and anything else ends the run.
 - **A reply without a tool call** gets one reminder, and a second one ends the run. Prose is never read as an answer.
 - **An answer in the wrong form** is sent back once with the error, even after the last turn. A second one ends the run.
-- **A failed call**, such as one of an unknown tool, returns the error to the model and counts as a call.
+- **A failed call**, such as one of an unknown tool, returns the error to the model and counts as a call. A call beyond the limit is refused, and only `transcript.jsonl` shows it.
 - **A reply that is cut off**, at the output limit or because the context is full, ends the run.
 - **A server error or rate limit** is retried at most twice for each request, within the 5 minutes. A server that can't be reached, or that rejects the request, isn't asked again.
 
 **No answer:** if the run ends without a diagnosis, the outcome is "no answer", which is not the same as "I don't know". The report and transcript are saved all the same, and the exit code is 0. That includes Ollama not running. An Ollama that runs but can't use the model, for example because it isn't pulled, is an error with exit code 2, before anything is recorded.
 
-In `report.json`, `stopped_because` under `llm` is `submitted`, `turn limit`, `tool call limit`, `output limit`, `time limit`, `context limit`, `no tool call`, `invalid answer` or `server error`. `failed_by` is `server` for the last of them, `model` for the other failures, and null if there is an answer. A server that hangs can't be told from a slow model, so that is a `time limit`. `server_errors` lists the errors that were retried.
+In `report.json`, `stopped_because` under `llm` is `submitted`, `turn limit`, `tool call limit`, `output limit`, `time limit`, `context limit`, `no tool call`, `invalid answer` or `server error`. `failed_by` is `server` for the last of them, `model` for the other failures, and null if there is an answer. Once the model has been asked, a server that hangs can't be told from a slow model, so that is a `time limit`. `server_errors` lists the errors that were retried.
 
 `report.json` has the lookups under `evidence`, and the model, build, seed, settings, turns, tokens, time and reason for stopping under `llm`, with the calls that failed and the submissions under `other_calls`. `rules_answer` is null. `transcript.jsonl` beside it holds the whole conversation, one message on each line, after a first line with the tools that the model was given.
 

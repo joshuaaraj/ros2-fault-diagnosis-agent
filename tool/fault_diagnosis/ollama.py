@@ -1,8 +1,11 @@
 """Reaches a local model through Ollama's native API."""
 import http.client
 import json
+import queue
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from fault_diagnosis.files import InputError
@@ -25,7 +28,8 @@ OPTIONS = {
     'num_ctx': CONTEXT_TOKENS, 'num_predict': MAX_OUTPUT_TOKENS, 'presence_penalty': 0}
 THINK = False
 
-SETUP_TIMEOUT_S = 10
+# For each request that checks the model. None of them loads it.
+SETUP_TIMEOUT_S = 5
 
 # How Ollama's two engines say that a conversation is longer than the context.
 TOO_LONG = ('exceed_context_size_error', 'exceeds the context length')
@@ -42,6 +46,10 @@ class Ollama:
         """
         if not url.startswith(('http://', 'https://')):
             raise InputError(f'the URL of Ollama must start with http:// or https://, not {url}')
+        try:
+            urllib.parse.urlsplit(url).port
+        except ValueError as error:
+            raise InputError(f'the URL of Ollama is wrong: {error}') from error
         self._url = url.rstrip('/')
         self._seed = seed
         self._model = model if ':' in model else f'{model}:latest'
@@ -55,19 +63,20 @@ class Ollama:
             'settings': {**OPTIONS, 'think': THINK},
         }
         try:
-            self._set_up()
+            self._set_up(SETUP_TIMEOUT_S)
         except LLMError:
             pass
 
-    def _set_up(self):
+    def _set_up(self, timeout_s):
         """Check the model. Raise InputError if it can't be used, or LLMError if nobody answers."""
         try:
-            version = self._send('/api/version')['version']
-            builds = {m['name']: m['digest'] for m in self._send('/api/tags')['models']}
+            version = self._send('/api/version', None, timeout_s)['version']
+            builds = {m['name']: m['digest']
+                      for m in self._send('/api/tags', None, timeout_s)['models']}
             if self._model not in builds:
                 raise InputError(f'Ollama has no model {self._model}; get it with '
                                  f'"ollama pull {self._model}"')
-            shown = self._send('/api/show', {'model': self._model})
+            shown = self._send('/api/show', {'model': self._model}, timeout_s)
         except LLMTimeout as error:
             # This is not the time that the LLM gets for its diagnosis.
             raise LLMError(str(error)) from error
@@ -95,7 +104,7 @@ class Ollama:
         end = time.monotonic() + timeout_s
         if not self._ready:
             try:
-                self._set_up()
+                self._set_up(min(SETUP_TIMEOUT_S, timeout_s))
             except InputError as error:
                 raise LLMError(str(error)) from error
         response = self._send('/api/chat', {
@@ -111,16 +120,38 @@ class Ollama:
         }, max(end - time.monotonic(), 0.001))
         try:
             message = _from_ollama(response['message'])
-            output_tokens = response.get('eval_count', 0)
+            output_tokens = _count(response, 'eval_count')
             cut_off = None
             if response.get('done_reason') == 'length':
                 # Ollama gives the same reason for both limits.
                 cut_off = OUTPUT_LIMIT if output_tokens >= MAX_OUTPUT_TOKENS else CONTEXT_LIMIT
-            return Reply(message, response.get('prompt_eval_count', 0), output_tokens, cut_off)
+            return Reply(
+                message, _count(response, 'prompt_eval_count'), output_tokens, cut_off)
         except (KeyError, TypeError, AttributeError) as error:
             raise LLMServerError('Ollama sent a reply that is not a chat message') from error
 
-    def _send(self, path, body=None, timeout_s=SETUP_TIMEOUT_S):
+    def _send(self, path, body, timeout_s):
+        """Return the server's answer, or raise LLMError, at the latest after `timeout_s`."""
+        # The timeout of a socket starts again with every byte, so a slow answer could take for
+        # ever. A thread can be left behind instead.
+        done = queue.SimpleQueue()
+
+        def work():
+            try:
+                done.put((self._request(path, body, timeout_s), None))
+            except Exception as error:  # Raised again below.
+                done.put((None, error))
+
+        threading.Thread(target=work, daemon=True).start()
+        try:
+            answer, error = done.get(timeout=timeout_s)
+        except queue.Empty:
+            raise _timeout(timeout_s) from None
+        if error:
+            raise error
+        return answer
+
+    def _request(self, path, body, timeout_s):
         data = None if body is None else json.dumps(body).encode()
         try:
             request = urllib.request.Request(
@@ -136,10 +167,10 @@ class Ollama:
             else:
                 kind = LLMError
             raise kind(f'Ollama answered with an error: {text}') from error
-        except (OSError, http.client.HTTPException, ValueError) as error:
+        except (OSError, http.client.HTTPException, ValueError, RecursionError) as error:
             reason = getattr(error, 'reason', error)
             if isinstance(reason, TimeoutError):
-                raise LLMTimeout(f'Ollama did not answer within {timeout_s:.0f} s') from error
+                raise _timeout(timeout_s) from error
             # A URLError means that the request was never sent. Trying again won't help then,
             # unless the connection was there but broke.
             unreachable = (isinstance(error, urllib.error.URLError)
@@ -148,10 +179,20 @@ class Ollama:
             raise kind(f'cannot use Ollama at {self._url}: {error}') from error
 
 
+def _timeout(timeout_s):
+    return LLMTimeout(f'Ollama did not answer within {timeout_s:.0f} s')
+
+
+def _count(response, key):
+    """Return a number of tokens, or 0 if the server doesn't give it."""
+    count = response.get(key)
+    return count if isinstance(count, int) else 0
+
+
 def _error_text(error):
     try:
         return json.load(error)['error']
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
         return str(error)
 
 

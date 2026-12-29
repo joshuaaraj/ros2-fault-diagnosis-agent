@@ -21,7 +21,7 @@ CONTEXT_LIMIT = 'context limit'
 
 
 class LLMError(Exception):
-    """The server gave no usable reply. The message is shown to the user as it is."""
+    """There is no usable reply. The message is shown to the user as it is."""
 
 
 class LLMTimeout(LLMError):

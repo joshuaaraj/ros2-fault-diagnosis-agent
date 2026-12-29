@@ -24,8 +24,8 @@ INVALID_ANSWER = 'invalid answer'
 SERVER_ERROR = 'server error'
 
 NO_CALL = 'Call a tool. To finish, call submit_diagnosis.'
-LAST_TURN = ('This is your last turn. Only submit_diagnosis is accepted now; anything else ends the '
-             'work without a diagnosis.')
+LAST_TURN = ('This is your last turn. Only submit_diagnosis is accepted now; anything else ends '
+             'the work without a diagnosis.')
 REFUSED = 'not carried out: only submit_diagnosis is accepted now'
 
 
@@ -86,7 +86,8 @@ class _Investigation:
                 'error': error,
                 # The errors after which the same request was sent again.
                 'server_errors': self._server_errors,
-                # The calls that gave no evidence: those that failed, and submissions.
+                # The calls that gave no evidence: those that failed, and submissions. Those refused
+                # after a limit are only in the transcript.
                 'other_calls': self._other_calls,
             },
             'transcript': [{'tools': self._tools}, *self._messages],
@@ -100,7 +101,8 @@ class _Investigation:
         """Return why the conversation stopped, and the error if there was one."""
         # The limit that was reached, once only a submission is accepted.
         limit = None
-        reminded = retried = False
+        # Each of these is done only once.
+        reminded = sent_back = False
         while True:
             reply = self._ask(end)
             self._turns += 1
@@ -130,9 +132,9 @@ class _Investigation:
             advice = []
             if invalid:
                 # Several in one turn are one, as the LLM had not seen the first error.
-                if retried:
+                if sent_back:
                     return INVALID_ANSWER, invalid
-                retried = True
+                sent_back = True
             elif not calls:
                 if limit:
                     return limit, None

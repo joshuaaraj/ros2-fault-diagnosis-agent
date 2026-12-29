@@ -546,10 +546,13 @@ def test_an_unusable_model_is_an_error_before_anything_is_saved(ask, run, ollama
     toolless = ask(DEAD, [submit()])
     ollama.build = 'f' * 64
     other_build = ask(DEAD, [submit()])
-    bad_url = run(DEAD, MANIFEST, '--variant', 'LLM-only', '--ollama-url', 'localhost:11434')
+    bad_url, bad_port = (
+        run(DEAD, MANIFEST, '--variant', 'LLM-only', '--ollama-url', url)
+        for url in ('localhost:11434', 'http://localhost:abc'))
 
     for result, says in ((absent, 'ollama pull absent:latest'), (toolless, 'cannot call tools'),
-                         (other_build, 'ffffffffffff'), (bad_url, 'must start with http')):
+                         (other_build, 'ffffffffffff'), (bad_url, 'must start with http'),
+                         (bad_port, 'abc')):
         assert result.code == 2 and result.report is None
         assert says in result.err
 

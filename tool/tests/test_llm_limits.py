@@ -206,6 +206,14 @@ def test_it_gives_up_when_the_time_is_over(ask, ollama, monkeypatch):
     assert time.monotonic() - start < 0.9
 
 
+def test_a_server_that_keeps_sending_does_not_extend_the_time(ask, monkeypatch):
+    monkeypatch.setattr(investigation, 'MAX_S', 0.3)
+    start = time.monotonic()
+
+    check_failure(ask(DEAD, {'trickle': True}), 'time limit', 'no diagnosis within')
+    assert time.monotonic() - start < 1.5
+
+
 # The server.
 
 BUSY = {'error': 'too many requests', 'status': 429}
@@ -214,7 +222,7 @@ BROKEN = {'error': 'the runner crashed', 'status': 500}
 
 @pytest.mark.parametrize('failure', [
     BUSY, BROKEN, {'hang_up': True}, {'body': 'x'}, {'body': {'message': {'tool_calls': 'x'}}},
-    {'tool_calls': [call(['x'])]}])
+    {'tool_calls': [call(['x'])]}, {'cut_error': True}, {'body': []}])
 def test_a_server_error_is_retried_at_most_twice(ask, ollama, failure):
     recovered = ask(DEAD, failure, failure, ANSWER)
     assert causes(recovered) == FOUND
@@ -260,6 +268,27 @@ def test_without_a_server_it_quickly_reports_no_answer(run):
     llm = result.report['llm']
     assert (llm['model'], llm['seed'], llm['build'], llm['turns']) == ('qwen3.5:9b', 7, None, 0)
     assert 'M1' in {m['id'] for m in result.report['measurements']}
+
+
+def test_a_server_that_never_answers_is_not_waited_for_long(ask, ollama, monkeypatch):
+    monkeypatch.setattr('fault_diagnosis.ollama.SETUP_TIMEOUT_S', 0.1)
+    ollama.setup_delay_s = 1
+    start = time.monotonic()
+
+    check_failure(ask(DEAD, ANSWER), 'server error', 'did not answer', failed_by='server')
+    assert time.monotonic() - start < 0.9
+
+
+@pytest.mark.parametrize('count', [None, 'x'])
+def test_a_missing_token_count_does_not_matter(ask, count):
+    assert causes(ask(DEAD, {'tool_calls': ANSWER, 'eval_count': count})) == FOUND
+
+
+def test_an_error_that_cannot_be_printed_is_cleaned(ask):
+    result = ask(DEAD, {'error': 'bad \ud800\x1b[31m\nend', 'status': 400})
+
+    check_failure(result, 'server error', 'bad [31m end', failed_by='server')
+    result.out.encode()
 
 
 def test_a_server_that_fails_at_first_is_asked_again(ask, ollama):

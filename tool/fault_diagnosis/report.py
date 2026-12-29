@@ -309,16 +309,19 @@ def _llm_sections(report, measurements):
 
 
 def _quote(text):
-    """Quote what the LLM wrote on one line, without characters that could control a terminal."""
-    line = ' '.join(text.split())
-    return '"' + ''.join(c for c in line if c.isprintable()) + '"'
+    return f'"{_clean(text)}"'
+
+
+def _clean(text):
+    """Put foreign text on one line, without characters that could control a terminal."""
+    return ''.join(c for c in ' '.join(text.split()) if c.isprintable())
 
 
 def _llm_verdict(report):
     answer, llm = report['answer'], report['llm']
     outcome_ = answer['outcome'][0].upper() + answer['outcome'][1:]
     if answer['outcome'] == 'no answer':
-        return f'{outcome_}: {WHY_NO_ANSWER.get(llm["stopped_because"]) or llm["error"]}.'
+        return f'{outcome_}: {WHY_NO_ANSWER.get(llm["stopped_because"]) or _clean(llm["error"])}.'
     if answer['root_causes']:
         return f'{outcome_}: {", ".join(_llm_fault(cause) for cause in answer["root_causes"])}.'
     return f'{outcome_}.'

@@ -192,10 +192,12 @@ class ScriptedOllama:
         self.delay_s = 0
         # How many requests fail before the server says what models it has.
         self.setup_errors = 0
+        self.setup_delay_s = 0
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
+                time.sleep(fake.setup_delay_s)
                 if fake.setup_errors:
                     fake.setup_errors -= 1
                     self.answer({'error': 'starting'}, status=503)
@@ -220,6 +222,15 @@ class ScriptedOllama:
                 reply = fake.script[min(len(fake.requests), len(fake.script)) - 1]
                 if reply.get('hang_up'):
                     return
+                if reply.get('cut_error'):
+                    self.send_response(500)
+                    self.send_header('Content-Length', '100')
+                    self.end_headers()
+                    self.wfile.write(b'{"error": "the run')
+                    return
+                if reply.get('trickle'):
+                    self.trickle()
+                    return
                 if 'body' in reply:
                     self.answer(reply['body'])
                     return
@@ -231,12 +242,22 @@ class ScriptedOllama:
                     'done_reason': reply.get('done_reason', 'stop'),
                     'prompt_eval_count': 100, 'eval_count': reply.get('eval_count', 10)})
 
+            def trickle(self):
+                self.send_response(200)
+                self.end_headers()
+                try:
+                    for _ in range(60):
+                        self.wfile.write(b' ')
+                        time.sleep(0.05)
+                except OSError:
+                    pass  # The tool stopped waiting.
+
             def answer(self, value, status=200):
                 try:
                     self.send_response(status)
                     self.end_headers()
                     self.wfile.write(json.dumps(value).encode())
-                except BrokenPipeError:
+                except OSError:
                     pass  # The tool stopped waiting.
 
             def log_message(self, *_):
