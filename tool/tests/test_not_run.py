@@ -74,6 +74,60 @@ def test_nodes_are_still_checked_if_they_are_visible_but_nothing_is_received(run
     assert '--ipc' in result.out
 
 
+NOT_ANSWERING = 'Visible, but did not answer a parameter call: '
+
+
+def test_nodes_that_did_not_answer_are_named_if_nothing_is_received(run):
+    result = run(deaf(responding={'/talker': False}))
+
+    assert causes(result) == [] and result.report['answer']['unexplained_violations'] == []
+    assert status(result, 'min_rate') == 'not_run'
+    assert result.report['notes']['unanswered_nodes'] == ['/talker']
+    assert result.out.startswith("""\
+Couldn't check the system: no messages received.
+Answered by: the rules
+What to do: let this tool share the system's IPC namespace, as Fast DDS sends messages through \
+shared memory on one machine. For a system in Docker, start its container with --ipc shareable \
+and this tool with --ipc container:<name>.
+Visible, but did not answer a parameter call: /talker. This is not a fault by itself: a node may \
+have hung, be busy or never spin, or the call may have been lost like the messages.
+
+Not checked
+""")
+
+
+def test_every_node_that_did_not_answer_is_named_even_if_it_is_not_in_the_manifest(run):
+    result = run(deaf(nodes=['/talker', '/other', '/listener'],
+                      responding={'/talker': False, '/other': False}))
+
+    assert NOT_ANSWERING + '/other, /talker. ' in result.out
+
+
+def test_nodes_that_did_not_answer_are_named_beside_a_diagnosis_too(run):
+    other = endpoint('publisher', '/other', '/other')
+    result = run(deaf([SUBSCRIBER, other], nodes=['/listener', '/other'],
+                      responding={'/other': False}))
+
+    assert causes(result) == [('dead_node', '/talker', None, 'confirmed')]
+    assert NOT_ANSWERING + '/other. ' in result.out
+
+
+def test_node_that_could_not_be_asked_is_not_named_as_one_that_did_not_answer(run):
+    alone = run(deaf(responding={'/talker': None}))
+    beside = run(deaf(responding={'/talker': None, '/listener': False}))
+
+    assert alone.report['notes']['unanswered_nodes'] == []
+    assert alone.out == run(deaf()).out
+    assert NOT_ANSWERING + '/listener. ' in beside.out
+
+
+def test_nodes_that_did_not_answer_are_not_named_if_something_is_received(run):
+    result = run(recording(responding={'/listener': False}))
+
+    assert result.report['notes']['unanswered_nodes'] == ['/listener']
+    assert result.out == run(recording()).out
+
+
 def test_one_visible_node_does_not_make_the_hidden_ones_look_dead(run):
     # Such as one that runs beside the tool, while the rest doesn't share its IPC.
     visible = endpoint('publisher', '/listener', '/rosout')

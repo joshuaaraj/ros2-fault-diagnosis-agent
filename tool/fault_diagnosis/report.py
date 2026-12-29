@@ -34,6 +34,10 @@ SHARE_IPC = (
     "What to do: let this tool share the system's IPC namespace, as Fast DDS sends messages "
     'through shared memory on one machine. For a system in Docker, start its container with '
     '--ipc shareable and this tool with --ipc container:<name>.')
+# A hung node can be why nothing was received, but not answering doesn't prove that it hung.
+UNANSWERED = (
+    'Visible, but did not answer a parameter call: {nodes}. This is not a fault by itself: a node '
+    'may have hung, be busy or never spin, or the call may have been lost like the messages.')
 
 
 def build_report(recording_file, manifest_file):
@@ -74,6 +78,9 @@ def _notes(recording, manifest):
     return {
         'no_nodes_seen': not recording['nodes'],
         'no_messages_received': nothing_received(recording),
+        # A node that couldn't be asked is not among them.
+        'unanswered_nodes': sorted(
+            node for node, answered in recording['responding'].items() if answered is False),
         'unlisted_nodes': sorted(set(recording['nodes']) - set(manifest['nodes'])),
         'unlisted_topics': sorted({e['topic'] for e in recording['endpoints']} - known_topics),
         'type_differences': _type_differences(recording, manifest),
@@ -94,13 +101,14 @@ def _type_differences(recording, manifest):
 def render(report):
     """Return the printed report."""
     answer = report['answer']
+    notes = report['notes']
     measurements = {m['id']: m for m in report['measurements']}
     causes = answer['root_causes']
     source = SOURCES[answer['source']]
 
     not_run = [m for m in report['measurements'] if m['status'] == 'not_run']
     # Silence doesn't matter if it kept no check from being run.
-    deaf = report['notes']['no_messages_received'] and any(
+    deaf = notes['no_messages_received'] and any(
         m['problem'] in (NOTHING_RECEIVED, NAMELESS) for m in not_run)
     violated = causes or answer['unexplained_violations']
 
@@ -113,6 +121,8 @@ def render(report):
         sections[0].append("Couldn't check everything: no messages received.")
     if deaf:
         sections[0].append(SHARE_IPC)
+        if notes['unanswered_nodes']:
+            sections[0].append(UNANSWERED.format(nodes=', '.join(notes['unanswered_nodes'])))
     if causes:
         evidence = [measurements[i] for cause in causes for i in cause['evidence']]
         sections.append(['Evidence'] + [
@@ -142,7 +152,6 @@ def render(report):
     if not_run:
         sections.append(['Not checked', *_not_checked(not_run)])
 
-    notes = report['notes']
     lines = []
     if notes['no_nodes_seen'] and not notes['no_messages_received']:
         lines.append("No node was visible at all. Check that the tool shares the system's "
