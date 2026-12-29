@@ -136,9 +136,11 @@ def _path(violation, other, links, healthy):
     # Only rates and frames depend on what is upstream. Endpoints and QoS are what they are.
     if not _outputs([other]):
         return None
-    # Two frames from one node fail together, not one because of the other.
-    if (violation['check'] in FRAME_CHECKS and other['check'] in FRAME_CHECKS
-            and violation['node'] == other['node'] is not None):
+    # Two frames from one node fail together, not one because of the other. So does everything
+    # that it sends too rarely, even if some of it leads back to the node.
+    if _outputs([violation]) and violation['node'] == other['node'] is not None and (
+            {violation['check'], other['check']} <= set(FRAME_CHECKS)
+            or _sent_too_rarely(violation) and _sent_too_rarely(other)):
         return None
     if _outputs([violation]):
         start = _output(violation)
@@ -252,7 +254,8 @@ def _slow_nodes(failed):
     """
     Blame a node once for everything that it sends too rarely, if that includes a topic.
 
-    An overloaded node looks the same as one with several wrong settings.
+    An overloaded node looks the same as one with several wrong settings. A node that fails only
+    one check, or only sends stale frames, is left to the rules after this one.
     """
     by_node = {}
     for m in _outputs(failed):

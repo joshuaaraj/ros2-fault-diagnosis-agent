@@ -171,3 +171,33 @@ def test_slow_topics_of_two_nodes_are_two_causes(run):
 
     assert [(cause[1], cause[2]) for cause in causes(result)] == [
         ('/detector', '/count'), ('/planner', '/plan')]
+
+
+@pytest.mark.parametrize('topic', ['/tf', '/found', '/plan'])
+def test_slow_node_that_its_own_output_leads_back_to_is_still_one_cause(run, topic):
+    # A node that sends frames often listens to /tf as well. Nothing checks the rate of these
+    # inputs, or they are too slow themselves, so the cause is only suspected.
+    listening = detector(found=1, count=1, tf=frames(1))
+    listening['endpoints'] = [*ENDPOINTS, endpoint('subscriber', '/detector', topic)]
+    unchecked = '  /plan: {publishers: [/planner], min_rate_hz: 20}\n'
+    result = run(listening, MANIFEST.replace(unchecked, ''))
+
+    assert causes(result) == [('slow_publisher', '/detector', None, 'suspected')]
+    assert evidence(result) == [['/found', '/count', 'object', 'table']]
+    assert 'Should recover' not in result.out
+
+
+def test_slow_tf_topic_is_merged_with_the_frames_on_it(run):
+    manifest = MANIFEST.replace('  /plan:', '  /tf: {min_rate_hz: 20}\n  /plan:')
+    result = run(detector(tf=frames(1)), manifest)
+
+    assert causes(result) == [('slow_publisher', '/detector', '/tf', 'confirmed')]
+    assert evidence(result) == [['/tf', 'object', 'table']]
+
+
+def test_slow_node_in_a_loop_with_another_slow_node_is_unexplained(run):
+    circle = detector(found=1, count=1, plan=1)
+    circle['endpoints'] = [*ENDPOINTS, endpoint('subscriber', '/detector', '/plan')]
+    result = run(circle)
+
+    assert result.report['answer']['outcome'] == "I don't know"
