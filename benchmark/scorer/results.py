@@ -16,16 +16,19 @@ REFERENCE_RUNS = 18
 
 def render(scenarios, trials, runs):
     """Return the whole result. `runs` maps each run's name to its diagnoses."""
+    every_scenario = scenarios
+    scenarios = {s: v for s, v in scenarios.items() if s not in trials.excluded}
     local = runs['local']
     verdicts = _verdicts(scenarios, trials, local)
     predictions = {(s, v): p == 'right'
-                   for s, scenario in scenarios.items() for v, p in scenario['predicted'].items()}
+                   for s, scenario in every_scenario.items()
+                   for v, p in scenario['predicted'].items()}
     missing = _missing(scenarios, trials, local)
 
     sections = [['# Benchmark results'],
-                _result(scenarios, verdicts, predictions, missing),
-                _groups(scenarios, verdicts, predictions),
-                _grid(scenarios, trials, local, verdicts, predictions)]
+                _result(every_scenario, trials, verdicts, predictions, missing),
+                _groups(every_scenario, verdicts, predictions),
+                _grid(every_scenario, trials, local, verdicts, predictions)]
     if missing:
         sections.insert(2, ['## Missing', '', *(f'- {line}' for line in missing)])
     if 'reference' in runs:
@@ -100,8 +103,10 @@ def _sentence(wins, losses):
     return 'No detectable difference: the LLM fixed none of the scenarios the rules got wrong.'
 
 
-def _result(scenarios, verdicts, predictions, missing):
+def _result(scenarios, trials, verdicts, predictions, missing):
     faulty = _faulty(scenarios)
+    scored = [s for s in faulty if s not in trials.excluded]
+    of_all = f'{len(scored)} of the ' if len(scored) < len(faulty) else 'the '
     lines = ['## Result', '']
     if missing:
         lines.append('No result sentence: reports are missing, as listed below. '
@@ -110,7 +115,7 @@ def _result(scenarios, verdicts, predictions, missing):
         wins, losses = _compare(verdicts, 'hybrid', 'rules-only', faulty)
         p = show_p(sign_test(len(wins), len(losses)))
         lines += [f'> {_sentence(len(wins), len(losses))}', '',
-                  f'Hybrid against rules-only on the {len(faulty)} base and hard scenarios: '
+                  f'Hybrid against rules-only on {of_all}{len(faulty)} base and hard scenarios: '
                   f'{_tally(wins, losses)} An exact two-sided sign test gives p = {p}.']
         if significant(len(wins), len(losses)) and len(wins) > len(losses):
             groups = Counter(scenarios[s]['group'] for s in wins)
@@ -118,6 +123,9 @@ def _result(scenarios, verdicts, predictions, missing):
                 f'The wins came from {groups["base"]} base and {groups["hard"]} hard scenarios. '
                 "The hard ones were chosen to defeat the rules, so wins there don't show that "
                 'the LLM helps in general.')
+    if trials.excluded:
+        lines += ['', 'Excluded for every variant, and not counted in any result:', '',
+                  *(f'- {s}: {reason}' for s, reason in trials.excluded.items())]
     wins, losses = map(len, _compare(predictions, 'hybrid', 'rules-only', faulty))
     return lines + ['', f'Predicted: {_sentence(wins, losses)} '
                         f'(p = {show_p(sign_test(wins, losses))})']
@@ -174,7 +182,8 @@ def _grid(scenarios, trials, local, verdicts, predictions):
         for variant in VARIANTS:
             correct = _correct(local, scenario, variant)
             verdict = verdicts.get((scenario, variant))
-            row.append(f'{sum(correct)}/{len(correct)} '
+            row.append('excluded' if scenario in trials.excluded else
+                       f'{sum(correct)}/{len(correct)} '
                        + ('incomplete' if verdict is None else _word(verdict))
                        + _unchecked(local, scenario, variant))
             if variant != 'LLM-only':

@@ -19,32 +19,52 @@ class Mark(NamedTuple):
 
 
 def mark(answer, root_causes, *, either_endpoint=False):
-    """`either_endpoint` accepts both sides of a QoS mismatch, for the run without a manifest."""
-    named = {_scored(c['fault_type'], c['location'], c['topic']) for c in answer['root_causes']}
-    true = [_accepted(c, either_endpoint) for c in root_causes]
-    missed = [accepted for accepted in true if not accepted & named]
-    extra = named - set().union(*true)
+    """`either_endpoint` accepts either side of a QoS mismatch, or one cause naming both, for the
+    run without a manifest."""
+    same_node = {(c['fault_type'], other): c['location']
+                 for c in root_causes for other in c.get('also_accept', [])}
+    extra = {_scored(c, same_node) for c in answer['root_causes']}
+    missed = []
+    for cause in root_causes:
+        # One named cause at most accounts for a true one. Any other is extra.
+        found = next((a for a in _accepted(cause, either_endpoint) if a in extra), None)
+        if found:
+            extra.remove(found)
+        else:
+            missed.append(_scored(cause))
     return Mark(
         kind=_kind(answer, root_causes, missed, extra),
         missed=len(missed),
         extra=len(extra),
-        right_type_only=sum(
-            any(fault == e[0] for fault, _, _ in m for e in extra) for m in missed),
+        right_type_only=sum(any(m.fault_type == e.fault_type for e in extra) for m in missed),
         right_node_only=sum(
-            any(node == e[1] and fault != e[0] for fault, node, _ in m for e in extra)
+            any(m.nodes & e.nodes and m.fault_type != e.fault_type for e in extra)
             for m in missed))
 
 
-def _scored(fault_type, node, topic):
-    return fault_type, node, topic if fault_type in NODE_AND_TOPIC else None
+class _Scored(NamedTuple):
+    """The fields of a cause that are scored. Causes that agree on them are one cause."""
+    fault_type: str
+    nodes: frozenset  # one node, or both endpoints of a QoS mismatch
+    topic: str
+
+
+def _scored(cause, same_node=None):
+    fault_type, location = cause['fault_type'], cause['location']
+    nodes = [location] if isinstance(location, str) else location
+    return _Scored(
+        fault_type,
+        frozenset((same_node or {}).get((fault_type, node), node) for node in nodes),
+        cause.get('topic') if fault_type in NODE_AND_TOPIC else None)
 
 
 def _accepted(cause, either_endpoint):
     """Every answer that names this one true cause."""
-    nodes = [cause['location'], *cause.get('also_accept', [])]
-    if either_endpoint and cause['fault_type'] == 'qos_mismatch':
-        nodes.append(cause['other_endpoint'])
-    return {_scored(cause['fault_type'], node, cause.get('topic')) for node in nodes}
+    scored = _scored(cause)
+    if not (either_endpoint and cause['fault_type'] == 'qos_mismatch'):
+        return [scored]
+    other = frozenset([cause['other_endpoint']])
+    return [scored._replace(nodes=nodes) for nodes in (scored.nodes, other, scored.nodes | other)]
 
 
 def _kind(answer, root_causes, missed, extra):

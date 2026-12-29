@@ -67,7 +67,7 @@ def score(tmp_path, capsys):
             'trials_per_scenario': trials,
             'recordings': [{'sha256': recording_id(s, t), 'scenario': s, 'trial': t}
                            for s in SCENARIOS for t in range(1, trials + 1)],
-            'discarded_trials': [], 'setup_reruns': [],
+            'excluded_scenarios': [], 'discarded_trials': [], 'setup_reruns': [],
         }
         if edit_trials:
             edit_trials(log)

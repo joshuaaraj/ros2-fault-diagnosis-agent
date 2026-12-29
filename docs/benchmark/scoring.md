@@ -1,6 +1,6 @@
 # Benchmark scoring and decision rule
 
-How the v1 benchmark is scored, and which result leads to which conclusion. This was written before the rules, the tool's prompts or the pipeline existed, but after a [small model trial](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/11) on four canned cases. It is not changed after the freeze. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md); the scenarios and predictions are in [`scenarios.md`](scenarios.md).
+How the v1 benchmark is scored, and which result leads to which conclusion. This was written before the rules, the tool's prompts or the pipeline existed, but after a [small model trial](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/11) on four canned cases. It was amended on 2026-12-29, before the freeze and any scored run, to settle [gaps found while building the scorer](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/40). It is not changed after the freeze. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md); the scenarios and predictions are in [`scenarios.md`](scenarios.md).
 
 **This file names scenarios and node locations. No diagnoser may be able to read it.**
 
@@ -46,6 +46,7 @@ The fault type and these fields must match:
 - **A variant gets a scenario right** if at least 3 of its 5 diagnoses are correct.
 - **If time runs short**, use 3 trials for every scenario, with a majority of 2. Decide before the final run starts, never after seeing results.
 - **Order of cuts:** the run without a manifest, then 5 trials to 3, then H5, then H2.
+- **A cut scenario, or one excluded as broken,** is declared with its reason and left out for every variant. The comparison then rests on the rest, and the README says how many there were. If anything else is missing from the local run, there is no result sentence, for the hybrid or the reference model.
 
 ## The decision rule
 
@@ -55,7 +56,7 @@ The main comparison is the hybrid against the rules on the **18 base and hard sc
 |---|---|
 | p < 0.05, more wins | "The LLM helped on this benchmark" |
 | p < 0.05, more losses | "The LLM made diagnosis worse on this benchmark" |
-| Anything else, with at least one win | "No detectable difference", then the wins and losses |
+| Anything else, with at least one win | "No detectable difference: 4 wins and 0 losses for the LLM", with the real counts |
 | Anything else, with no wins | "No detectable difference: the LLM fixed none of the scenarios the rules got wrong" |
 
 | Wins-losses | p |
@@ -90,11 +91,11 @@ To read the result, take each hybrid's **net wins** over the rules (wins minus l
 | Reference at least 3 ahead of local | "A stronger model appears to do better here" |
 | Otherwise | "We saw no sign that model strength was the limit" |
 
-The margin of 3 is a judgement call. Both sentences are marked as suggestive: they rest on one trial, and the two models also differ in thinking and output limits. With fewer than 18 hybrid runs, give the counts only.
+The margin of 3 is a judgement call. Both sentences are marked as suggestive: they rest on one trial, and the two models also differ in thinking and output limits. With fewer than 18 hybrid runs, give the counts only, even if the reason is a cut or excluded scenario.
 
 ## The run without a manifest
 
-Exploratory, and the first to cut. All three variants, using the local model, diagnose the first valid recording of the 10 base and 4 healthy scenarios with the manifest withheld. Scoring is the same, except that either endpoint's node is accepted for a QoS mismatch: without a manifest, nothing says which side is wrong. Report counts only.
+Exploratory, and the first to cut. All three variants, using the local model, diagnose the first valid recording of the 10 base and 4 healthy scenarios with the manifest withheld. Scoring is the same, except that either endpoint's node is accepted for a QoS mismatch: without a manifest, nothing says which side is wrong. One root cause that names both nodes is also correct. Naming them as two root causes is not, because there is only one fault. Report counts only.
 
 ## What is reported
 

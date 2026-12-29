@@ -16,6 +16,7 @@ class InputError(Exception):
 class Trials(NamedTuple):
     planned: int  # per scenario
     recordings: dict  # recording hash -> (scenario, trial)
+    excluded: dict  # scenario -> reason
     discarded: list
     reruns: list
 
@@ -46,6 +47,13 @@ def read_trials(path, scenarios):
                                  'is listed twice')
             recordings[sha256] = key
             seen.add(key)
+        excluded = {}
+        for entry in log['excluded_scenarios']:
+            if entry['scenario'] not in scenarios:
+                raise InputError(f'{path}: unknown scenario {entry["scenario"]}')
+            if entry['scenario'] in excluded:
+                raise InputError(f'{path}: {entry["scenario"]} is excluded twice')
+            excluded[entry['scenario']] = entry['reason']
         discarded = [(d['scenario'], d['reason']) for d in log['discarded_trials']]
         reruns = [(r['run'], r['variant']) for r in log['setup_reruns']]
         for scenario, _ in discarded:
@@ -54,11 +62,14 @@ def read_trials(path, scenarios):
         for run, variant in reruns:
             if run not in RUNS or variant not in VARIANTS:
                 raise InputError(f'{path}: unknown rerun of {variant} in {run}')
-    return Trials(planned, recordings, discarded, reruns)
+    return Trials(planned, recordings, excluded, discarded, reruns)
 
 
 def read_run(name, folder, trials, scenarios):
-    """Return {(scenario, trial, variant): Diagnosis} for every report.json under a folder."""
+    """Return {(scenario, trial, variant): Diagnosis} for every report.json under a folder.
+
+    Reports of an excluded scenario are left out.
+    """
     if not folder.is_dir():
         raise InputError(f'{folder} is not a folder')
     diagnoses = {}
@@ -71,6 +82,8 @@ def read_run(name, folder, trials, scenarios):
             if report['recording']['sha256'] not in trials.recordings:
                 raise InputError(f'{path}: its recording is not in the trial log')
             scenario, trial = trials.recordings[report['recording']['sha256']]
+            if scenario in trials.excluded:
+                continue
             _check_run(path, name, report, scenarios[scenario]['group'], trial)
             _check_answer(path, answer)
             if (scenario, trial, variant) in diagnoses:
@@ -102,9 +115,17 @@ def _check_answer(path, answer):
     for cause in causes:
         if cause['fault_type'] not in FAULT_TYPES:
             raise InputError(f'{path}: unknown fault type {cause["fault_type"]}')
-        if not isinstance(cause['location'], str):
-            raise InputError(f'{path}: a root cause must have one node as its location')
+        if not _is_location(cause):
+            raise InputError(f'{path}: a root cause must have one node as its location, '
+                             'or both nodes of a QoS mismatch')
         cause['topic']  # must be there, even if null
+
+
+def _is_location(cause):
+    location = cause['location']
+    if isinstance(location, list) and cause['fault_type'] == 'qos_mismatch':
+        return len(location) == 2 and all(isinstance(node, str) for node in location)
+    return isinstance(location, str)
 
 
 def _usage(llm, run):

@@ -1,11 +1,6 @@
 """Votes, the decision rule, the reference model, and what is said about missing reports."""
 import pytest
-from conftest import (DONT_KNOW, FAULTY, NOTHING, SCENARIOS, WRONG, answer, cause, recording_id,
-                      right)
-
-from scorer.inputs import Diagnosis, Trials
-from scorer.marking import Mark
-from scorer.results import render
+from conftest import DONT_KNOW, FAULTY, NOTHING, WRONG, answer, cause, recording_id, right
 
 GRID = 'Every scenario'
 GROUPS = 'Scenarios right per group'
@@ -142,6 +137,48 @@ def test_a_missing_recording_or_scenario_is_named(score, tmp_path):
     assert result.tables[GRID]['N3']['hybrid'] == '0/0 incomplete'
 
 
+def excluding(*scenarios):
+    def edit(log):
+        log['excluded_scenarios'] = [{'scenario': s, 'reason': 'cut for time'} for s in scenarios]
+    return edit
+
+
+def test_an_excluded_scenario_leaves_a_result_sentence(score):
+    def edit(log):
+        without('H5')(log)
+        excluding('H5')(log)
+
+    gone = {('H5', v): [None] * 5 for v in ('rules-only', 'hybrid', 'LLM-only')}
+    result = score({**wins_and_losses(2, 0), **gone}, edit_trials=edit)
+    printed = result_of(result.out)
+    assert '> No detectable difference: 2 wins and 0 losses for the LLM.' in printed
+    assert 'on 17 of the 18 base and hard scenarios' in printed
+    assert '- H5: cut for time' in printed
+    assert '## Missing' not in result.out
+    assert result.tables[GRID]['H5']['hybrid'] == 'excluded'
+    assert result.tables[GRID]['H5']['hybrid predicted'] == 'wrong'
+    assert result.tables[GROUPS]['hard']['LLM-only'] == '7 of 7 (65-100%)'
+    assert result.tables[GROUPS]['hard']['hybrid predicted'] == '4 of 8'
+
+
+def test_an_excluded_scenario_is_not_scored_even_if_it_has_reports(score):
+    # Six wins without H8, which would be the seventh.
+    result = score(wins_and_losses(7, 0), reference={}, no_manifest={},
+                   edit_trials=excluding('H8', 'B1'))
+    assert '6 wins (H2, H3, H4, H5, H6, H7), 0 losses' in result_of(result.out)
+    assert result.tables['Secondary numbers: local model']['Diagnoses']['hybrid'] == '100'
+    assert 'B1' not in result.tables[NO_MANIFEST]
+    assert 'counts only: 16 of 18 hybrid runs' in result.out
+    assert 'No report:' not in result.out
+
+
+def test_excluding_one_scenario_does_not_hide_another_that_is_missing(score):
+    gone = {('B2', v): [None] * 5 for v in ('rules-only', 'hybrid', 'LLM-only')}
+    result = score(gone, edit_trials=lambda log: (without('B2')(log), excluding('H5')(log)))
+    assert not any(s in result_of(result.out) for s in SENTENCES)
+    assert '- B2: no recordings' in result.out
+
+
 def hybrid(scenarios, given=WRONG):
     return {(s, 'hybrid'): given for s in scenarios}
 
@@ -179,16 +216,6 @@ def test_with_fewer_than_18_hybrid_runs_only_counts(score):
     assert 'No report: H8 hybrid.' in result.out
 
 
-def test_the_reference_sentence_needs_18_runs_even_if_there_are_fewer_scenarios(score):
-    scenarios = {s: v for s, v in SCENARIOS.items() if s != 'H5'}
-    diagnosis = Diagnosis(Mark('correct', 0, 0, 0, 0), 'diagnosed', False, None)
-    run = {(s, t, v): diagnosis for s in scenarios for t in range(1, 6)
-           for v in ('rules-only', 'hybrid', 'LLM-only')}
-    trials = Trials(5, {f'{s}{t}': (s, t) for s, t, _ in run}, [], [])
-    printed = render(scenarios, trials, {'local': run, 'reference': run})
-    assert 'counts only: 17 of 18 hybrid runs' in printed
-
-
 def test_llm_only_reference_runs_can_be_cut(score):
     result = score({}, {(s, 'LLM-only'): [None] for s in FAULTY})
     assert NOT_THE_LIMIT in result.out
@@ -213,6 +240,33 @@ def test_without_a_manifest_either_endpoint_is_accepted(score):
         'Scenario': 'base', 'rules-only': '10 of 10', 'hybrid': '9 of 10', 'LLM-only': '9 of 10'}
     assert table['healthy']['LLM-only'] == '3 of 3'
     assert NO_WINS in result_of(result.out)
+
+
+CAMERA, DETECTOR = '/camera_driver', '/object_detector'
+
+
+@pytest.mark.parametrize('locations, marked', [
+    ([[CAMERA, DETECTOR]], 'right'),
+    ([[DETECTOR, CAMERA]], 'right'),
+    ([DETECTOR], 'right'),
+    ([DETECTOR, DETECTOR], 'right'),
+    # Two causes claim two faults, but there is only one.
+    ([CAMERA, DETECTOR], 'wrong'),
+    ([[CAMERA, DETECTOR], DETECTOR], 'wrong'),
+    ([['/grasp_planner', DETECTOR]], 'wrong'),
+])
+def test_without_a_manifest_one_cause_may_name_both_endpoints(score, locations, marked):
+    given = answer(*(cause('qos_mismatch', at, '/camera/image') for at in locations))
+    result = score({}, no_manifest={('B1', 'hybrid'): given})
+    assert result.tables[NO_MANIFEST]['B1']['hybrid'] == marked
+
+
+def test_with_a_manifest_naming_both_endpoints_is_wrong(score):
+    both = answer(cause('qos_mismatch', [CAMERA, DETECTOR], '/camera/image'))
+    result = score({('B1', 'hybrid'): both})
+    assert result.tables[GRID]['B1']['hybrid'] == '0/5 wrong'
+    counted = result.tables['Secondary numbers: local model']
+    assert counted['Right fault type, wrong location']['hybrid'] == '5'
 
 
 def test_usage_reruns_and_discarded_trials(score):
@@ -245,8 +299,10 @@ def test_usage_reruns_and_discarded_trials(score):
     (lambda r: r['answer'].update(outcome='diagnosed'), "outcome 'diagnosed' with 0 root causes"),
     (lambda r: r['answer'].update(root_causes=[cause('typo', '/x')], outcome='diagnosed'),
      'unknown fault type typo'),
-    (lambda r: r['answer'].update(root_causes=[cause('dead_node', ['/x'])], outcome='diagnosed'),
-     'one node as its location'),
+    (lambda r: r['answer'].update(root_causes=[cause('dead_node', ['/x', '/y'])],
+                                  outcome='diagnosed'), 'one node as its location'),
+    (lambda r: r['answer'].update(root_causes=[cause('qos_mismatch', ['/x'], '/t')],
+                                  outcome='diagnosed'), 'or both nodes of a QoS mismatch'),
     (lambda r: r.update(variant='other'), 'unknown variant other'),
     (lambda r: r['recording'].update(sha256='0'), 'not in the trial log'),
     (lambda r: r['recording'].update(sha256=recording_id('N1', 2)), 'a second hybrid report'),
@@ -270,6 +326,8 @@ def test_a_report_that_cannot_be_scored_stops_the_command(score, edit, message):
     (lambda log: log['recordings'][0].update(scenario='B99'), 'unknown scenario B99'),
     (lambda log: log['recordings'][0].update(trial=6), 'B1 has a trial 6, but 5 are planned'),
     (lambda log: log.pop('discarded_trials'), "no 'discarded_trials' field"),
+    (excluding('B99'), 'unknown scenario B99'),
+    (excluding('H5', 'H5'), 'H5 is excluded twice'),
 ])
 def test_a_trial_log_that_cannot_be_used_stops_the_command(score, edit, message):
     result = score({}, edit_trials=edit)

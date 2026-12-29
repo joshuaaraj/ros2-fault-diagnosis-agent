@@ -14,7 +14,7 @@ python benchmark/score.py --trials trials.json --local runs/local \
   --reference runs/reference --no-manifest runs/no-manifest > results.md
 ```
 
-It prints the result sentence and every table as Markdown. `--reference` and `--no-manifest` are optional. If the local run has missing trials or scenarios, it lists them and gives no result sentence.
+It prints the result sentence and every table as Markdown. `--reference` and `--no-manifest` are optional. If the local run has missing trials or scenarios that weren't declared as excluded, it lists them and gives no result sentence.
 
 The exit code is 0 if the reports were scored, even if some are missing, and 2 if an input can't be used.
 
@@ -27,14 +27,17 @@ The exit code is 0 if the reports were scored, even if some are missing, and 2 i
   {
     "trials_per_scenario": 5,
     "recordings": [{"sha256": "...", "scenario": "B1", "trial": 1}],
+    "excluded_scenarios": [{"scenario": "H5", "reason": "..."}],
     "discarded_trials": [{"scenario": "B1", "reason": "..."}],
     "setup_reruns": [{"run": "local", "variant": "hybrid"}]
   }
   ```
 
-  `trials_per_scenario` is 5 or 3. Trial 1 is the scenario's first valid recording, the only one used by the other two runs. `run` is `local`, `reference` or `no-manifest`.
+  `trials_per_scenario` is 5 or 3. A scenario that was cut or broke after the freeze goes in `excluded_scenarios`: it is left out for every variant, and doesn't count as missing. Trial 1 is the scenario's first valid recording, the only one used by the other two runs. `run` is `local`, `reference` or `no-manifest`.
 
 From a report it uses `variant` (`rules-only`, `hybrid` or `LLM-only`), `recording.sha256`, `manifest` (null without one) and, in `answer`, `outcome`, `root_causes` and `fallback_reason`. If `llm` isn't null, it also needs `time_s`, `tokens` and `tool_calls`, and `dollars` in the reference run. The tool doesn't write these four yet.
+
+Each root cause has one node as its `location`. A QoS mismatch may instead have a list of both endpoints' nodes, in either order, which is right only without a manifest.
 
 ## Scenario files
 
