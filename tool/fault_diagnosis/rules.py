@@ -99,10 +99,10 @@ def _wrong_topics(failed):
         if m['used_instead']:
             wrong.setdefault((m['node'], m['topic']), []).append(m)
     for (node, topic), evidence in wrong.items():
-        # A topic that is only suspected may be one the node should use, so its QoS still counts.
-        used = {name for m in evidence if m['proves'] for name in m['used_instead']}
+        # One of several candidates may be a topic the node should use, so its QoS still counts.
+        used = {name for m in evidence if m['only_candidate'] for name in m['used_instead']}
         yield _cause('wrong_remap', node, topic, evidence, _name_advice(node)), [
-            (m, f'{node} should not be using {m["topic"]}')
+            (m, f'{node} may be using {m["topic"]} by mistake')
             for m in _of('qos_compatible', failed)
             if m['topic'] in used and node in (m['publisher'], m['subscriber'])]
 

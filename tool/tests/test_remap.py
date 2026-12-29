@@ -9,15 +9,15 @@ UNTYPED = MANIFEST.replace('    type: std_msgs/msg/String\n', '')
 def test_node_on_a_wrong_topic_name_is_a_wrong_remap_and_not_a_dead_node(run):
     result = run(recording(endpoints=[PUBLISHER, LOST]))
 
-    assert causes(result) == [('wrong_remap', '/listener', '/chatter', 'confirmed')]
+    assert causes(result) == [('wrong_remap', '/listener', '/chatter', 'suspected')]
     assert result.out == """\
-Diagnosed: /listener has a wrong remap of /chatter.
+Diagnosed: /listener has a wrong remap of /chatter (suspected).
 Blamed by: the rules
 What to do: find where /listener gets the wrong name; it could be a remap or the code, \
 and this evidence can't tell which.
 
 Evidence
-  M4 (confirmed): /listener subscribes to /chatter_raw instead of /chatter
+  M4 (confirmed): /listener does not subscribe to /chatter, but subscribes to /chatter_raw
      measured: absent, expected: present
      manifest: topics./chatter.subscribers: /listener
 
@@ -31,11 +31,24 @@ def test_publisher_on_a_wrong_topic_name_is_found_too(run):
     result = run(recording(
         endpoints=[endpoint('publisher', '/talker', '/chatter_raw'), SUBSCRIBER]))
 
-    assert causes(result) == [('wrong_remap', '/talker', '/chatter', 'confirmed')]
-    assert '/talker publishes /chatter_raw instead of /chatter' in result.out
+    assert causes(result) == [('wrong_remap', '/talker', '/chatter', 'suspected')]
+    assert '/talker does not publish /chatter, but publishes /chatter_raw' in result.out
 
 
-def test_wrong_remap_is_only_suspected_if_the_manifest_gives_no_type(run):
+def test_debug_topic_beside_a_missing_publisher_is_only_a_suspected_remap(run):
+    # /talker always publishes this topic, and lacks /chatter for another reason. A real remap
+    # would give the same recording.
+    debug = endpoint('publisher', '/talker', '/chatter_debug')
+    result = run(recording(endpoints=[debug, SUBSCRIBER]))
+
+    assert causes(result) == [('wrong_remap', '/talker', '/chatter', 'suspected')]
+    assert result.out.startswith(
+        'Diagnosed: /talker has a wrong remap of /chatter (suspected).')
+    # That the publisher is absent is visible, whatever the reason.
+    assert '(confirmed): /talker does not publish /chatter, but publishes /chatter_debug' in result.out
+
+
+def test_wrong_remap_is_found_even_if_the_manifest_gives_no_type(run):
     result = run(recording(endpoints=[PUBLISHER, LOST]), manifest=UNTYPED)
 
     assert causes(result) == [('wrong_remap', '/listener', '/chatter', 'suspected')]
@@ -43,15 +56,15 @@ def test_wrong_remap_is_only_suspected_if_the_manifest_gives_no_type(run):
         'Diagnosed: /listener has a wrong remap of /chatter (suspected).')
 
 
-def test_wrong_remap_is_only_suspected_if_two_topics_could_be_the_wrong_one(run):
+def test_wrong_remap_names_every_topic_that_could_be_the_wrong_one(run):
     other = endpoint('subscriber', '/listener', '/chatter_old')
     result = run(recording(endpoints=[PUBLISHER, other, LOST]))
 
     assert causes(result) == [('wrong_remap', '/listener', '/chatter', 'suspected')]
-    assert 'subscribes to /chatter_old or /chatter_raw instead of /chatter' in result.out
+    assert 'does not subscribe to /chatter, but subscribes to /chatter_old and /chatter_raw' in result.out
 
 
-def test_wrong_remap_is_only_suspected_if_an_endpoints_node_is_unknown(run):
+def test_wrong_remap_is_found_even_if_an_endpoints_node_is_unknown(run):
     result = run(recording(endpoints=[PUBLISHER, LOST, dict(SUBSCRIBER, node=None)]))
 
     assert causes(result) == [('wrong_remap', '/listener', '/chatter', 'suspected')]
@@ -94,7 +107,7 @@ def test_qos_mismatch_on_the_wrong_topic_should_recover_with_the_remap(run):
     assert result.report['answer']['outcome'] == 'diagnosed'
 
 
-def test_qos_mismatch_is_kept_if_the_wrong_topic_is_only_suspected(run):
+def test_qos_mismatch_is_kept_if_several_topics_could_be_the_wrong_one(run):
     old = endpoint('subscriber', '/listener', '/chatter_old')
     other = endpoint('publisher', '/talker', '/chatter_raw', reliability='best_effort')
     result = run(recording(endpoints=[PUBLISHER, other, old, LOST],
@@ -104,7 +117,7 @@ def test_qos_mismatch_is_kept_if_the_wrong_topic_is_only_suspected(run):
     assert result.report['answer']['unexplained_violations'] == ['M5']
 
 
-def test_wrong_remap_onto_a_topic_the_node_already_uses_is_suspected(run):
+def test_wrong_remap_onto_a_topic_the_node_already_uses_is_found(run):
     manifest = '''\
 topics:
   /left: {type: std_msgs/msg/String, subscribers: [/listener]}
@@ -114,7 +127,7 @@ topics:
     result = run(recording(endpoints=[right, dict(right, gid='ff')]), manifest=manifest)
 
     assert causes(result) == [('wrong_remap', '/listener', '/left', 'suspected')]
-    assert '/listener subscribes to /right instead of /left' in result.out
+    assert '/listener does not subscribe to /left, but subscribes to /right' in result.out
 
 
 def test_absent_node_running_under_another_listed_name_is_a_wrong_remap(run):

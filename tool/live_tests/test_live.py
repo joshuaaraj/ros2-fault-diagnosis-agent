@@ -182,14 +182,14 @@ def test_rates_are_right_even_if_the_tool_misses_messages(target):
     assert out.startswith('No fault found.')
 
 
-def assert_detector_is_blamed(target, fault_type, *quotes):
+def assert_detector_is_blamed(target, fault_type, label, *quotes):
     code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
     assert code == 0, err
     _, report = target.latest('diagnoses/*/report.json')
     assert report['answer']['outcome'] == 'diagnosed', out
     (cause,) = report['answer']['root_causes']
     assert (cause['fault_type'], cause['location'], cause['topic'], cause['label']) == (
-        fault_type, '/object_detector', '/camera/image', 'confirmed')
+        fault_type, '/object_detector', '/camera/image', label)
     for quote in quotes:
         assert quote in out
 
@@ -198,7 +198,7 @@ def assert_detector_is_blamed(target, fault_type, *quotes):
                '-p qos_overrides./camera/image.subscription.reliability:=reliable')
 def test_detector_asking_for_reliable_images_is_a_qos_mismatch(target):
     assert_detector_is_blamed(
-        target, 'qos_mismatch',
+        target, 'qos_mismatch', 'confirmed',
         'Diagnosed: /object_detector has a QoS mismatch on /camera/image.',
         'manifest: topics./camera/image.reliability: best_effort')
 
@@ -207,7 +207,7 @@ def test_detector_asking_for_reliable_images_is_a_qos_mismatch(target):
                '-p qos_overrides./camera/image.subscription.durability:=transient_local')
 def test_detector_asking_for_stored_images_is_a_qos_mismatch(target):
     assert_detector_is_blamed(
-        target, 'qos_mismatch',
+        target, 'qos_mismatch', 'confirmed',
         'Diagnosed: /object_detector has a QoS mismatch on /camera/image.',
         'manifest: topics./camera/image.durability: volatile')
 
@@ -215,8 +215,8 @@ def test_detector_asking_for_stored_images_is_a_qos_mismatch(target):
 @launched_with('object_detector_args:=-r /camera/image:=/other/image')
 def test_detector_on_a_wrong_topic_is_a_wrong_remap(target):
     assert_detector_is_blamed(
-        target, 'wrong_remap',
-        '/object_detector subscribes to /other/image instead of /camera/image')
+        target, 'wrong_remap', 'suspected',
+        '/object_detector does not subscribe to /camera/image, but subscribes to /other/image')
 
 
 def test_recorder_leaves_no_trace_and_hides_nobody_else(target):

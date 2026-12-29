@@ -90,7 +90,7 @@ def test_topics_silenced_by_a_wrong_remap_are_symptoms(run):
         result = run(chain(a=30 if wrong is FILTER else 0, b=0, endpoints=endpoints),
                      manifest=manifest)
 
-        assert causes(result) == [('wrong_remap', wrong['node'], '/a', 'confirmed')]
+        assert causes(result) == [('wrong_remap', wrong['node'], '/a', 'suspected')]
         assert result.report['answer']['outcome'] == 'diagnosed'
 
 

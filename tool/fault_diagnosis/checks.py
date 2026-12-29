@@ -51,6 +51,7 @@ def _nodes(recording, manifest):
             manifest_entry=f'nodes: {node}',
             reason=reason,
             used_instead=[alias] if alias else [],
+            only_candidate=alias is not None,
             proves=fault('wrong_remap' if alias else 'dead_node', node)))
     return measurements
 
@@ -87,28 +88,29 @@ def _endpoints(recording, manifest):
                 present = (kind, node, topic) in live
                 # An endpoint whose node was never discovered could be the missing one.
                 certain = (kind, None, topic) not in live
-                used, unambiguous = [], False
+                used, only_candidate = [], False
                 if not present:
-                    used, unambiguous = _used_instead(kind, node, topic, recording, manifest)
+                    used, only_candidate = _used_instead(kind, node, topic, recording, manifest)
+                reason = f'{node} {has if present else lacks} {topic}'
                 if used:
-                    reason = f'{node} {has} {" or ".join(used)} instead of {topic}'
-                else:
-                    reason = f'{node} {has if present else lacks} {topic}'
+                    reason += f', but {has} {" and ".join(used)}'
                 measurements.append(_presence(
                     f'{kind}_exists', node, present,
                     topic=topic,
                     manifest_entry=f'topics.{topic}.{field}: {node}',
                     reason=reason,
                     used_instead=used,
-                    proves=fault('wrong_remap', node, topic)
-                    if unambiguous and certain else None,
+                    only_candidate=only_candidate and certain,
+                    # Not even an only candidate proves a remap: the node may always use that
+                    # topic, and lack this one for another reason.
+                    proves=None,
                     certain=certain))
     return measurements
 
 
 def _used_instead(kind, node, topic, recording, manifest):
     """
-    Return the topics a node may be using instead of one it lacks, and whether that is certain.
+    Return the topics a node may be using instead of one it lacks, and whether only one can be.
 
     A remap changes a topic's name but not its type, so only a topic of the intended type counts.
     """
@@ -132,9 +134,9 @@ def _used_instead(kind, node, topic, recording, manifest):
         if intended_type is None or manifest['topics'][t].get('type') in (None, intended_type)]
     if len(used) < len(missing):
         return [], False
-    certain = (intended_type is not None and len(used) == len(missing) == 1
-               and used[0] not in intended)
-    return used, certain
+    only_candidate = (intended_type is not None and len(used) == len(missing) == 1
+                      and used[0] not in intended)
+    return used, only_candidate
 
 
 def _expected_endpoints(manifest):
@@ -297,8 +299,8 @@ def _listed_nodes(manifest):
     return set(manifest['nodes']) | {node for _, node, _ in _expected_endpoints(manifest)}
 
 
-def _presence(check, node, present, *, manifest_entry, reason, used_instead, proves,
-              topic=None, certain=True):
+def _presence(check, node, present, *, manifest_entry, reason, used_instead, only_candidate,
+              proves, topic=None, certain=True):
     return {
         'check': check,
         'node': node,
@@ -310,6 +312,8 @@ def _presence(check, node, present, *, manifest_entry, reason, used_instead, pro
         'reason': reason,
         # The other names that the node or endpoint may be using.
         'used_instead': used_instead,
+        # Whether there is one such name, and it is not one the node is meant to use anyway.
+        'only_candidate': only_candidate,
         'label': None if present else 'confirmed' if certain else 'suspected',
         # The fault that this failure proves by itself, if any.
         'proves': None if present else proves,
