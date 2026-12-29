@@ -6,7 +6,10 @@ from fault_diagnosis.files import new_id
 from fault_diagnosis.frames import alike, describe
 from fault_diagnosis.blind_spots import (
     NAMELESS, NOTHING_RECEIVED, nothing_received, why_unheard)
-from fault_diagnosis.investigation import MAX_S, MAX_TURNS, investigate
+from fault_diagnosis.investigation import (
+    CALL_LIMIT, INVALID_ANSWER, MAX_CALLS, MAX_S, MAX_TURNS, NO_TOOL_CALL, TIME_LIMIT, TURN_LIMIT,
+    investigate)
+from fault_diagnosis.llm import CONTEXT_LIMIT, CONTEXT_TOKENS, MAX_OUTPUT_TOKENS, OUTPUT_LIMIT
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.observations import observe
 from fault_diagnosis.rates import measure_rates
@@ -26,9 +29,16 @@ FAULTS = {
     'wrong_remap': '{location} has a wrong remap of {topic}',
 }
 SOURCES = {'rules': 'the rules', 'llm': 'the LLM'}
+# A server error is printed as it is instead.
 WHY_NO_ANSWER = {
-    'turn limit': f'the LLM submitted no diagnosis within {MAX_TURNS} turns',
-    'time limit': f'the LLM submitted no diagnosis within {MAX_S // 60} minutes',
+    TURN_LIMIT: f'the LLM submitted no diagnosis within {MAX_TURNS} turns',
+    CALL_LIMIT: f'the LLM submitted no diagnosis within {MAX_CALLS} tool calls',
+    TIME_LIMIT: f'the LLM submitted no diagnosis within {MAX_S // 60} minutes',
+    OUTPUT_LIMIT: f'a reply of the LLM was cut off after {MAX_OUTPUT_TOKENS} tokens',
+    CONTEXT_LIMIT: 'the conversation with the LLM filled its context of '
+                   f'{CONTEXT_TOKENS} tokens',
+    NO_TOOL_CALL: 'the LLM replied twice without calling a tool',
+    INVALID_ANSWER: 'the LLM twice submitted a diagnosis in the wrong form',
 }
 
 # What to call the checks that could not be run.
@@ -299,16 +309,19 @@ def _llm_sections(report, measurements):
 
 
 def _quote(text):
-    """Quote what the LLM wrote on one line, without characters that could control a terminal."""
-    line = ' '.join(text.split())
-    return '"' + ''.join(c for c in line if c.isprintable()) + '"'
+    return f'"{_clean(text)}"'
+
+
+def _clean(text):
+    """Put foreign text on one line, without characters that could control a terminal."""
+    return ''.join(c for c in ' '.join(text.split()) if c.isprintable())
 
 
 def _llm_verdict(report):
     answer, llm = report['answer'], report['llm']
     outcome_ = answer['outcome'][0].upper() + answer['outcome'][1:]
     if answer['outcome'] == 'no answer':
-        return f'{outcome_}: {WHY_NO_ANSWER.get(llm["stopped_because"]) or llm["error"]}.'
+        return f'{outcome_}: {WHY_NO_ANSWER.get(llm["stopped_because"]) or _clean(llm["error"])}.'
     if answer['root_causes']:
         return f'{outcome_}: {", ".join(_llm_fault(cause) for cause in answer["root_causes"])}.'
     return f'{outcome_}.'

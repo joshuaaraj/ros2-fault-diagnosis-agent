@@ -1,7 +1,7 @@
 """The loop in which an LLM looks things up in a recording until it submits a diagnosis."""
 import time
 
-from fault_diagnosis.llm import LLMError, LLMTimeout
+from fault_diagnosis.llm import CONTEXT_LIMIT, LLMContextFull, LLMError, LLMServerError, LLMTimeout
 from fault_diagnosis.lookups import TOOLS, LookupFailed, Lookups, dump
 from fault_diagnosis.names import Names
 from fault_diagnosis.prompt import starting_message, system_message
@@ -9,9 +9,24 @@ from fault_diagnosis.submission import SUBMIT, InvalidSubmission, check_submissi
 
 # A turn is one reply of the LLM, with any number of tool calls.
 MAX_TURNS = 12
+MAX_CALLS = 30
 MAX_S = 300
+# How long to wait before each retry of a request that the server failed to answer.
+RETRY_WAITS_S = (1, 4)
+
+# Why a conversation stopped, besides the limits that llm.py names. All but the first are failures.
+SUBMITTED = 'submitted'
+TURN_LIMIT = 'turn limit'
+CALL_LIMIT = 'tool call limit'
+TIME_LIMIT = 'time limit'
+NO_TOOL_CALL = 'no tool call'
+INVALID_ANSWER = 'invalid answer'
+SERVER_ERROR = 'server error'
 
 NO_CALL = 'Call a tool. To finish, call submit_diagnosis.'
+LAST_TURN = ('This is your last turn. Only submit_diagnosis is accepted now; anything else ends '
+             'the work without a diagnosis.')
+REFUSED = 'not carried out: only submit_diagnosis is accepted now'
 
 
 def investigate(llm, recording, manifest, measurements, observations):
@@ -39,58 +54,116 @@ class _Investigation:
         self._evidence = []
         self._other_calls = []
         self._submission = None
+        self._server_errors = []
         self._turns = self._input_tokens = self._output_tokens = 0
 
     def run(self):
         start = time.monotonic()
-        stopped, error = self._converse(start + MAX_S)
+        error = None
+        try:
+            stopped, error = self._converse(start + MAX_S)
+        except LLMTimeout:
+            stopped = TIME_LIMIT
+        except LLMContextFull as full:
+            stopped, error = CONTEXT_LIMIT, str(full)
+        except LLMError as failure:
+            stopped, error = SERVER_ERROR, str(failure)
         return {
             'submission': self._submission,
             'evidence': self._evidence,
             'llm': {
                 **self._llm.identity,
                 'turns': self._turns,
-                'tool_calls': len(self._evidence) + len(self._other_calls),
+                'tool_calls': self._calls(),
                 'input_tokens': self._input_tokens,
                 'output_tokens': self._output_tokens,
                 # The LLM reads the whole conversation again in each turn, and each time counts.
                 'tokens': self._input_tokens + self._output_tokens,
                 'time_s': round(time.monotonic() - start, 3),
                 'stopped_because': stopped,
+                # Whether the LLM or its server is why there is no answer.
+                'failed_by': {SUBMITTED: None, SERVER_ERROR: 'server'}.get(stopped, 'model'),
                 'error': error,
-                # The calls that gave no evidence: those that failed, and submissions.
+                # The errors after which the same request was sent again.
+                'server_errors': self._server_errors,
+                # The calls that gave no evidence: those that failed, and submissions. Those refused
+                # after a limit are only in the transcript.
                 'other_calls': self._other_calls,
             },
             'transcript': [{'tools': self._tools}, *self._messages],
         }
 
+    def _calls(self):
+        """Return how many calls were made, without those that were refused."""
+        return len(self._evidence) + len(self._other_calls)
+
     def _converse(self, end):
         """Return why the conversation stopped, and the error if there was one."""
-        while self._turns < MAX_TURNS:
-            left_s = end - time.monotonic()
-            if left_s <= 0:
-                return 'time limit', None
-            try:
-                reply = self._llm.chat(self._messages, self._tools, left_s)
-            except LLMTimeout:
-                return 'time limit', None
-            except LLMError as error:
-                return 'LLM error', str(error)
+        # The limit that was reached, once only a submission is accepted.
+        limit = None
+        # Each of these is done only once.
+        reminded = sent_back = False
+        while True:
+            reply = self._ask(end)
             self._turns += 1
             self._input_tokens += reply.input_tokens
             self._output_tokens += reply.output_tokens
             self._messages.append(reply.message)
+            if reply.cut_off:
+                return reply.cut_off, None
+            calls = reply.message['tool_calls']
             # It can't cite what it hasn't seen yet.
             seen = [e['id'] for e in self._evidence]
-            for call in reply.message['tool_calls']:
+            invalid = None
+            for call in calls:
+                submits = call['name'] == SUBMIT
+                refused = not submits and (limit or self._calls() >= MAX_CALLS)
+                result = ({'error': REFUSED} if refused
+                          else self._answer(call['name'], call['arguments'], seen))
                 self._messages.append({
                     'role': 'tool', 'call_id': call['id'], 'name': call['name'],
-                    'content': dump(self._answer(call['name'], call['arguments'], seen))})
+                    'content': dump(result)})
                 if self._submission:
-                    return 'submitted', None
-            if not reply.message['tool_calls']:
-                self._messages.append({'role': 'user', 'content': NO_CALL})
-        return 'turn limit', None
+                    return SUBMITTED, None
+                if submits:
+                    invalid = result['error']
+                elif limit:
+                    return limit, None
+            advice = []
+            if invalid:
+                # Several in one turn are one, as the LLM had not seen the first error.
+                if sent_back:
+                    return INVALID_ANSWER, invalid
+                sent_back = True
+            elif not calls:
+                if limit:
+                    return limit, None
+                if reminded:
+                    return NO_TOOL_CALL, None
+                reminded = True
+                advice.append(NO_CALL)
+            if not limit and self._calls() >= MAX_CALLS:
+                limit = CALL_LIMIT
+            elif not limit and self._turns >= MAX_TURNS - 1:
+                limit = TURN_LIMIT
+            if limit:
+                advice.append(LAST_TURN)
+            if advice:
+                self._messages.append({'role': 'user', 'content': ' '.join(advice)})
+
+    def _ask(self, end):
+        """Return the next reply. Ask again if the server fails, but not beyond the end."""
+        for wait_s in (*RETRY_WAITS_S, None):
+            left_s = end - time.monotonic()
+            if left_s <= 0:
+                raise LLMTimeout('the time is over')
+            try:
+                return self._llm.chat(self._messages, self._tools, left_s)
+            except LLMServerError as error:
+                if wait_s is None or time.monotonic() + wait_s >= end:
+                    raise
+                self._server_errors.append(str(error))
+                time.sleep(wait_s)
 
     def _answer(self, name, arguments, seen):
         """Carry out a tool call and return its result."""
