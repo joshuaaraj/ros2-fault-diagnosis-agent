@@ -197,6 +197,20 @@ def test_silent_node_that_answers_but_whose_input_was_not_checked_is_only_suspec
     assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
 
 
+@pytest.mark.parametrize('minimum, label', [
+    ('min_rate_hz: 25, ', 'confirmed'),
+    ('', 'suspected'),
+    # The input passes its check, but not clearly.
+    ('min_rate_hz: 30, ', 'suspected'),
+])
+def test_slow_node_that_never_answers_is_confirmed_only_if_its_input_is_fast_enough(
+        run, minimum, label):
+    result = run(chain(b=10, responding={'/filter': False}),
+                 manifest=MANIFEST.replace('min_rate_hz: 25, ', minimum))
+
+    assert causes(result) == [('slow_publisher', '/filter', '/b', label)]
+
+
 def test_topic_silenced_by_a_qos_mismatch_is_a_symptom(run):
     greedy = endpoint('subscriber', '/filter', '/a')
     result = run(chain(b=0, endpoints=(A, greedy, B, SINK, C),

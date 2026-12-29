@@ -159,6 +159,14 @@ def test_clocks_of_two_machines_do_not_make_a_frame_stale(run):
     assert result.report['answer']['outcome'] == 'no fault found'
 
 
+def test_node_that_keeps_sending_frames_but_never_answers_is_only_suspected_of_stale_tf(run):
+    # Unlike a slow publisher, which is confirmed if it kept publishing to the end.
+    result = run(robot(tf=(links(1), found()), responding={'/state': False}))
+
+    assert frame_causes(result) == [
+        ('stale_tf', '/state', 'link1', 'suspected'), ('stale_tf', '/state', 'link2', 'suspected')]
+
+
 def test_moving_frame_that_never_arrives_is_stale_tf(run):
     result = run(robot(tf=(links(50, 'link1'), found())))
 

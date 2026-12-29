@@ -6,7 +6,7 @@ from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, frame_topic, inputs
 from fault_diagnosis.frames import (
     ALLOWED_SHARE, describe, heard_frames, measure_age, recently_heard)
 from fault_diagnosis.rates import (
-    OUT_OF_ORDER, longest_silence, measure_rates, publishers, silent)
+    OUT_OF_ORDER, longest_silence, measure_rates, publishers, silent, steady_to_the_end)
 
 ENDPOINTS = [
     # Manifest field, endpoint kind, and how to say that a node has one or doesn't.
@@ -240,8 +240,12 @@ def _min_rates(recording, manifest, rates, signs_of_life):
         node = _only_publisher(recording, topic) or (
             _only_hung_publisher(recording, topic, signs_of_life) if quiet else None)
         responding = recording['responding'].get(node)
+        kept_publishing = (status == 'failed' and not quiet
+                           and _too_slow_to_the_end(rate, expected['min_rate_hz'], recording))
         if status == 'failed':
             reason += _answers_reason(recording, topic, quiet)
+            if responding is False and kept_publishing:
+                reason += ', but it kept publishing to the end of the window'
         measurements.append({
             'check': 'min_rate',
             # The node that publishes the topic, if there is exactly one, or else the one of
@@ -254,6 +258,8 @@ def _min_rates(recording, manifest, rates, signs_of_life):
             'silent': quiet,
             # Whether the node answered a parameter call, or None if it couldn't be asked.
             'responding': responding,
+            # Whether it published steadily but too slowly to the end, so that it can't have hung.
+            'kept_publishing': kept_publishing,
             # Every publisher of the topic that did not answer, also if nobody can be blamed.
             'unanswered': _by_answer(recording, _publishing_nodes(recording, topic), False),
             # Whether the node neither published anything nor answered. It may only be busy.
@@ -366,8 +372,10 @@ def _prove_faults(outputs, links, recording):
         if m['status'] != 'failed' or not m['node']:
             continue
         # The node may have stopped responding, and a slow input could be the reason. Messages
-        # show that a node which couldn't be asked was responding; silence doesn't.
-        responsive = m['responding'] or (m['responding'] is None and not m['silent'])
+        # show that a node which couldn't be asked was responding; silence doesn't. One that
+        # didn't answer may have hung after its messages, unless they went on to the end.
+        responsive = (m['responding'] or (m['responding'] is None and not m['silent'])
+                      or m.get('kept_publishing'))
         if not responsive or not met.issuperset(inputs(links, m['node'])):
             continue
         if m['check'] == 'min_rate':
@@ -414,6 +422,19 @@ def _judge_rate(rate, minimum, recording):
     needed_s = math.ceil(round(2 * tolerance * window_s / shortfall, 6))
     return 'not_run', (f'{reason}, but a window of {window_s:g} s is too short to tell that from '
                        f'the minimum of {minimum:g} Hz; try one of {needed_s} s')
+
+
+def _too_slow_to_the_end(rate, minimum, recording):
+    """
+    Whether a topic was published steadily to the end, and too slowly also before its last message.
+
+    Otherwise its publisher may have kept its rate, and hung shortly before the end.
+    """
+    steady = steady_to_the_end(recording, rate['topic'])
+    if not steady:
+        return False
+    last_s, messages = steady
+    return _shortfall(messages, minimum, last_s) > _tolerance(rate, recording)
 
 
 def _clearly_meets(rate, minimum, recording):

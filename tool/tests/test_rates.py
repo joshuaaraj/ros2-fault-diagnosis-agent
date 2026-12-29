@@ -143,6 +143,60 @@ def test_slow_node_that_does_not_answer_is_only_suspected(run):
     assert '/talker does not answer parameter calls' in result.out
 
 
+def test_slow_node_that_never_answers_but_publishes_to_the_end_is_confirmed(run):
+    # It has not hung: it may publish from a loop of its own, and never spin.
+    result = run(recording(topics={'/chatter': heard(4)}, responding={'/talker': False}))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'confirmed')]
+    assert ('/chatter is published at 4.00 Hz, and /talker does not answer parameter calls, but '
+            'it kept publishing to the end of the window') in result.out
+
+
+def unanswering(run, chatter, minimum=5):
+    """Return the label of the slow publisher of /chatter, which does not answer."""
+    result = run(*with_minimum(
+        recording(topics={'/chatter': chatter}, responding={'/talker': False}), minimum))
+    ((*cause, label),) = causes(result)
+    assert cause == ['slow_publisher', '/talker', '/chatter']
+    assert ('kept publishing' in result.out) == (label == 'confirmed')
+    return label
+
+
+@pytest.mark.parametrize('last_s, label', [(13, 'confirmed'), (12.9, 'suspected')])
+def test_silence_at_the_end_may_last_twice_the_usual_interval(run, last_s, label):
+    chatter = numbered(*((last_s - i, 100 - i) for i in range(12)))
+
+    assert unanswering(run, chatter) == label
+
+
+def test_node_that_kept_its_minimum_rate_until_just_before_the_end_may_have_hung(run):
+    # One message every 2 s is the minimum. Another was due at 13.4 s.
+    chatter = numbered(*((1.4 + 2 * i, 100 + i) for i in range(6)))
+
+    assert unanswering(run, chatter, minimum=0.5) == 'suspected'
+
+
+@pytest.mark.parametrize('times, label', [((1, 7, 13), 'confirmed'), ((7, 13), 'suspected')])
+def test_steady_pace_takes_three_messages_to_show(run, times, label):
+    chatter = numbered(*((t, 100 + i) for i, t in enumerate(times)))
+
+    assert unanswering(run, chatter) == label
+
+
+def test_messages_that_the_tool_missed_do_not_excuse_a_longer_silence(run):
+    # It sent one every 0.25 s until 14.4 s, and the tool missed every second one.
+    chatter = heard(4, end_s=14.5, lost=lambda t: round(t * 4 - 0.5) % 2)
+
+    assert unanswering(run, chatter) == 'suspected'
+
+
+def test_messages_that_the_tool_missed_count_towards_the_rate_before_the_last_one(run):
+    # Without those missed, it would seem too slow already before it stopped at 11.4 s.
+    chatter = numbered(*((1.4 + 2 * i, 100 + i) for i in (0, 1, 4, 5)))
+
+    assert unanswering(run, chatter, minimum=0.5) == 'suspected'
+
+
 def test_hung_node_beside_another_publisher_of_a_shared_topic_is_still_dead(run):
     # Nobody knows which of the two published /shared.
     shared = [endpoint('publisher', node, '/shared') for node in ('/talker', '/listener')]

@@ -7,6 +7,7 @@ gap only counts if its messages fit the pace of the rest; otherwise they are dou
 Header stamps are recorded, but never used here: they say when data was made, not sent.
 """
 from bisect import bisect_left
+from statistics import median
 
 SEVERAL = "it has several publishers, and ROS doesn't say which one sent a message"
 OUT_OF_ORDER = 'the sequence numbers are out of order, as if there were several publishers'
@@ -17,6 +18,11 @@ PACE_TOLERANCE = 2
 # How many other gaps show the pace if no two messages are consecutive. Fewer could each lie
 # between two publishers, whose numbers rise by chance.
 MIN_GAPS = 5
+
+# How many messages show a publisher's own pace, and how many times its usual interval the silence
+# after the last one may be. After a longer silence, it may have stopped.
+MIN_STEADY = 3
+END_TOLERANCE = 2
 
 
 def measure_rates(recording):
@@ -44,6 +50,29 @@ def longest_silence(recording, topic):
                for ns, *_ in recording['topics'].get(topic, {}).get('messages', [])]
     times = sorted([0, *arrived, window_ns])
     return max(b - a for a, b in zip(times, times[1:])) / 1e9
+
+
+def steady_to_the_end(recording, topic):
+    """
+    Return when a topic's last message was sent, and how many were sent up to then, or None.
+
+    It is None if the messages stop too long before the end of the window, or are too few to
+    tell. This is for a single publisher that numbers its messages. The time is in seconds from
+    the start of the window, and missed or doubtful messages count as sent.
+    """
+    sent = _sent_times(recording['topics'][topic]['messages'], recording['window_start_ns'])
+    window_s = recording['window_s']
+    received = [(t, number) for t, number in sent if 0 <= t < window_s]
+    if len(received) < MIN_STEADY:
+        return None
+    # Missed messages must not make the pace look slower than it was.
+    interval_s = median((next_t - t) / (next_number - number)
+                        for (t, number), (next_t, next_number) in zip(received, received[1:]))
+    last_s = received[-1][0]
+    # Rounded, so that a silence of exactly the longest length is not a little longer.
+    if round(window_s - last_s - END_TOLERANCE * interval_s, 6) > 0:
+        return None
+    return last_s, len(received) + sum(_missing(sent, last_s))
 
 
 def _rate(name, probed, recording):
