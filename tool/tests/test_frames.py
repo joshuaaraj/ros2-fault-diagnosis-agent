@@ -445,3 +445,15 @@ def test_loop_whose_shared_topic_has_a_second_hung_node_blames_nobody(run):
 
     assert result.report['answer']['outcome'] == "I don't know"
     assert causes(result) == []
+
+
+def test_unanswered_publisher_of_an_unchecked_topic_in_a_loop_counts_as_a_second_one(run):
+    # /grasp is too slow, but with two publishers nobody knows how many messages were missed.
+    more = [*ENDPOINTS, endpoint('publisher', '/standby', '/grasp')]
+    hung = robot(grasp=5, joints=0, tf=(links(0), found()), endpoints=more,
+                 responding={'/arm': False, '/planner': False, '/standby': True})
+    hung['nodes'].append('/standby')
+    result = run(hung)
+
+    assert result.report['answer']['outcome'] == "I don't know"
+    assert causes(result) == []

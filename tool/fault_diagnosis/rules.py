@@ -13,7 +13,7 @@ def apply_rules(measurements, links):
     # What keeps its rate may still say something wrong, so a fault could have got past it.
     possible = _disturbed(failed, links, frozenset())
     loops = _loops(disturbed)
-    hung = _hung_in_loops(loops, failed)
+    hung = _hung_in_loops(loops, disturbed, measurements)
     downstream = _downstream(disturbed, hung)
     # What another violation may have caused can't be a cause of its own.
     excluded = {*downstream, *(i for loop in loops for i in loop if i not in hung)}
@@ -101,17 +101,20 @@ def _loops(disturbed):
     return [sorted(loop, key=order.index) for loop in loops]
 
 
-def _hung_in_loops(loops, failed):
+def _hung_in_loops(loops, disturbed, measurements):
     """
     Return the violations of a node that broke its loop: the only one there that doesn't answer.
 
-    A silent input doesn't keep a node from answering, so the loop doesn't explain that.
+    A silent input doesn't keep a node from answering, so the loop doesn't explain that. A node
+    also counts if what it publishes in the loop could not be checked.
     """
     found = set()
     for loop in loops:
-        quiet = [m for m in failed if m['id'] in loop and m['unanswered']]
+        within = {step for i in loop for other in loop
+                  for step in disturbed[i].get(other, ())}
+        quiet = [m for m in _outputs(measurements) if _output(m) in within and m['unanswered']]
         if len({node for m in quiet for node in m['unanswered']}) == 1:
-            found |= {m['id'] for m in quiet if m['unresponsive']}
+            found |= {m['id'] for m in quiet if m['id'] in loop and m['unresponsive']}
     return found
 
 
@@ -291,9 +294,9 @@ def _of(check, failed):
     return [m for m in failed if m['check'] == check]
 
 
-def _outputs(failed):
-    """Return the failed checks of what nodes publish."""
-    return [m for m in failed if m['check'] in ('min_rate', *FRAME_CHECKS)]
+def _outputs(measurements):
+    """Return the checks of what nodes publish."""
+    return [m for m in measurements if m['check'] in ('min_rate', *FRAME_CHECKS)]
 
 
 def _missing_endpoints(failed):

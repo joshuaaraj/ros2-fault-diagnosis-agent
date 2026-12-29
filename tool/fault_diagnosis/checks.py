@@ -241,11 +241,11 @@ def _min_rates(recording, manifest, rates, signs_of_life):
             _only_hung_publisher(recording, topic, signs_of_life) if quiet else None)
         responding = recording['responding'].get(node)
         if status == 'failed':
-            reason += _who_answered(recording, topic, quiet)
+            reason += _answers_reason(recording, topic, quiet)
         measurements.append({
             'check': 'min_rate',
             # The node that publishes the topic, if there is exactly one, or else the one of
-            # them that has hung.
+            # them that may have hung.
             'node': node,
             'topic': topic,
             'status': status,
@@ -305,7 +305,7 @@ def _frames(recording, manifest, signs_of_life):
             'responding': responding,
             # Without a known publisher, it could be any of them.
             'unanswered': _by_answer(
-                recording, {node} if node else _publishing_nodes(recording, topic), False),
+                recording, [node] if node else _publishing_nodes(recording, topic), False),
             'unresponsive': silent and responding is False and node not in signs_of_life,
             'clearly_met': status == 'passed' and (
                 not (age['over_limit_share'] or age['missed_share'] or age['unseen_share'])
@@ -468,9 +468,8 @@ def _rate_reason(rate):
 
 
 def _only_publisher(recording, topic):
-    """Return the node that publishes a topic, if there is exactly one, however often it does."""
-    found = [e['node'] for e in recording['endpoints']
-             if (e['kind'], e['topic']) == ('publisher', topic)]
+    """Return the node that publishes a topic, if exactly one does. It may do so twice."""
+    found = _publishing_nodes(recording, topic)
     # Two nodes can share a name, and then nobody knows whose publishers these are.
     shared = len(found) > 1 and recording['nodes'].count(found[0]) > 1
     return found[0] if len(set(found)) == 1 and not shared else None
@@ -482,26 +481,26 @@ def _only_hung_publisher(recording, topic, signs_of_life):
 
     All the others must answer. They may be silent on purpose, such as a standby.
     """
-    nodes = _publishing_nodes(recording, topic)
-    quiet = [node for node in nodes if not recording['responding'].get(node)]
-    if (len(quiet) == 1 and recording['responding'].get(quiet[0]) is False
-            and quiet[0] not in signs_of_life):
-        return quiet[0]
-    return None
+    responding = recording['responding']
+    doubtful = {node for node in _publishing_nodes(recording, topic) if not responding.get(node)}
+    if len(doubtful) != 1:
+        return None
+    (node,) = doubtful
+    return node if responding.get(node) is False and node not in signs_of_life else None
 
 
 def _publishing_nodes(recording, topic):
-    """Return the nodes that publish a topic. One that was never discovered is None."""
-    return {e['node'] for e in recording['endpoints']
-            if (e['kind'], e['topic']) == ('publisher', topic)}
+    """Return the node of each publisher of a topic. One that was never discovered is None."""
+    return [e['node'] for e in recording['endpoints']
+            if (e['kind'], e['topic']) == ('publisher', topic)]
 
 
 def _by_answer(recording, nodes, answered):
     """Return which nodes answered a parameter call, or which didn't."""
-    return sorted(node for node in nodes if recording['responding'].get(node) is answered)
+    return sorted(node for node in set(nodes) if recording['responding'].get(node) is answered)
 
 
-def _who_answered(recording, topic, quiet):
+def _answers_reason(recording, topic, quiet):
     """Return the end of a reason: which of a topic's publishers answered a parameter call."""
     nodes = _publishing_nodes(recording, topic)
     hung, well = _by_answer(recording, nodes, False), _by_answer(recording, nodes, True)

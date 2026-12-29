@@ -102,7 +102,7 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
 - A node that publishes too slowly and doesn't answer is a suspected slow publisher: it may have hung during the window. Not answering is never a fault by itself.
 - A node whose whole process is stopped also leaves the ROS graph after about 20 s, and never appears in it if the tool starts later. It is then absent, which confirms the dead node.
 - In a **closed loop**, each violation can have caused the others. If something outside the loop and upstream of it is failing, the whole loop is a symptom. Otherwise nobody is blamed, and its violations are listed as unexplained. `report.json` lists the loops under `loops`.
-- One exception: if exactly one of the nodes that publish what fails in the loop doesn't answer, and it publishes nothing either, it is a suspected dead node. Silent input doesn't keep a node from answering, so the loop doesn't explain that.
+- One exception: if exactly one of the nodes that publish something in the loop doesn't answer, and it publishes nothing either, it is a suspected dead node. Silent input doesn't keep a node from answering, so the loop doesn't explain that.
 - Whatever is left unexplained is printed with the reason why. `report.json` has it under `unexplained_reasons`.
 
 ## Layout
