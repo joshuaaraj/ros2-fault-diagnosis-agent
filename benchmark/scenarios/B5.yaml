@@ -6,3 +6,7 @@ root_causes:
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  kill: camera_driver
+recording_check:
+  - node_absent: /camera_driver
