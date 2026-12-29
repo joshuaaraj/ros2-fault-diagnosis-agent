@@ -195,3 +195,71 @@ def test_several_publishers_with_different_clocks_are_counted_by_arrival(run):
 
     assert rate(result)['rate_hz'] == 31.0
     assert rate_check(result)['status'] == 'passed'
+
+
+def with_minimum(recorded, minimum, window_s=15.0):
+    """Return the arguments to diagnose /chatter with a low minimum rate."""
+    return ({**recorded, 'window_s': window_s},
+            MANIFEST.replace('min_rate_hz: 5', f'min_rate_hz: {minimum}'))
+
+
+@pytest.mark.parametrize('start_s', [-12.5 + i / 4 for i in range(34)])
+def test_healthy_low_rate_blames_nobody_wherever_the_window_starts(run, start_s):
+    chatter = heard(0.12, start_s=start_s, end_s=30)
+    result = run(*with_minimum(recording(topics={'/chatter': chatter}), 0.1))
+
+    assert result.report['answer']['outcome'] == 'no fault found'
+
+
+def test_window_too_short_for_the_minimum_says_how_long_it_must_be(run):
+    # Messages at -1, 7.33 and 15.67 s: only one falls into the window.
+    chatter = heard(0.12, start_s=-1 - 0.5 / 0.12, end_s=20)
+    result = run(*with_minimum(recording(topics={'/chatter': chatter}), 0.1))
+
+    assert rate_check(result)['status'] == 'not_run'
+    assert """\
+Not checked
+  M5: /chatter is published at 0.07 Hz, but a window of 15 s is too short to tell that from \
+the minimum of 0.1 Hz; try one of 60 s
+""" in result.out
+
+
+def test_low_rate_clearly_below_its_minimum_is_a_slow_publisher(run):
+    chatter = heard(0.05, start_s=-10, end_s=70)
+    result = run(*with_minimum(recording(topics={'/chatter': chatter}), 0.1, window_s=60.0))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'confirmed')]
+
+
+def test_silence_too_short_to_expect_a_message_is_not_checked(run):
+    result = run(*with_minimum(recording(topics={'/chatter': heard(0)}), 0.1, window_s=5.0))
+
+    assert result.report['answer']['outcome'] == 'no fault found'
+    assert rate_check(result)['status'] == 'not_run'
+    assert ('/chatter is silent, but a window of 5 s is too short to tell that from the minimum '
+            'of 0.1 Hz; try one of 20 s') in result.out
+
+
+def test_silence_where_a_message_was_due_is_still_a_violation(run):
+    result = run(*with_minimum(recording(topics={'/chatter': heard(0)}), 0.1, window_s=20.0))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
+
+
+def test_each_of_several_publishers_may_have_just_missed_the_window(run):
+    # At 0.05 Hz each, the two meet the minimum, and either can be silent for almost 20 s.
+    both = [PUBLISHER, SECOND, SUBSCRIBER]
+    short = run(*with_minimum(recording(endpoints=both, topics={}), 0.1))
+    long = run(*with_minimum(recording(endpoints=both, topics={}), 0.1, window_s=40.0))
+
+    assert rate_check(short)['status'] == 'not_run'
+    assert 'try one of 40 s' in short.out
+    assert rate_check(long)['status'] == 'failed'
+
+
+def test_one_message_too_few_is_not_a_violation_in_a_long_window_either(run):
+    chatter = heard(0.0601, start_s=-1, end_s=110)
+    result = run(*with_minimum(recording(topics={'/chatter': chatter}), 0.07, window_s=100.0))
+
+    assert rate(result)['received'] == 6
+    assert rate_check(result)['status'] == 'not_run'

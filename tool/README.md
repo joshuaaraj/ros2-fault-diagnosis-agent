@@ -52,7 +52,7 @@ A topic's `reliability` and `durability` are what its publishers offer. A subscr
 
 If `nodes` is given, every publisher and subscriber must be in it; one that isn't is treated as a contradiction, since it is usually a typo.
 
-**Checked so far:** that each node runs, that it has its publishers and subscribers, that publishers and subscribers have compatible QoS, and that each topic with a `min_rate_hz` is published at least that often. Frames are read but not checked yet, so "No fault found" says nothing about them.
+**Checked so far:** that each node runs, that it has its publishers and subscribers, that publishers and subscribers have compatible QoS, and that each topic with a `min_rate_hz` is published at least that often, if the [window is long enough](#rates) to tell. Frames are read but not checked yet, so "No fault found" says nothing about them.
 
 ## What it can and can't blame
 
@@ -69,7 +69,8 @@ A topic's rate is the number of messages sent in the window, divided by its leng
 - **The tool can miss messages** if it is overloaded. It counts them from the gaps in the publisher's sequence numbers, and a rate says when it was corrected this way.
 - **With several publishers** that is impossible, because `rclpy` doesn't say which one sent a message. A rate that is high enough still passes, but one that seems too low is listed under "Not checked".
 - **Message types** must be installed beside the tool. Its image has those of `ros:jazzy` and `vision_msgs`. A topic of another type is listed under "Not checked" too; to measure it, add its package to the [`Dockerfile`](Dockerfile).
-- **Use a long enough window.** For a minimum of 0.1 Hz, 15 s holds only one or two messages, so the count says little.
+- **A short window can't judge a low rate.** Where the window starts decides whether it catches one message more or less. So a rate is only too low if more than one message is missing from what the minimum asks for, or more than one per publisher if the topic is silent and has several. Otherwise a low count is listed under "Not checked", with a `--window` to try. A longer one may still be needed if the rate is very close to the minimum. The extra message can also make a rate slightly below its minimum pass.
+- **Silence follows the same rule.** With a minimum of 0.1 Hz, a silent topic with one publisher isn't checked in a window of 10 s or less, and is a violation in a longer one.
 - `/parameter_events` can't be measured.
 
 ## Causes and symptoms

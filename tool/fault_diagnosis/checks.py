@@ -1,4 +1,5 @@
 """Compares a recording with the manifest. Every check gives one measurement."""
+import math
 from collections import Counter
 
 from fault_diagnosis.dataflow import ROS_TOPICS, find_links, inputs
@@ -225,17 +226,18 @@ def _min_rates(recording, manifest):
             continue
         rate = rates.get(topic) or silent(topic)
         node = _only_publisher(recording, topic)
+        status, reason = _judge_rate(rate, expected['min_rate_hz'], recording)
         measurements.append({
             'check': 'min_rate',
             # The node that publishes the topic, if there is exactly one.
             'node': node,
             'topic': topic,
-            'status': _rate_status(rate, expected['min_rate_hz']),
+            'status': status,
             'value': 'unknown' if rate['rate_hz'] is None else f'{rate["rate_hz"]:.2f} Hz',
             'limit': f'at least {expected["min_rate_hz"]:g} Hz',
             'silent': rate['rate_hz'] == 0,
             'manifest_entry': f'topics.{topic}.min_rate_hz: {expected["min_rate_hz"]:g}',
-            'reason': _rate_reason(rate),
+            'reason': reason,
             'label': None,
             'proves': None,
         })
@@ -251,10 +253,31 @@ def _min_rates(recording, manifest):
     return measurements
 
 
-def _rate_status(rate, minimum):
-    if rate['rate_hz'] is not None and rate['rate_hz'] >= minimum:
-        return 'passed'
-    return 'not_run' if rate['loss_unknown_because'] else 'failed'
+def _judge_rate(rate, minimum, recording):
+    """
+    Return the status of a rate, and the reason.
+
+    Where the window starts decides whether it catches one message more or less of each
+    publisher, so a rate is only too low if more than that is missing.
+    """
+    reason = _rate_reason(rate)
+    if rate['rate_hz'] is None:
+        return 'not_run', reason
+    window_s = recording['window_s']
+    # Rounded, so that 0.07 Hz * 100 s is 7 messages and not a little more.
+    shortfall = round(minimum * window_s - rate['received'] - (rate['lost'] or 0), 6)
+    if shortfall <= 0:
+        return 'passed', reason
+    if rate['loss_unknown_because']:
+        return 'not_run', reason
+    tolerance = max(1, len(publishers(recording, rate['topic'])))
+    if shortfall > tolerance:
+        return 'failed', reason
+    # If the topic keeps this rate, the shortfall is twice the tolerance by then. That is
+    # too much for one message more per publisher to hide.
+    needed_s = math.ceil(round(2 * tolerance * window_s / shortfall, 6))
+    return 'not_run', (f'{reason}, but a window of {window_s:g} s is too short to tell that from '
+                       f'the minimum of {minimum:g} Hz; try one of {needed_s} s')
 
 
 def _rate_reason(rate):
