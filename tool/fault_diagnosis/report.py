@@ -81,7 +81,8 @@ def render(report):
     causes = answer['root_causes']
     source = SOURCES[answer['source']]
 
-    sections = [[_verdict(answer), f'{"Blamed" if causes else "Answered"} by: {source}']]
+    sections = [[_verdict(answer, measurements),
+                 f'{"Blamed" if causes else "Answered"} by: {source}']]
     sections[0] += [f'What to do: {advice}.'
                     for advice in dict.fromkeys(cause['advice'] for cause in causes) if advice]
     if causes:
@@ -91,7 +92,7 @@ def render(report):
     # Two causes can share a symptom.
     recovering = dict.fromkeys(i for cause in causes for i in cause['should_recover'])
     if recovering:
-        fixed = 'this is' if len(_faults(causes)) == 1 else 'these are'
+        fixed = 'this is' if len(_faults(causes, measurements)) == 1 else 'these are'
         sections.append([f'Should recover once {fixed} fixed']
                         + [_finding(m) for m, _ in _share_lines(
                             measurements[i] for i in recovering)])
@@ -140,10 +141,10 @@ def render(report):
     return '\n\n'.join('\n'.join(section) for section in sections) + '\n'
 
 
-def _verdict(answer):
+def _verdict(answer, measurements):
     outcome = answer['outcome']
     outcome = outcome[0].upper() + outcome[1:]
-    causes = ', '.join(_faults(answer['root_causes']))
+    causes = ', '.join(_faults(answer['root_causes'], measurements))
     if causes:
         return f'{outcome}: {causes}.'
     if answer['unexplained_violations']:
@@ -151,21 +152,30 @@ def _verdict(answer):
     return f'{outcome}.'
 
 
-def _fault(cause):
+def _fault(cause, measurements):
     if cause['fault_type'] == 'wrong_remap' and not cause['topic']:
         fault = f'{cause["location"]} is running under a wrong name'
+    elif cause['fault_type'] == 'slow_publisher':
+        # One slow node can be blamed for several topics, and for frames as well.
+        evidence = [measurements[i] for i in cause['evidence']]
+        topics = ' and '.join(m['topic'] for m in evidence if 'frame' not in m)
+        frames = ', '.join(m['frame'] for m in evidence if 'frame' in m)
+        fault = FAULTS['slow_publisher'].format(location=cause['location'], topic=topics)
+        if frames:
+            fault += f' with stale TF for {frames}'
     else:
         fault = FAULTS[cause['fault_type']].format(**cause)
     return fault + (' (suspected)' if cause['label'] == 'suspected' else '')
 
 
-def _faults(causes):
+def _faults(causes, measurements):
     """Name each fault, but the stale frames of one node together."""
     groups = {}
     for cause in causes:
         key = (cause['fault_type'], cause['location'], cause['topic'], cause['label'])
         groups.setdefault(key, []).append(cause)
-    return [_fault({**shared[0], 'frame': ', '.join(c['frame'] or '' for c in shared)})
+    return [_fault({**shared[0], 'frame': ', '.join(c['frame'] or '' for c in shared)},
+                   measurements)
             for shared in groups.values()]
 
 

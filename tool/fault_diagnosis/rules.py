@@ -19,7 +19,7 @@ def apply_rules(measurements, links):
     excluded = {*downstream, *(i for loop in loops for i in loop if i not in hung)}
     causes, dismissed = [], []
     for find in (_absent_nodes, _wrong_topics, _qos_mismatches, _unresponsive_nodes,
-                 _stale_frames, _slow_publishers):
+                 _slow_nodes, _stale_frames, _slow_publishers):
         handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
         for cause, symptoms in find([m for m in failed if m['id'] not in handled | excluded]):
             doubted = _may_have_a_cause(cause['evidence'], possible, disturbed)
@@ -248,6 +248,35 @@ def _unresponsive_nodes(failed):
         yield _cause('dead_node', node, None, evidence, advice), []
 
 
+def _slow_nodes(failed):
+    """
+    Blame a node once for everything that it sends too rarely, if that includes a topic.
+
+    An overloaded node looks the same as one with several wrong settings.
+    """
+    by_node = {}
+    for m in _outputs(failed):
+        if m['node'] and _sent_too_rarely(m):
+            by_node.setdefault(m['node'], []).append(m)
+    for node, evidence in by_node.items():
+        topics = [m['topic'] for m in _of('min_rate', evidence)]
+        if not topics or len(evidence) == 1:
+            continue
+        names = ', '.join(m['frame'] if m['check'] in FRAME_CHECKS else m['topic']
+                          for m in evidence)
+        advice = (f'check first whether {node} is overloaded, then the rate that it is set to '
+                  f'publish each of these at: {names}')
+        topic = topics[0] if len(topics) == 1 else None
+        yield _cause('slow_publisher', node, topic, evidence, advice), []
+
+
+def _sent_too_rarely(m):
+    """Whether a failed output is still sent, and its rate is what is wrong with it."""
+    if m['silent']:
+        return False
+    return m['check'] == 'min_rate' or (m['has_publisher'] and not m['old_when_sent'])
+
+
 def _stale_frames(failed):
     for m in _outputs(failed):
         if m['check'] not in FRAME_CHECKS or m['static'] or not m['has_publisher']:
@@ -310,6 +339,6 @@ def outcome(causes, unexplained):
 
 
 def label(cause, measurements):
-    """Return 'confirmed' only if a check proved this fault at this node and topic."""
-    named = fault(cause['fault_type'], cause['location'], cause['topic'], cause['frame'])
-    return 'confirmed' if any(m['proves'] == named for m in measurements) else 'suspected'
+    """Return 'confirmed' only if every check in the evidence proves its fault by itself."""
+    proven = {m['id'] for m in measurements if m['proves']}
+    return 'confirmed' if proven.issuperset(cause['evidence']) else 'suspected'
