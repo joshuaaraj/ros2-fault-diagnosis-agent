@@ -1,9 +1,8 @@
 """What a recording can't show, so that what is missing from it isn't mistaken for a fault."""
-from fault_diagnosis.dataflow import CLOCK_TOPIC, ROS_TOPICS
+from fault_diagnosis.dataflow import ROS_TOPICS
 
 NOTHING_RECEIVED = 'no messages were received on any topic, although publishers are listed'
 NAMELESS = 'the graph shows publishers and subscribers without the names of their nodes'
-SIMULATED_TIME = 'the system uses simulated time, so the age of a stamp is unknown'
 
 
 def seen_endpoints(recording):
@@ -54,8 +53,3 @@ def why_unheard(recording):
     if recording.get('probe_stopped'):
         return f'this tool stopped listening early: {recording["probe_stopped"]["reason"]}'
     return NOTHING_RECEIVED if nothing_received(recording) else None
-
-
-def uses_simulated_time(recording):
-    """Whether anything publishes the simulated time or reads its clock from there."""
-    return any(e['topic'] == CLOCK_TOPIC for e in seen_endpoints(recording))

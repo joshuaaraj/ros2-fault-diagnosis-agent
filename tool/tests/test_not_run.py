@@ -265,8 +265,8 @@ def test_only_frame_ages_are_not_checked_in_simulated_time(run, clock):
     assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
     assert {status(result, 'max_age', frame=frame) for frame in ('arm', 'hand')} == {'not_run'}
     assert status(result, 'frame_arrives') == status(result, 'min_rate') == 'passed'
-    assert ('M7, M8: arm, hand: the system uses simulated time, so the age of a stamp is unknown\n'
-            in result.out)
+    assert ('M7, M8: arm, hand: the stamps are more than a day from when they were sent, and '
+            'something uses /clock, so the age of a stamp is unknown\n' in result.out)
 
 
 def test_frame_that_never_arrives_in_simulated_time_is_still_a_violation(run):

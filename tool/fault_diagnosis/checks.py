@@ -5,10 +5,10 @@ from collections import Counter
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, frame_topic, inputs
 from fault_diagnosis.frames import (
     ALLOWED_SHARE, describe, heard_frames, measure_age, received_parents, recently_heard)
-from fault_diagnosis.blind_spots import (
-    NAMELESS, SIMULATED_TIME, names_hidden, uses_simulated_time, why_unheard)
+from fault_diagnosis.blind_spots import NAMELESS, names_hidden, why_unheard
 from fault_diagnosis.rates import (
     OUT_OF_ORDER, longest_silence, measure_rates, publishers, steady_to_the_end, unseen)
+from fault_diagnosis.simulated_time import why_age_unknown
 
 ENDPOINTS = [
     # Manifest field, endpoint kind, and how to say that a node has one or doesn't.
@@ -38,7 +38,7 @@ def measure(recording, manifest, links):
     signs_of_life = _signs_of_life(recording, manifest, rates)
     outputs = [
         *_min_rates(recording, manifest, rates, signs_of_life),
-        *_frames(recording, manifest, signs_of_life),
+        *_frames(recording, manifest, links, signs_of_life),
     ]
     _prove_faults(outputs, links, recording)
     measurements = [
@@ -297,7 +297,7 @@ def _min_rates(recording, manifest, rates, signs_of_life):
     return measurements
 
 
-def _frames(recording, manifest, signs_of_life):
+def _frames(recording, manifest, links, signs_of_life):
     """Judge the age of every listed frame, or only its arrival if it has no maximum age."""
     listed = [f for f in manifest['frames'] if 'child' in f]
     owners = _owners(manifest)
@@ -309,9 +309,12 @@ def _frames(recording, manifest, signs_of_life):
         node = expected.get('publisher') or _only_publisher(recording, topic)
         arrived = child in heard
         # That a frame never arrives is clear without a clock.
-        measurable = max_age_s is not None and not (arrived and uses_simulated_time(recording))
-        age = measure_age(child, max_age_s, recording, owners) if measurable else None
-        status, problem = _judge_frame(arrived, age, max_age_s, topic, recording)
+        unknown = why_age_unknown(expected, recording, links) if arrived and max_age_s else None
+        if unknown:
+            age, status, problem = None, 'not_run', unknown
+        else:
+            age = measure_age(child, max_age_s, recording, owners) if max_age_s else None
+            status, problem = _judge_frame(arrived, age, max_age_s, topic, recording)
         silent = not arrived if expected.get('static') else child not in recent
         responding = recording['responding'].get(node)
         m = {
@@ -384,7 +387,7 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
     """Return the status of a frame, and why it couldn't be judged, if so."""
     window_s = recording['window_s']
     if arrived and age is None:
-        return ('passed', None) if max_age_s is None else ('not_run', SIMULATED_TIME)
+        return 'passed', None
     if arrived and age['over_limit_share'] > ALLOWED_SHARE:
         return 'failed', None
     if arrived and sum(

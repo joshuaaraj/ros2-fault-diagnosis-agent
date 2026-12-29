@@ -69,7 +69,14 @@ A check that couldn't be run is neither passed nor failed. The printed report li
   - The reason can also be that the only publishing node has hung. So wherever the report advises sharing IPC, it also names every visible node that [didn't answer a parameter call](#causes-and-symptoms). It blames none of them, since the call may have been lost like the messages. A node that couldn't be asked isn't named. `report.json` lists the nodes that didn't answer under `notes`, as `unanswered_nodes`, even if something was received.
   - `/rosout` and `/parameter_events` don't count as listed publishers if every publisher's and subscriber's node is known, since a healthy node may have nothing to say there.
 - **A rate or a frame's age** can't be told from what was heard: see [Rates](#rates) and [Frames](#frames). A message type that isn't installed beside the tool is one such reason.
-- **Simulated time:** if anything in the system publishes or subscribes to `/clock`, the ages of moving frames aren't checked. That a frame never arrives is still a violation.
+- **Simulated time:** a stamp's age can't be told if it may be in simulated time. If nothing publishes or subscribes to `/clock`, that is ruled out. Otherwise it is decided for each moving frame. Its age isn't checked if at least one of these holds:
+  - **It depends on the clock:** the node that publishes the frame, or any node [upstream](#causes-and-symptoms) of it, publishes or subscribes to `/clock`. A node with `use_sim_time` set subscribes to it.
+  - **Its stamps are far from real time:** one was more than a day from when it was sent. This catches a simulator that sends its frames through a separate bridge node.
+  - **Its publisher isn't known:** the manifest gives none and `/tf` doesn't have exactly one, or the one in the manifest has no publisher there, so another node must have sent the frame.
+
+  A `/clock` publisher or subscriber that was there for only part of the window counts too. If its node was never discovered, it could be any node, so no moving frame's age is checked. That a frame never arrives is still a violation.
+
+  This has two limits. While something uses `/clock`, a frame in real time that is more than a day too old isn't checked. And a bridge that has no link to `/clock`, neither its own nor upstream, can still be judged wrongly if its simulated clock starts at the current time.
 - **The tool stopped listening early** because of an error of its own. The graph is still recorded. What was heard by then still counts: a rate can pass, and a frame can be too old. Silence after it proves nothing.
 - **ROS can't judge** the QoS of a publisher and subscriber.
 
@@ -101,7 +108,7 @@ A frame's age is the time since the stamp of its newest transform. A moving fram
 - **A wrong parent** is a violation of its own, for a moving or a static frame. Every parent that the frame arrived under must be the manifest's `parent`, so arriving under that one and another is a violation too. A leading slash doesn't matter. Transforms that the tool received shortly before or after the window count too.
   - It is always unexplained: no known fault gives a frame another parent, and ROS doesn't say which node sent a transform. It is neither a symptom of another violation nor the cause of one.
   - The frame's age is measured whatever its parent. A frame that never arrived gets no parent check.
-- In [simulated time](#what-couldnt-be-checked), the age of a frame isn't checked.
+- The age of a frame that may be in [simulated time](#what-couldnt-be-checked) isn't checked.
 
 ## Causes and symptoms
 

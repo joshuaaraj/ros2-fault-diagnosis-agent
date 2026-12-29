@@ -258,6 +258,19 @@ def test_slow_robot_state_publisher_has_stale_tf(target):
             assert m['worst_age_s'] == pytest.approx(5, abs=0.2)
 
 
+@launched_with('robot_state_publisher_args:=-p use_sim_time:=true')
+def test_node_in_simulated_time_uses_the_clock_and_only_its_frames_are_not_checked(target):
+    code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
+    assert code == 0, err
+    _, recording = target.latest('recordings/*.json')
+    assert [(e['kind'], e['node']) for e in recording['endpoints'] if e['topic'] == '/clock'] == [
+        ('subscriber', '/robot_state_publisher')]
+    _, report = target.latest('diagnoses/*/report.json')
+    ages = {m['frame']: m['status'] for m in report['measurements'] if m['check'] == 'max_age'}
+    assert ages == {**dict.fromkeys(MOVING_LINKS, 'not_run'), 'object': 'passed'}, out
+    assert '/robot_state_publisher uses /clock' in out
+
+
 def test_static_frame_first_published_during_the_window_is_recorded(target):
     # With its only publisher gone, nobody listens to /tf_static when the window starts.
     target.exec('pkill', '-INT', 'robot_state_pub', check=True)

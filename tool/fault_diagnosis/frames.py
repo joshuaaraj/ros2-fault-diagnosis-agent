@@ -45,6 +45,12 @@ def recently_heard(recording):
             if start_ns <= arrived < end_ns for child in held}
 
 
+def longest_stamp_gap_s(child, recording):
+    """Return how far a frame's stamps were at most from when they were sent, before or after."""
+    return max((abs(sent - held[child]) / 1e9 for topic in TF_TOPICS
+                for (_, sent, *_), held in _messages(recording, topic) if child in held), default=0)
+
+
 def measure_age(child, max_age_s, recording, owners):
     """
     Return how old a frame became, and the shares of the window for which it was too old.
