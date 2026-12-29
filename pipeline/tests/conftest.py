@@ -25,29 +25,38 @@ class Pipeline:
             + command,
             check=True, stdout=subprocess.DEVNULL)
 
-    def ros(self, *command, stdin=None):
-        result = subprocess.run(
+    def _exec(self, *command, stdin=None):
+        return subprocess.run(
             ['docker', 'exec', '-i', self.name, '/ros_entrypoint.sh', *command],
             input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             universal_newlines=True, timeout=60)
+
+    def ros(self, *command, stdin=None):
+        result = self._exec(*command, stdin=stdin)
         assert result.returncode == 0, f'{command}: {result.stderr}\n{self.logs()}'
         return result.stdout
 
-    def nodes(self):
-        return sorted(self.ros('ros2', 'node', 'list', '--no-daemon', '--spin-time', '2').split())
+    def ask(self, *command, until):
+        """
+        Repeat a `ros2` query until its answer holds all of these texts, and return the answer.
 
-    def topic_info(self, topic):
-        return self.ros(
-            'ros2', 'topic', 'info', '-v', '--no-daemon', '--spin-time', '2', topic)
+        Each query discovers the system anew, and may not find all of it in its 2 s.
+        """
+        deadline = time.monotonic() + 30
+        while True:
+            result = self._exec('ros2', *command, '--no-daemon', '--spin-time', '2')
+            if result.returncode == 0 and all(text in result.stdout for text in until):
+                return result.stdout
+            assert time.monotonic() < deadline, (
+                f'{command} never gave {until}: {result.stdout}{result.stderr}\n{self.logs()}')
 
     def observe(self, seconds):
         script = Path(__file__).with_name('observe.py').read_text()
         return json.loads(self.ros('python3', '-', str(seconds), stdin=script))
 
-    def wait_until_up(self):
-        deadline = time.monotonic() + 30
-        while not set(MANIFEST['nodes']) <= set(self.nodes()):
-            assert time.monotonic() < deadline, f'nodes did not start:\n{self.logs()}'
+    def nodes(self):
+        """Return all running nodes, once those in the manifest are among them."""
+        return sorted(self.ask('node', 'list', until=MANIFEST['nodes']).split())
 
     def logs(self):
         return subprocess.run(
@@ -65,7 +74,7 @@ def launch():
     def start(*launch_args):
         pipeline = Pipeline(*launch_args)
         started.append(pipeline)
-        pipeline.wait_until_up()
+        pipeline.nodes()
         return pipeline
 
     yield start

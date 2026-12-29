@@ -217,16 +217,14 @@ def test_healthy_pipeline_logs_no_warnings(healthy, seen):
 
 def test_launch_option_changes_the_frame_rate(launch):
     pipeline = launch('camera_driver_args:=-p frame_rate:=15.0')
-    assert '15.0' in pipeline.ros(
-        'ros2', 'param', 'get', '--no-daemon', '--spin-time', '2', '/camera_driver', 'frame_rate')
+    pipeline.ask('param', 'get', '/camera_driver', 'frame_rate', until=['15.0'])
     assert pipeline.observe(5)['rates']['/camera/image'] == pytest.approx(15, abs=1.5)
 
 
 def test_launch_option_remaps_a_topic(launch):
     pipeline = launch('object_detector_args:=-r /camera/image:=/other/image')
-    detector = pipeline.ros(
-        'ros2', 'node', 'info', '--no-daemon', '--spin-time', '2', '/object_detector')
-    assert '/other/image: sensor_msgs/msg/Image' in detector
+    detector = pipeline.ask(
+        'node', 'info', '/object_detector', until=['/other/image: sensor_msgs/msg/Image'])
     assert '/camera/image' not in detector
 
 
@@ -235,7 +233,9 @@ def test_launch_option_overrides_a_subscribers_reliability_and_durability(launch
     pipeline = launch('object_detector_args:=' + ' '.join([
         override.format('reliability', 'reliable'),
         override.format('durability', 'transient_local')]))
-    publisher, subscriber = pipeline.topic_info('/camera/image').split('Subscription count')
+    publisher, subscriber = pipeline.ask(
+        'topic', 'info', '-v', '/camera/image',
+        until=['Publisher count: 1', 'Subscription count: 1']).split('Subscription count')
     assert 'Reliability: BEST_EFFORT' in publisher and 'Durability: VOLATILE' in publisher
     assert 'Reliability: RELIABLE' in subscriber
     assert 'Durability: TRANSIENT_LOCAL' in subscriber

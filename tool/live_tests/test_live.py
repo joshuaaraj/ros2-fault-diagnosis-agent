@@ -290,9 +290,13 @@ def test_recorder_leaves_no_trace_and_hides_nobody_else(target):
     process = target.start_tool('run', '--manifest', 'manifest.yaml')
     time.sleep(8)
     # The recorder is now inside its window.
-    seen = target.exec('ros2', 'node', 'info', '--no-daemon', '--spin-time', '2', RECORDER).stdout
+    look = 'ros2', 'node', 'info', '--no-daemon', '--spin-time', '2', RECORDER
+    seen = target.exec(*look).stdout
     extra = subprocess.Popen(
         ['docker', 'exec', '-i', target.name, '/ros_entrypoint.sh', 'python3', '-c', EXTRA_NODES])
+    # Each look discovers the system anew, and may not find all of it in its 2 s.
+    while '/camera/image: ' not in seen and process.poll() is None:
+        seen = target.exec(*look).stdout
     out, err = process.communicate(timeout=90)
     assert process.returncode == 0, err
     extra.kill()
