@@ -1,0 +1,8 @@
+id: H1
+group: hard
+root_causes:
+  - fault_type: stale_tf
+    location: /arm_controller
+predicted:
+  rules-only: wrong
+  hybrid: right

@@ -1,0 +1,8 @@
+id: B5
+group: base
+root_causes:
+  - fault_type: dead_node
+    location: /camera_driver
+predicted:
+  rules-only: right
+  hybrid: right

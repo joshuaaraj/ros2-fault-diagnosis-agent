@@ -1,0 +1,10 @@
+id: B2
+group: base
+root_causes:
+  - fault_type: qos_mismatch
+    location: /arm_controller
+    topic: /grasp_pose
+    other_endpoint: /grasp_planner
+predicted:
+  rules-only: right
+  hybrid: right

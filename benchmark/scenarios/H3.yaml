@@ -1,0 +1,12 @@
+id: H3
+group: hard
+root_causes:
+  - fault_type: slow_publisher
+    location: /camera_driver
+    topic: /camera/image
+  - fault_type: slow_publisher
+    location: /object_detector
+    topic: /detections
+predicted:
+  rules-only: wrong
+  hybrid: wrong

@@ -1,0 +1,9 @@
+id: B8
+group: base
+root_causes:
+  - fault_type: slow_publisher
+    location: /arm_controller
+    topic: /joint_states
+predicted:
+  rules-only: right
+  hybrid: right

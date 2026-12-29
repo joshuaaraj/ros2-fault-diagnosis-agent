@@ -1,0 +1,9 @@
+id: H7
+group: hard
+root_causes:
+  - fault_type: wrong_remap
+    location: /object_detector
+    also_accept: [/vision_node]
+predicted:
+  rules-only: wrong
+  hybrid: right

@@ -1,0 +1,8 @@
+id: B4
+group: base
+root_causes:
+  - fault_type: wrong_remap
+    location: /arm_controller
+predicted:
+  rules-only: right
+  hybrid: right

@@ -1,0 +1,8 @@
+id: B3
+group: base
+root_causes:
+  - fault_type: wrong_remap
+    location: /object_detector
+predicted:
+  rules-only: right
+  hybrid: right

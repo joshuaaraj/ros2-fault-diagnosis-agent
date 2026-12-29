@@ -1,0 +1,11 @@
+id: H5
+group: hard
+root_causes:
+  - fault_type: slow_publisher
+    location: /arm_controller
+    topic: /joint_states
+  - fault_type: stale_tf
+    location: /robot_state_publisher
+predicted:
+  rules-only: wrong
+  hybrid: wrong

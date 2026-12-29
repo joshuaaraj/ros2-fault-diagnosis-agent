@@ -1,0 +1,10 @@
+id: B1
+group: base
+root_causes:
+  - fault_type: qos_mismatch
+    location: /object_detector
+    topic: /camera/image
+    other_endpoint: /camera_driver
+predicted:
+  rules-only: right
+  hybrid: right

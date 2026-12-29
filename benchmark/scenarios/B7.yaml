@@ -1,0 +1,9 @@
+id: B7
+group: base
+root_causes:
+  - fault_type: slow_publisher
+    location: /camera_driver
+    topic: /camera/image
+predicted:
+  rules-only: right
+  hybrid: right

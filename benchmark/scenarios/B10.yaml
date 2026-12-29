@@ -1,0 +1,8 @@
+id: B10
+group: base
+root_causes:
+  - fault_type: stale_tf
+    location: /robot_state_publisher
+predicted:
+  rules-only: right
+  hybrid: right
