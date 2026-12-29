@@ -358,3 +358,26 @@ def label(cause, measurements):
     """Return 'confirmed' only if every check in the evidence proves its fault by itself."""
     proven = {m['id'] for m in measurements if m['proves']}
     return 'confirmed' if proven.issuperset(cause['evidence']) else 'suspected'
+
+
+def label_claim(claim, evidence, measurements, links):
+    """
+    Label a fault that was not found by the rules, by the same standard as theirs.
+
+    `claim` is a fault, and `evidence` holds the IDs that are cited for it.
+    """
+    cited = [m for m in measurements if m['id'] in evidence]
+    if claim['fault_type'] == 'slow_publisher' and not claim['topic']:
+        # Several outputs of one node, each of which must prove that the node is slow.
+        proofs = [m for m in _outputs(cited)
+                  if m['status'] == 'failed' and m['node'] == claim['location']]
+        proven = (all(m['proves'] and _sent_too_rarely(m) for m in proofs)
+                  and any(m['check'] == 'min_rate' for m in proofs))
+    else:
+        proofs = [m for m in cited if m['proves'] == claim]
+        proven = bool(proofs)
+    failed = [m for m in measurements if m['status'] == 'failed']
+    doubted = _may_have_a_cause(
+        [m['id'] for m in proofs], _disturbed(failed, links, frozenset()),
+        _disturbed(failed, links, _healthy(measurements)))
+    return 'confirmed' if proven and not doubted else 'suspected'

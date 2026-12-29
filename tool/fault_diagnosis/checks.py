@@ -197,7 +197,7 @@ def _qos_pairs(recording, manifest):
 
 def _incompatible(pair, publisher, subscriber, manifest):
     topic = publisher['topic']
-    listed = _listed_nodes(manifest)
+    listed = listed_nodes(manifest)
     measurements = []
     for setting, (weak, strong) in QOS_SETTINGS.items():
         if (publisher['qos'][setting], subscriber['qos'][setting]) != (weak, strong):
@@ -396,7 +396,7 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
             age[part] for part in ('over_limit_share', 'missed_share', 'unseen_share')
             ) <= ALLOWED_SHARE:
         return 'passed', None
-    problem = _hearing_problem(topic, recording)
+    problem = hearing_problem(topic, recording)
     if problem:
         return 'not_run', problem
     if arrived and age['over_limit_share'] + age['missed_share'] > ALLOWED_SHARE:
@@ -410,7 +410,7 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
     return 'failed', None
 
 
-def _hearing_problem(topic, recording):
+def hearing_problem(topic, recording):
     """Return why this tool may not have heard all that was sent on a TF topic, or None."""
     probed = recording['topics'].get(topic)
     if probed and probed['problem']:
@@ -629,7 +629,7 @@ def _named(endpoint):
     return endpoint['node'] or f'an undiscovered {endpoint["kind"]}'
 
 
-def _listed_nodes(manifest):
+def listed_nodes(manifest):
     """Return every node that the manifest names."""
     return set(manifest['nodes']) | {node for _, node, _ in _expected_endpoints(manifest)}
 

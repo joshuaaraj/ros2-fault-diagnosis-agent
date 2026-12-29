@@ -2,13 +2,16 @@
 import argparse
 import json
 import math
+import secrets
 import sys
 from pathlib import Path
 
 from fault_diagnosis.dataflow import TF_TOPICS, TF_TYPE
-from fault_diagnosis.files import InputError, new_id, read_input, write_json
+from fault_diagnosis.files import (
+    InputError, new_id, read_input, write_json, write_json_lines)
 from fault_diagnosis.manifest import parse_manifest
-from fault_diagnosis.report import build_report, render
+from fault_diagnosis.ollama import DEFAULT_MODEL, DEFAULT_URL, Ollama
+from fault_diagnosis.report import LLM_ONLY, RULES_ONLY, build_report, render
 
 
 def main(argv=None):
@@ -39,16 +42,26 @@ def _parser():
     window.add_argument('--window', type=_seconds, default=15.0, metavar='SECONDS',
                         help='how long to observe after discovery (default: 15)')
 
+    variant = argparse.ArgumentParser(add_help=False)
+    variant.add_argument('--variant', choices=[RULES_ONLY, LLM_ONLY], default=RULES_ONLY,
+                         help=f'what diagnoses the recording (default: {RULES_ONLY})')
+    variant.add_argument('--model', default=DEFAULT_MODEL, metavar='NAME',
+                         help=f'the local model that {LLM_ONLY} uses (default: {DEFAULT_MODEL})')
+    variant.add_argument('--seed', type=int, metavar='NUMBER',
+                         help="the model's seed (default: a random one, which is saved)")
+    variant.add_argument('--ollama-url', default=DEFAULT_URL, metavar='URL',
+                         help=f'where Ollama runs (default: {DEFAULT_URL})')
+
     run = commands.add_parser(
-        'run', parents=[manifest, window, out], help='record a running system and diagnose it')
+        'run', parents=[manifest, variant, window, out], help='record a running system and diagnose it')
     run.set_defaults(command=_run)
     record = commands.add_parser(
         'record', parents=[window, out], help='only save a recording; needs ROS')
     record.set_defaults(command=_record)
     diagnose = commands.add_parser(
-        'diagnose', parents=[manifest, out], help='diagnose a saved recording; needs no ROS')
+        'diagnose', parents=[manifest, variant, out], help='diagnose a saved recording; needs no ROS')
     diagnose.add_argument('recording', type=Path)
-    diagnose.set_defaults(command=lambda a: _diagnose(a.recording, a))
+    diagnose.set_defaults(command=lambda a: _diagnose(a.recording, a, _llm(a)))
     return parser
 
 
@@ -60,11 +73,20 @@ def _seconds(text):
 
 
 def _run(arguments):
-    # Fail on a bad manifest now, not after the recording.
+    # Fail on a bad manifest or a missing model now, not after the recording.
     manifest = parse_manifest(read_input(arguments.manifest))
+    llm = _llm(arguments)
     types = dict.fromkeys(TF_TOPICS if manifest['frames'] else (), TF_TYPE)
     types |= {topic: expected.get('type') for topic, expected in manifest['topics'].items()}
-    _diagnose(_record(arguments, types), arguments)
+    _diagnose(_record(arguments, types), arguments, llm)
+
+
+def _llm(arguments):
+    """Return the LLM that the variant uses, or None. Raise InputError if it can't be used."""
+    if arguments.variant == RULES_ONLY:
+        return None
+    seed = secrets.randbelow(2**31) if arguments.seed is None else arguments.seed
+    return Ollama(arguments.model, seed, arguments.ollama_url)
 
 
 def _record(arguments, intended_types=None):
@@ -84,9 +106,14 @@ def _record(arguments, intended_types=None):
     return path
 
 
-def _diagnose(recording_path, arguments):
-    report = build_report(read_input(recording_path), read_input(arguments.manifest))
+def _diagnose(recording_path, arguments, llm):
+    if llm:
+        print(f'Asking {llm.identity["model"]}...', file=sys.stderr)
+    report, transcript = build_report(
+        read_input(recording_path), read_input(arguments.manifest), llm)
     path = arguments.out / 'diagnoses' / report['report_id'] / 'report.json'
+    if transcript:
+        write_json_lines(path.with_name('transcript.jsonl'), transcript)
     write_json(path, report)
     # Print what was saved, so the two can't differ.
     print(render(json.loads(path.read_text(encoding='utf-8'))), end='')

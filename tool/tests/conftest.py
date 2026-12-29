@@ -1,10 +1,14 @@
 """Hand-made recordings and manifests for the diagnosis core. No ROS is needed."""
 import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
 
 from fault_diagnosis.cli import main
+from fault_diagnosis.ollama import PINNED_BUILDS
 
 MANIFEST = """\
 nodes: [/talker, /listener]
@@ -127,7 +131,7 @@ def causes(result):
 @pytest.fixture
 def run(tmp_path, capsys):
     """Run the `diagnose` command and return its exit code, output and saved report."""
-    def run(recording, manifest=MANIFEST):
+    def run(recording, manifest=MANIFEST, *options):
         recording_path = tmp_path / 'recording.json'
         recording_path.write_text(
             recording if isinstance(recording, str) else json.dumps(recording))
@@ -136,14 +140,111 @@ def run(tmp_path, capsys):
         out = tmp_path / 'runs'
         before = set(out.glob('diagnoses/*'))
         code = main(['diagnose', str(recording_path),
-                     '--manifest', str(manifest_path), '--out', str(out)])
+                     '--manifest', str(manifest_path), '--out', str(out), *options])
         printed = capsys.readouterr()
         folders = set(out.glob('diagnoses/*')) - before
-        report = None
+        report = transcript = None
         if folders:
             (folder,) = folders
             report = json.loads((folder / 'report.json').read_text())
+            if (folder / 'transcript.jsonl').exists():
+                transcript = [json.loads(line)
+                              for line in (folder / 'transcript.jsonl').read_text().splitlines()]
         return SimpleNamespace(
-            code=code, out=printed.out, err=printed.err, report=report,
+            code=code, out=printed.out, err=printed.err, report=report, transcript=transcript,
             recording_path=recording_path, manifest_path=manifest_path)
     return run
+
+
+def call(name, **arguments):
+    """A tool call, as Ollama returns it."""
+    return {'function': {'name': name, 'arguments': arguments}}
+
+
+def cause(fault_type, node, *, explains, evidence=None, reason='It fits.', **where):
+    return {'fault_type': fault_type, 'node': node, 'explains': explains,
+            'evidence': evidence or explains, 'reason': reason, **where}
+
+
+def submit(*causes, unexplained=(), **rest):
+    return call('submit_diagnosis', root_causes=list(causes), unexplained=list(unexplained), **rest)
+
+
+class ScriptedOllama:
+    """Speaks Ollama's native API, but takes its replies from a script instead of a model."""
+
+    def __init__(self):
+        self.script = []
+        self.requests = []
+        self.build = PINNED_BUILDS['qwen3.5:9b']
+        self.capabilities = ['completion', 'tools', 'thinking']
+        self.delay_s = 0
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.answer({
+                    '/api/version': {'version': '0.0.0-fake'},
+                    '/api/tags': {'models': [
+                        {'name': name, 'digest': fake.build}
+                        for name in ('qwen3.5:9b', 'other:latest')]},
+                }[self.path])
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                if self.path == '/api/show':
+                    self.answer({'parameters': 'temperature    1\npresence_penalty    1.5\n',
+                                 'capabilities': fake.capabilities})
+                    return
+                assert self.path == '/api/chat'
+                fake.requests.append(body)
+                time.sleep(fake.delay_s)
+                # The last reply repeats for ever.
+                reply = fake.script[min(len(fake.requests), len(fake.script)) - 1]
+                if 'error' in reply:
+                    self.answer(reply, status=500)
+                    return
+                self.answer({
+                    'message': {'role': 'assistant', 'content': '', **reply}, 'done': True,
+                    'done_reason': reply.get('done_reason', 'stop'),
+                    'prompt_eval_count': 100, 'eval_count': 10})
+
+            def answer(self, value, status=200):
+                try:
+                    self.send_response(status)
+                    self.end_headers()
+                    self.wfile.write(json.dumps(value).encode())
+                except BrokenPipeError:
+                    pass  # The tool stopped waiting.
+
+            def log_message(self, *_):
+                pass
+
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.url = f'http://127.0.0.1:{self.server.server_port}'
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
+
+    def results(self):
+        """What the tools returned, as the model saw it in its last request."""
+        return [json.loads(m['content']) for m in self.requests[-1]['messages']
+                if m['role'] == 'tool']
+
+
+@pytest.fixture
+def ollama():
+    fake = ScriptedOllama()
+    yield fake
+    fake.server.shutdown()
+    fake.server.server_close()
+
+
+@pytest.fixture
+def ask(run, ollama):
+    """Diagnose with a scripted LLM. Each turn is a list of tool calls, or a whole reply."""
+    def ask(recording, *turns, manifest=MANIFEST, options=()):
+        ollama.requests.clear()
+        ollama.script = [{'tool_calls': turn} if isinstance(turn, list) else turn
+                         for turn in turns]
+        return run(recording, manifest, '--variant', 'LLM-only', '--ollama-url', ollama.url,
+                   *options)
+    return ask
