@@ -4,6 +4,9 @@ The recording format: one JSON file, written by the recorder and read by the dia
 `nodes` and `endpoints` are the graph at the end of the window. `changes` lists what appeared
 and disappeared during it. An endpoint's `node` is null if it was never discovered.
 
+`responding` says for each of those nodes whether it answered a parameter call just after the
+window. It is null if the node couldn't be asked, such as one without parameter services.
+
 `qos_pairs` holds ROS's own compatibility result for every publisher and subscriber that share a
 topic, so the diagnosis doesn't need ROS to judge them. A pair names its endpoints by `gid`.
 
@@ -17,7 +20,7 @@ import json
 
 from fault_diagnosis.files import InputError
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def parse_recording(file):
@@ -33,8 +36,8 @@ def parse_recording(file):
         raise InputError(
             f'{file.path} has recording format {version!r}; this tool reads {SCHEMA_VERSION}')
     if not (_has_graph(recording) and _has_messages(recording)):
-        raise InputError(f'{file.path} is not a complete recording: its nodes, endpoints, '
-                         'QoS pairs, topics or changes are missing or malformed')
+        raise InputError(f'{file.path} is not a complete recording: its nodes, answers, '
+                         'endpoints, QoS pairs, topics or changes are missing or malformed')
     return recording
 
 
@@ -42,9 +45,16 @@ def _has_graph(recording):
     nodes, endpoints = recording.get('nodes'), recording.get('endpoints')
     return (
         isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
+        and _has_answers(recording.get('responding'), nodes)
         and isinstance(endpoints, list)
         and all(_is_endpoint(e) for e in endpoints)
         and _has_pairs(recording.get('qos_pairs'), {e['gid'] for e in endpoints}))
+
+
+def _has_answers(responding, nodes):
+    return (
+        isinstance(responding, dict) and responding.keys() == set(nodes)
+        and all(isinstance(answered, (bool, type(None))) for answered in responding.values()))
 
 
 def _is_endpoint(e):

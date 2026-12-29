@@ -113,6 +113,7 @@ def test_healthy_pipeline_has_no_fault(target):
     _, healthy = target.latest('recordings/*.json')
     assert healthy['nodes'] == NODES
     assert healthy['changes'] == []
+    assert healthy['responding'] == dict.fromkeys(NODES, True)
     (camera,) = [e for e in healthy['endpoints']
                  if (e['kind'], e['topic']) == ('publisher', '/camera/image')]
     assert camera['node'] == '/camera_driver'
@@ -143,6 +144,27 @@ def test_killed_camera_is_named_as_a_dead_node(target):
     assert offline['report_id'] != live['report_id']
     for field in ('answer', 'rules_answer', 'measurements'):
         assert offline[field] == live[field]
+
+
+def test_paused_camera_is_a_suspected_dead_node(target):
+    # A process paused for 20 s leaves the graph, so the window must be shorter.
+    process = target.start_tool('run', '--manifest', 'manifest.yaml', '--window', '5')
+    assert 'Recording' in process.stderr.readline()
+    # Discovery takes at least 3 s from here, and the window starts 1 s later. A process that is
+    # paused before the tool has discovered it never appears in the graph.
+    time.sleep(2)
+    target.exec('pkill', '-STOP', 'camera_driver', check=True)
+    out, err = process.communicate(timeout=90)
+    assert process.returncode == 0, err
+    assert out.startswith('Diagnosed: /camera_driver is a dead node (suspected).'), out
+    assert '/camera_driver does not answer parameter calls' in out
+
+    _, recording = target.latest('recordings/*.json')
+    assert recording['responding'] == {node: node != '/camera_driver' for node in NODES}
+    _, report = target.latest('diagnoses/*/report.json')
+    (cause,) = report['answer']['root_causes']
+    assert (cause['fault_type'], cause['location'], cause['label']) == (
+        'dead_node', '/camera_driver', 'suspected')
 
 
 @launched_with('camera_driver_args:=-p frame_rate:=10.0')
@@ -241,6 +263,9 @@ def test_recorder_leaves_no_trace_and_hides_nobody_else(target):
     _, recording = target.latest('recordings/*.json')
     assert recording['nodes'] == sorted([*NODES, '/_hidden', '/extra'])
     assert RECORDER not in json.dumps(recording)
+    # Nothing spins the hidden node, so it can't answer.
+    assert recording['responding'] == {
+        **dict.fromkeys(NODES, True), '/extra': True, '/_hidden': False}
     appeared = {
         c['node'] for c in recording['changes'] if c['change'] == 'appeared' and 'node' in c}
     assert {'/_hidden', '/extra'} <= appeared

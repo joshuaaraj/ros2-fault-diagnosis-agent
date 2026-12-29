@@ -228,6 +228,12 @@ def _min_rates(recording, manifest):
         rate = rates.get(topic) or silent(topic)
         node = _only_publisher(recording, topic)
         status, reason = _judge_rate(rate, expected['min_rate_hz'], recording)
+        quiet = _is_silent(rate)
+        responding = recording['responding'].get(node)
+        if status == 'failed' and responding is False:
+            reason += f', and {node} does not answer parameter calls'
+        elif status == 'failed' and responding and quiet:
+            reason += f', although {node} answers parameter calls'
         if _clearly_meets(rate, expected['min_rate_hz'], recording):
             clearly_met.add(topic)
         measurements.append({
@@ -238,7 +244,11 @@ def _min_rates(recording, manifest):
             'status': status,
             'value': 'unknown' if rate['rate_hz'] is None else f'{rate["rate_hz"]:.2f} Hz',
             'limit': f'at least {expected["min_rate_hz"]:g} Hz',
-            'silent': _is_silent(rate),
+            'silent': quiet,
+            # Whether the node answered a parameter call, or None if it couldn't be asked.
+            'responding': responding,
+            # Whether the node gives no sign of life at all. It may still only be busy.
+            'hung': quiet and responding is False and not _heard_from(node, recording, rates),
             'manifest_entry': f'topics.{topic}.min_rate_hz: {expected["min_rate_hz"]:g}',
             'reason': reason,
             'label': None,
@@ -248,8 +258,10 @@ def _min_rates(recording, manifest):
         if m['status'] != 'failed':
             continue
         m['label'] = 'confirmed'
-        # A silent node may have stopped responding, and a slow input could be the reason.
-        if (m['node'] and not m['silent'] and _publisher_stayed(recording, m['topic'])
+        # The node may have stopped responding, and a slow input could be the reason. Messages
+        # show that a node which couldn't be asked was responding; silence doesn't.
+        responsive = m['responding'] or m['responding'] is None and not m['silent']
+        if (m['node'] and responsive and _publisher_stayed(recording, m['topic'])
                 and clearly_met.issuperset(inputs(links, m['node']))):
             m['proves'] = fault('slow_publisher', m['node'], m['topic'])
     return measurements
@@ -338,6 +350,12 @@ def _only_publisher(recording, topic):
     found = [e['node'] for e in recording['endpoints']
              if (e['kind'], e['topic']) == ('publisher', topic)]
     return found[0] if len(found) == 1 else None
+
+
+def _heard_from(node, recording, rates):
+    """Whether a message in the window certainly came from this node."""
+    return any(rate['received'] and _only_publisher(recording, topic) == node
+               for topic, rate in rates.items())
 
 
 def _publisher_stayed(recording, topic):

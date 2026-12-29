@@ -69,17 +69,18 @@ def heard(hz, *, lost=lambda t_s: False, clock_error_s=0.0, first=100, start_s=-
 
 
 def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER), qos_pairs=(),
-              topics=None, changes=()):
-    """By default, every topic that has a publisher is published at 10 Hz."""
+              topics=None, changes=(), responding=None):
+    """By default, every topic with a publisher is published at 10 Hz, and every node answers."""
     if topics is None:
         topics = {e['topic']: heard(10) for e in endpoints if e['kind'] == 'publisher'}
     return {
-        'schema_version': 3,
+        'schema_version': 4,
         'started_at': '2026-01-02T03:04:05Z',
         'window_start_ns': WINDOW_START_NS,
         'window_s': WINDOW_S,
         'discovery': {'duration_s': 3.0, 'settled': True},
         'nodes': list(nodes),
+        'responding': {**{node: True for node in nodes}, **(responding or {})},
         'endpoints': list(endpoints),
         'qos_pairs': list(qos_pairs),
         'topics': topics,

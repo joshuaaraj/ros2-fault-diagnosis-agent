@@ -79,14 +79,58 @@ def test_message_stored_from_before_the_window_does_not_count(run):
     assert rate(result)['rate_hz'] == 0.0
 
 
-def test_running_node_that_publishes_nothing_is_only_a_suspected_slow_publisher(run):
+def test_silent_node_that_answers_is_a_slow_publisher(run):
     result = run(recording(topics={'/chatter': heard(0)}))
 
-    # It may have stopped responding, which would make it a dead node.
-    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
-    assert '/chatter is silent' in result.out
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'confirmed')]
+    assert '/chatter is silent, although /talker answers parameter calls' in result.out
     assert 'measured: 0.00 Hz, expected: at least 5 Hz' in result.out
+
+
+def test_silent_node_that_does_not_answer_is_a_suspected_dead_node(run):
+    result = run(recording(topics={'/chatter': heard(0)}, responding={'/talker': False}))
+
+    # It could also be busy, or never look at its calls.
+    assert causes(result) == [('dead_node', '/talker', None, 'suspected')]
+    assert result.out.startswith('Diagnosed: /talker is a dead node (suspected).')
+    assert '/chatter is silent, and /talker does not answer parameter calls' in result.out
+
+
+def test_silent_node_that_could_not_be_asked_is_a_suspected_slow_publisher(run):
+    result = run(recording(topics={'/chatter': heard(0)}, responding={'/talker': None}))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
     assert 'check whether /talker has stopped responding' in result.out
+
+
+def test_node_that_publishes_but_does_not_answer_is_not_dead(run):
+    healthy = run(recording(responding={'/talker': False}))
+    assert healthy.report['answer']['outcome'] == 'no fault found'
+
+    # It is silent on /chatter only.
+    other = endpoint('publisher', '/talker', '/other')
+    result = run(recording(endpoints=[PUBLISHER, SUBSCRIBER, other],
+                           topics={'/chatter': heard(0), '/other': heard(10)},
+                           responding={'/talker': False}))
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
+
+
+def test_slow_node_that_does_not_answer_is_only_suspected(run):
+    # It may have hung in the middle of the window.
+    result = run(recording(topics={'/chatter': heard(10, end_s=5)}, responding={'/talker': False}))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
+    assert '/talker does not answer parameter calls' in result.out
+
+
+def test_hung_node_beside_another_publisher_of_a_shared_topic_is_still_dead(run):
+    # Nobody knows which of the two published /shared.
+    shared = [endpoint('publisher', node, '/shared') for node in ('/talker', '/listener')]
+    result = run(recording(endpoints=[PUBLISHER, SUBSCRIBER, *shared],
+                           topics={'/chatter': heard(0), '/shared': heard(10)},
+                           responding={'/talker': False}))
+
+    assert causes(result) == [('dead_node', '/talker', None, 'suspected')]
 
 
 def test_publisher_that_was_not_there_all_the_time_is_only_suspected(run):
@@ -243,7 +287,7 @@ def test_silence_too_short_to_expect_a_message_is_not_checked(run):
 def test_silence_where_a_message_was_due_is_still_a_violation(run):
     result = run(*with_minimum(recording(topics={'/chatter': heard(0)}), 0.1, window_s=20.0))
 
-    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'confirmed')]
 
 
 def test_each_of_several_publishers_may_have_just_missed_the_window(run):

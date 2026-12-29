@@ -60,7 +60,7 @@ If `nodes` is given, every publisher and subscriber must be in it; one that isn'
 - **Wrong remap of a topic:** a node lacks an intended topic and uses one that isn't intended for it, or has a second endpoint on one that is. This is always suspected, never confirmed: a node that always publishes an unlisted `/chatter_debug`, and lacks its `/chatter` publisher for another reason, looks exactly like one whose `/chatter` was remapped. That the endpoint is missing is still confirmed, unless an endpoint on the topic belongs to an undiscovered node. If the manifest gives a `type`, only topics of that type count, and if several fit, all are named. If exactly one unintended topic fits, a QoS mismatch that the node has there is expected to recover with the remap. If fewer topics are found than are missing, nothing is blamed.
 - **Node under a wrong name:** recognised only if the node took the name of another node in the manifest, and has an endpoint that the other shouldn't have. A node running under an unlisted name is reported as a dead node, with the unlisted name in the notes.
 
-Recordings in an older format, made before QoS pairs (1) or messages (2) were stored, can't be diagnosed; record again.
+Recordings in an older format, made before QoS pairs (1), messages (2) or nodes' answers (3) were stored, can't be diagnosed; record again.
 
 ## Rates
 
@@ -79,10 +79,15 @@ A topic's rate is the number of messages sent in the window, divided by its leng
 If a topic is too slow and another violation is upstream of it, the slow topic is a symptom. What is upstream comes from the manifest's `publishers` and `subscribers`, and from any other links in the live graph. `report.json` gives the reason for each symptom under `dismissed_symptoms`.
 
 - A fault that is downstream of another one is therefore not named until the first is fixed. Faults on separate branches are all named.
-- A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and clearly meets it, and the node published throughout the window. Otherwise there could be another reason, and it is suspected.
+- A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and clearly meets it, and the node had its publisher throughout the window and didn't fail to answer a parameter call. Otherwise there could be another reason, and it is suspected.
 - An input **clearly meets** its minimum if it still would with one message fewer in the window, or one fewer per publisher if it has several. An input published exactly at its minimum passes its own check, but not clearly: the count can't tell it from one that is slightly too slow. So the node after it is only suspected, however long the window, unless uneven timing happens to fit an extra message in. To have it confirmed, set the minimum a little below the intended rate.
 - The graph may not show every publisher of an input. So only messages that the tool received count towards clearly meeting the minimum, not those it seems to have missed: the gap could lie between two publishers. An input with one known publisher, whose sequence numbers are out of order, never clearly meets it.
-- A running node that publishes nothing is a suspected slow publisher: it may also have stopped responding.
+- **A running node that publishes nothing** may have hung. Just after the window, the tool asks every node for the names of its parameters, and gives it 2 s to answer:
+  - A node that answers is a slow publisher, confirmed by the same rule as above.
+  - A node that doesn't answer, and from which no message was heard on any topic, is a dead node. This is always suspected: a node that is only busy, or that never spins, doesn't answer either.
+  - A node that couldn't be asked is a suspected slow publisher. It has no parameter services, or shares its name with another node.
+- A node that publishes too slowly and doesn't answer is a suspected slow publisher: it may have hung during the window. Not answering is never a fault by itself.
+- A node whose whole process is stopped also leaves the ROS graph after about 20 s, and never appears in it if the tool starts later. It is then absent, which confirms the dead node.
 - In a loop, two slow topics can each have slowed the other. Then neither is blamed.
 
 ## Layout

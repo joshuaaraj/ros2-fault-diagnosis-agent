@@ -177,6 +177,26 @@ def test_everything_that_a_dead_node_silenced_is_a_symptom(run):
     assert symptoms(result).keys() == {'/a', '/b'}
 
 
+def test_hung_node_is_one_cause_of_everything_it_silenced(run):
+    # /source has hung, and publishes a second topic with a minimum rate.
+    second = endpoint('publisher', '/source', '/d')
+    hung = chain(a=0, b=0, endpoints=(A, FILTER, B, SINK, C, second),
+                 responding={'/source': False})
+    hung['topics']['/d'] = heard(0)
+    result = run(hung, manifest=MANIFEST + '  /d: {publishers: [/source], min_rate_hz: 20}\n')
+
+    assert causes(result) == [('dead_node', '/source', None, 'suspected')]
+    assert result.report['answer']['outcome'] == 'diagnosed'
+    assert symptoms(result).keys() == {'/b'}
+
+
+def test_silent_node_that_answers_but_whose_input_was_not_checked_is_only_suspected(run):
+    result = run(chain(b=0), manifest=MANIFEST.replace(
+        'subscribers: [/filter], min_rate_hz: 25, ', 'subscribers: [/filter], '))
+
+    assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
+
+
 def test_topic_silenced_by_a_qos_mismatch_is_a_symptom(run):
     greedy = endpoint('subscriber', '/filter', '/a')
     result = run(chain(b=0, endpoints=(A, greedy, B, SINK, C),

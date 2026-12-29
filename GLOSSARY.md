@@ -55,7 +55,7 @@ A node or topic running under a name other than the intended one.
 _Avoid_: Typo, misnaming
 
 **Dead Node**:
-An intended node that is not running, or is running but no longer responding. A node running under another name is a wrong remap.
+An intended node that is not running, or is running but no longer responding: it neither publishes nor answers a read-only parameter call. A node running under another name is a wrong remap.
 _Avoid_: Crashed node, missing node
 
 **Slow Publisher**:

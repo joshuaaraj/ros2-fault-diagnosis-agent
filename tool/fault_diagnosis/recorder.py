@@ -1,20 +1,21 @@
 """
 Watches a running ROS 2 system for one window. Needs ROS, as does the probe it uses.
 
-It only reads the graph and listens: it publishes nothing, offers no services and sends no
-requests.
+It only reads the graph, listens, and asks each node for the names of its parameters, to see
+whether it answers. It publishes nothing and offers no services.
 """
 import time
 from collections import Counter
 
 import rclpy
+from rcl_interfaces.srv import ListParameters
 from rclpy.context import Context
-from rclpy.node import Node
+from rclpy.node import Node, NodeNameNonExistentError
 from rclpy.parameter import Parameter
 from rclpy.qos import QoSCompatibility, qos_check_compatible
 from rclpy.signals import SignalHandlerOptions
 
-from fault_diagnosis.probe import Probe
+from fault_diagnosis.probe import FETCH_S, Probe
 from fault_diagnosis.recording import SCHEMA_VERSION
 
 # A fixed name, so that a recorder that was killed a moment ago is removed too.
@@ -39,6 +40,9 @@ POLL_S = 0.1
 # the messages on either side show whether any were missed at its edges.
 MARGIN_S = 1.0
 
+# How long a node may take to answer. A healthy one needs a few milliseconds.
+ANSWER_S = 2.0
+
 # The remapping in `_create_node` also applies to subscriptions.
 UNAVAILABLE = {'/parameter_events': 'this tool cannot listen to it'}
 
@@ -62,6 +66,7 @@ def record(window_s, intended_types):
             window_start_ns = time.time_ns()
             graph, qos_pairs, changes = _observe(node, probe, window_s)
             probe.listen(time.monotonic() + MARGIN_S)
+            responding = _ask(node, graph['nodes'])
         finally:
             node.destroy_node()
     finally:
@@ -74,6 +79,7 @@ def record(window_s, intended_types):
         'window_s': window_s,
         'discovery': discovery,
         **graph,
+        'responding': responding,
         'qos_pairs': qos_pairs,
         'topics': probe.topics,
         'changes': changes,
@@ -120,6 +126,43 @@ def _observe(node, probe, window_s):
         changes += _changes(graph, latest, round(time.monotonic() - start, 3))
         graph = latest
     return graph, _qos_pairs(graph['endpoints'], profiles), changes
+
+
+def _ask(node, names):
+    """
+    Return whether each node answers a parameter call, or None if it couldn't be asked.
+
+    All are asked at the same time, so that several hung nodes take no longer than one.
+    """
+    answered = dict.fromkeys(names)
+    # Two nodes with the same name share one service, so an answer could come from either.
+    clients = {
+        name: node.create_client(ListParameters, f'{name}/list_parameters')
+        for name, count in Counter(names).items()
+        if count == 1 and _has_parameter_services(node, name)}
+    end = time.monotonic() + ANSWER_S
+    while time.monotonic() < end and not all(answered[name] for name in clients):
+        for name, client in clients.items():
+            if answered[name] is None:
+                if client.service_is_ready():
+                    client.call_async(ListParameters.Request())
+                    answered[name] = False
+            elif not answered[name]:
+                # Without an executor, which would also take the messages meant for the probe.
+                with client.handle:
+                    header, _ = client.handle.take_response(ListParameters.Response)
+                answered[name] = header is not None
+        time.sleep(FETCH_S)
+    return answered
+
+
+def _has_parameter_services(node, name):
+    namespace, _, base = name.rpartition('/')
+    try:
+        services = node.get_service_names_and_types_by_node(base, namespace or '/')
+    except NodeNameNonExistentError:
+        return False
+    return f'{name}/list_parameters' in dict(services)
 
 
 def _changes(old, new, t_s):
