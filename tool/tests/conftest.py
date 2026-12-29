@@ -16,8 +16,6 @@ topics:
     min_rate_hz: 5
     reliability: reliable
     durability: volatile
-frames:
-  - {parent: base, child: tool, publisher: /talker, max_age_s: 0.5}
 """
 
 
@@ -68,13 +66,32 @@ def heard(hz, *, lost=lambda t_s: False, clock_error_s=0.0, first=100, start_s=-
     return {'type': 'std_msgs/msg/String', 'problem': None, 'messages': rows}
 
 
+def transforms(hz, *children, stamp_age_s=0.0, parent='world', **options):
+    """A probed TF topic, whose every message holds all of these frames."""
+    probed = heard(hz, **options)
+    probed['type'] = 'tf2_msgs/msg/TFMessage'
+    probed['transforms'] = [
+        [[parent, child, sent_ns - round(stamp_age_s * 1e9), [0, 0, 1], [0, 0, 0, 1]]
+         for child in children]
+        for _, sent_ns, *_ in probed['messages']]
+    return probed
+
+
+def together(*probed):
+    """One TF topic with the messages of several publishers."""
+    rows = sorted((row for p in probed for row in zip(p['messages'], p['transforms'])),
+                  key=lambda row: row[0][0])
+    return {**probed[0], 'messages': [message for message, _ in rows],
+            'transforms': [held for _, held in rows]}
+
+
 def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER), qos_pairs=(),
               topics=None, changes=(), responding=None):
     """By default, every topic with a publisher is published at 10 Hz, and every node answers."""
     if topics is None:
         topics = {e['topic']: heard(10) for e in endpoints if e['kind'] == 'publisher'}
     return {
-        'schema_version': 4,
+        'schema_version': 5,
         'started_at': '2026-01-02T03:04:05Z',
         'window_start_ns': WINDOW_START_NS,
         'window_s': WINDOW_S,

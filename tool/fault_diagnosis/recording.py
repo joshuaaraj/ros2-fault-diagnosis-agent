@@ -12,15 +12,18 @@ topic, so the diagnosis doesn't need ROS to judge them. A pair names its endpoin
 
 `topics` holds what the probe heard on each topic, from shortly before the window to shortly after
 it. A message is `[arrived_ns, sent_ns, sequence_number, header_stamp_ns]`, all but the last from
-the middleware, and never includes contents. The number and the stamp are null if there is none.
+the middleware, but not its contents. The number and the stamp are null if there is none.
 `problem` says why messages may be missing for another reason than loss, such as a type that isn't
 installed. Times are nanoseconds since 1970, as is `window_start_ns`.
+
+The topics /tf and /tf_static are kept in full. Their `transforms` hold a list for each message, with
+a `[parent, child, stamp_ns, translation, rotation]` for each transform in it.
 """
 import json
 
 from fault_diagnosis.files import InputError
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 def parse_recording(file):
@@ -82,6 +85,7 @@ def _has_messages(recording):
                 and isinstance(t.get('problem', 0), (str, type(None)))
                 and isinstance(t.get('messages'), list)
                 and all(_is_message(m) for m in t['messages'])
+                and ('transforms' not in t or _has_transforms(t))
                 for t in topics.values()))
 
 
@@ -90,6 +94,21 @@ def _is_message(message):
         isinstance(message, list) and len(message) == 4
         and all(isinstance(value, int) for value in message[:2])
         and all(isinstance(value, (int, type(None))) for value in message[2:]))
+
+
+def _has_transforms(topic):
+    held = topic['transforms']
+    return (
+        isinstance(held, list) and len(held) == len(topic['messages'])
+        and all(isinstance(transforms, list) and all(_is_transform(t) for t in transforms)
+                for transforms in held))
+
+
+def _is_transform(transform):
+    return (
+        isinstance(transform, list) and len(transform) == 5
+        and isinstance(transform[0], str) and isinstance(transform[1], str)
+        and isinstance(transform[2], int))
 
 
 def _has_pairs(pairs, gids):

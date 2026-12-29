@@ -5,6 +5,7 @@ import math
 import sys
 from pathlib import Path
 
+from fault_diagnosis.dataflow import TF_TOPICS, TF_TYPE
 from fault_diagnosis.files import InputError, new_id, read_input, write_json
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.report import build_report, render
@@ -61,7 +62,8 @@ def _seconds(text):
 def _run(arguments):
     # Fail on a bad manifest now, not after the recording.
     manifest = parse_manifest(read_input(arguments.manifest))
-    types = {topic: expected.get('type') for topic, expected in manifest['topics'].items()}
+    types = dict.fromkeys(TF_TOPICS if manifest['frames'] else (), TF_TYPE)
+    types |= {topic: expected.get('type') for topic, expected in manifest['topics'].items()}
     _diagnose(_record(arguments, types), arguments)
 
 

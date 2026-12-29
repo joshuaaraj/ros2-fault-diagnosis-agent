@@ -3,18 +3,23 @@ from fault_diagnosis import dataflow
 from fault_diagnosis.checks import fault
 
 
+FRAME_CHECKS = ('max_age', 'frame_arrives')
+
+
 def apply_rules(measurements, links):
-    """Diagnose from the measurements, and the links between nodes and topics."""
+    """Diagnose from the measurements, and the links between nodes, topics and frames."""
     failed = [m for m in measurements if m['status'] == 'failed']
-    disturbed = _disturbed(failed, links)
-    downstream = _without_loops(disturbed)
+    disturbed = _disturbed(failed, links, _healthy(measurements))
+    loops = _loops(disturbed)
+    hung = _hung_in_loops(loops, failed)
+    downstream = _downstream(disturbed, hung)
+    # What another violation may have caused can't be a cause of its own.
+    excluded = {*downstream, *(i for loop in loops for i in loop if i not in hung)}
     causes, dismissed = [], []
     for find in (_absent_nodes, _wrong_topics, _qos_mismatches, _unresponsive_nodes,
-                 _slow_publishers):
+                 _stale_frames, _slow_publishers):
         handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
-        # What another violation may have caused can't be a cause of its own.
-        for cause, symptoms in find(
-                [m for m in failed if m['id'] not in handled | set(disturbed)]):
+        for cause, symptoms in find([m for m in failed if m['id'] not in handled | excluded]):
             causes.append({
                 **cause,
                 'label': label(cause, measurements),
@@ -26,57 +31,146 @@ def apply_rules(measurements, links):
         cause['should_recover'] += [
             i for i, upstream in downstream.items() if upstream.keys() & fixed]
     handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
-    unexplained = [m['id'] for m in failed if m['id'] not in handled | set(downstream)]
-    origins = {i for cause in causes for i in cause['evidence']} | set(unexplained)
+    unexplained = [m for m in failed if m['id'] not in handled | set(downstream)]
+    origins = {i for cause in causes for i in cause['evidence']} | {m['id'] for m in unexplained}
     reasons = {m['id']: m['reason'] for m in failed}
     for i, upstream in downstream.items():
         origin = min(upstream, key=lambda j: (j not in origins, len(upstream[j])))
-        route = ' -> '.join(name for _, name in upstream[origin])
+        route = _route(upstream[origin])
         dismissed.append({
-            'measurement': i, 'reason': f'downstream of {origin} ({reasons[origin]}): {route}'})
+            'measurement': i,
+            'reason': f'downstream of {origin} ({reasons[origin]})' + (route and f': {route}')})
     return {
         'outcome': outcome(causes, unexplained),
         'root_causes': causes,
-        'unexplained_violations': unexplained,
+        'unexplained_violations': [m['id'] for m in unexplained],
+        # Why the rules can't name the cause of each.
+        'unexplained_reasons': [
+            {'measurement': m['id'], 'reason': _why_unexplained(m, loops)} for m in unexplained],
+        # Violations that can each have caused the others.
+        'loops': loops,
         'dismissed_symptoms': dismissed,
     }
 
 
-def _disturbed(failed, links):
+def _disturbed(failed, links, healthy):
     """Map each violation that others may have caused to those others, and the way from each."""
     found = {}
     for m in failed:
         ways = {other['id']: way for other in failed
-                if other is not m and (way := _path(other, m, links))}
+                if other is not m and (way := _path(other, m, links, healthy))}
         if ways:
             found[m['id']] = ways
     return found
 
 
-def _without_loops(disturbed):
-    """
-    Leave out what goes round in a loop.
+def _healthy(measurements):
+    """Return the topics and frames that no fault can have got past."""
+    return {
+        dataflow.frame(m['frame']) if m['check'] in FRAME_CHECKS else dataflow.topic(m['topic'])
+        for m in measurements
+        # The rate of a TF topic says nothing about any one of its frames.
+        if m.get('clearly_met')
+        and (m['check'] in FRAME_CHECKS or m['topic'] not in dataflow.TF_TOPICS)}
 
-    There, two violations can each have caused the other, so neither is known to be a symptom.
+
+def _loops(disturbed):
+    """Return each closed loop: violations that lead to one another, so any may be the first."""
+    loops = []
+    for i, ways in disturbed.items():
+        group = {i, *(other for other in ways if i in disturbed.get(other, ()))}
+        if len(group) == 1:
+            continue
+        for loop in [loop for loop in loops if loop & group]:
+            loops.remove(loop)
+            group |= loop
+        loops.append(group)
+    order = list(disturbed)
+    return [sorted(loop, key=order.index) for loop in loops]
+
+
+def _hung_in_loops(loops, failed):
+    """
+    Return the violations of a node that broke its loop: the only one there that doesn't answer.
+
+    A silent input doesn't keep a node from answering, so the loop doesn't explain that.
+    """
+    found = set()
+    for loop in loops:
+        hung = [m for m in failed if m['id'] in loop and m['unresponsive']]
+        if len({m['node'] for m in hung}) == 1:
+            found |= {m['id'] for m in hung}
+    return found
+
+
+def _downstream(disturbed, hung):
+    """
+    Map each symptom to the violations that may have caused it, and the way from each.
+
+    Within a loop, nobody knows which came first, unless a hung node broke it.
     """
     one_way = {
-        i: {other: way for other, way in ways.items() if i not in disturbed.get(other, ())}
+        i: {other: way for other, way in ways.items()
+            if i not in disturbed.get(other, ()) or (other in hung and i not in hung)}
         for i, ways in disturbed.items()}
     return {i: ways for i, ways in one_way.items() if ways}
 
 
-def _path(violation, other, links):
+def _path(violation, other, links, healthy):
     """Return the way from what a violation disturbs to the other violation, or None."""
-    # Only a rate depends on what is upstream. Endpoints and QoS are what they are.
-    if other['check'] != 'min_rate':
+    # Only rates and frames depend on what is upstream. Endpoints and QoS are what they are.
+    if other['check'] in FRAME_CHECKS:
+        end = dataflow.frame(other['frame'])
+    elif other['check'] == 'min_rate':
+        end = dataflow.topic(other['topic'])
+    else:
         return None
-    if violation['check'] in ('min_rate', 'publisher_exists'):
+    if violation['check'] in FRAME_CHECKS:
+        # Two frames from one node fail together, not one because of the other.
+        if other['check'] in FRAME_CHECKS and violation['node'] == other['node'] is not None:
+            return None
+        start = dataflow.frame(violation['frame'])
+    elif violation['check'] == 'publisher_exists' and violation['topic'] in dataflow.TF_TOPICS:
+        start = dataflow.publication(violation['node'], violation['topic'])
+    elif violation['check'] in ('min_rate', 'publisher_exists'):
         start = dataflow.topic(violation['topic'])
     elif violation['check'] == 'qos_compatible':
         start = dataflow.node(violation['subscriber'])
     else:
         start = dataflow.node(violation['node'])
-    return dataflow.find_path(links, start, dataflow.topic(other['topic']))
+    path = dataflow.find_path(links, start, end, healthy)
+    # A static frame is sent once, whatever its publisher receives. It only needs that publisher.
+    if path and other.get('static') and (
+            violation['check'] not in ('node_running', 'publisher_exists')
+            or any(kind == 'topic' for kind, _ in path)):
+        return None
+    return path
+
+
+def _route(path):
+    """Return the way in words. It leaves out a frame at its end, so that frames can share it."""
+    if path[-1][0] == 'frame':
+        path = path[:-1]
+    return ' -> '.join(name for kind, name in path if kind != 'publication')
+
+
+def _why_unexplained(m, loops):
+    for loop in loops:
+        if m['id'] in loop:
+            return (f'{", ".join(loop)} form a closed loop, so any of them may have caused the '
+                    'others, and no failed check outside it explains them')
+    if m['check'] == 'qos_compatible':
+        if m['node']:
+            return 'one side is not in the manifest, so its QoS may be intended'
+        return 'the manifest does not say which side is wrong'
+    if m['check'] in ('publisher_exists', 'subscriber_exists'):
+        return (f'{m["node"]} is not known to be absent, and no other topic fits as one that it '
+                'uses by mistake')
+    if not m['node']:
+        return f'{m["topic"]} does not have exactly one known publisher, so nobody can be blamed'
+    if m['check'] in FRAME_CHECKS and not m['has_publisher']:
+        return f'{m["node"]} has no publisher on {m["topic"]}, and nothing shows why'
+    return f'{m["node"]} is running, and no known fault makes it leave out a static frame'
 
 
 # Each rule yields its causes, each with the symptoms it explains and why.
@@ -133,13 +227,31 @@ def _qos_mismatches(failed):
 
 def _unresponsive_nodes(failed):
     by_node = {}
-    for m in _of('min_rate', failed):
+    for m in _outputs(failed):
         if m['unresponsive']:
             by_node.setdefault(m['node'], []).append(m)
     for node, evidence in by_node.items():
         advice = (f'check whether {node} is stuck, for example in a callback; a node that is only '
                   'busy, or never spins, does not answer either')
         yield _cause('dead_node', node, None, evidence, advice), []
+
+
+def _stale_frames(failed):
+    for m in _outputs(failed):
+        if m['check'] not in FRAME_CHECKS or m['static'] or not m['has_publisher']:
+            continue
+        node = m['node']
+        # The advice names no frame, so that frames can share it.
+        if m['old_when_sent']:
+            advice = (f'check which time {node} stamps its transforms with, and whether its input '
+                      'is already old')
+        elif m['silent']:
+            advice = (f'check why {node} sends no such transform; it may lack the input that it '
+                      'makes them from')
+        else:
+            advice = (f'check how often {node} is set to publish its transforms, and whether it '
+                      'is overloaded')
+        yield _cause('stale_tf', node, None, [m], advice, frame=m['frame']), []
 
 
 def _slow_publishers(failed):
@@ -158,9 +270,9 @@ def _slow_publishers(failed):
         yield _cause('slow_publisher', m['node'], m['topic'], [m], advice), []
 
 
-def _cause(fault_type, location, topic, evidence, advice=None):
+def _cause(fault_type, location, topic, evidence, advice=None, *, frame=None):
     return {
-        **fault(fault_type, location, topic),
+        **fault(fault_type, location, topic, frame),
         'advice': advice,
         'evidence': [m['id'] for m in evidence],
     }
@@ -168,6 +280,11 @@ def _cause(fault_type, location, topic, evidence, advice=None):
 
 def _of(check, failed):
     return [m for m in failed if m['check'] == check]
+
+
+def _outputs(failed):
+    """Return the failed checks of what nodes publish."""
+    return [m for m in failed if m['check'] in ('min_rate', *FRAME_CHECKS)]
 
 
 def _missing_endpoints(failed):
@@ -182,5 +299,5 @@ def outcome(causes, unexplained):
 
 def label(cause, measurements):
     """Return 'confirmed' only if a check proved this fault at this node and topic."""
-    named = fault(cause['fault_type'], cause['location'], cause['topic'])
+    named = fault(cause['fault_type'], cause['location'], cause['topic'], cause['frame'])
     return 'confirmed' if any(m['proves'] == named for m in measurements) else 'suspected'

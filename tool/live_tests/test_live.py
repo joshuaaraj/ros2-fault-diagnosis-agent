@@ -86,6 +86,9 @@ def target(tmp_path, request):
         docker('rm', '-f', target.name, f'{target.name}-tool')
 
 
+MOVING_LINKS = {f'panda_link{i}' for i in range(1, 8)} | {'panda_leftfinger', 'panda_rightfinger'}
+
+
 def launched_with(argument):
     return pytest.mark.parametrize('target', [[argument]], indirect=True, ids=[''])
 
@@ -108,7 +111,7 @@ def test_healthy_pipeline_has_no_fault(target):
     code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
     assert code == 0, err
     assert out.startswith('No fault found.')
-    assert 'Checks: 0 failed, 27 passed' in out
+    assert 'Checks: 0 failed, 40 passed' in out
     assert rates(target) == HEALTHY_RATES
     _, healthy = target.latest('recordings/*.json')
     assert healthy['nodes'] == NODES
@@ -118,6 +121,9 @@ def test_healthy_pipeline_has_no_fault(target):
                  if (e['kind'], e['topic']) == ('publisher', '/camera/image')]
     assert camera['node'] == '/camera_driver'
     assert camera['type'] == 'sensor_msgs/msg/Image'
+    links = [transform for held in healthy['topics']['/tf']['transforms'] for transform in held]
+    assert {child for _, child, *_ in links} == MOVING_LINKS | {'object'}
+    assert {parent for parent, child, *_ in links if child == 'object'} == {'camera_optical_frame'}
     assert (camera['qos']['reliability'], camera['qos']['durability']) == (
         'best_effort', 'volatile')
 
@@ -184,6 +190,45 @@ def test_slow_camera_is_a_slow_publisher_and_the_topics_after_it_are_symptoms(ta
     assert [topics[i] for i in cause['should_recover']] == ['/detections', '/grasp_pose']
     dismissed = report['rules_answer']['dismissed_symptoms']
     assert [topics[d['measurement']] for d in dismissed] == ['/detections', '/grasp_pose']
+
+
+@launched_with('robot_state_publisher_args:=-p publish_frequency:=0.2')
+def test_slow_robot_state_publisher_has_stale_tf(target):
+    code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
+    assert code == 0, err
+    names = ', '.join(sorted(MOVING_LINKS, key=lambda name: (name[6:10] != 'link', name)))
+    assert out.startswith(f'Diagnosed: /robot_state_publisher has stale TF for {names}.'), out
+    assert out.count('older than 0.5 s') == 1
+    _, report = target.latest('diagnoses/*/report.json')
+    causes = report['answer']['root_causes']
+    assert {c['frame'] for c in causes} == MOVING_LINKS
+    assert {(c['fault_type'], c['location'], c['label']) for c in causes} == {
+        ('stale_tf', '/robot_state_publisher', 'confirmed')}
+    for m in report['measurements']:
+        if m.get('frame') in MOVING_LINKS:
+            assert m['worst_age_s'] == pytest.approx(5, abs=0.2)
+
+
+def test_static_frame_first_published_during_the_window_is_recorded(target):
+    # With its only publisher gone, nobody listens to /tf_static when the window starts.
+    target.exec('pkill', '-INT', 'robot_state_pub', check=True)
+    time.sleep(3)
+    process = target.start_tool('run', '--manifest', 'manifest.yaml')
+    time.sleep(10)
+    late = subprocess.Popen(
+        ['docker', 'exec', target.name, '/ros_entrypoint.sh', 'ros2', 'run', 'tf2_ros',
+         'static_transform_publisher', '--frame-id', 'panda_link0', '--child-frame-id', 'late'])
+    out, err = process.communicate(timeout=90)
+    late.kill()
+    assert process.returncode == 0, err
+
+    _, recording = target.latest('recordings/*.json')
+    appeared = [c['t_s'] for c in recording['changes'] if c['change'] == 'appeared'
+                and c.get('endpoint', {}).get('topic') == '/tf_static'
+                and c['endpoint']['kind'] == 'publisher']
+    assert appeared and 0 < appeared[0] < recording['window_s']
+    (held,) = recording['topics']['/tf_static']['transforms']
+    assert [child for _, child, *_ in held] == ['late']
 
 
 def test_rates_are_right_even_if_the_tool_misses_messages(target):

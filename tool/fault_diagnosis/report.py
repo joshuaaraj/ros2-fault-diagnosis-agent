@@ -1,7 +1,8 @@
 """Builds report.json, and renders the printed report from nothing else."""
-from fault_diagnosis.checks import TF_TOPICS, measure
-from fault_diagnosis.dataflow import ROS_TOPICS, find_links
+from fault_diagnosis.checks import measure
+from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, find_links
 from fault_diagnosis.files import new_id
+from fault_diagnosis.frames import alike, describe
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.rates import measure_rates
 from fault_diagnosis.recording import parse_recording
@@ -13,6 +14,7 @@ FAULTS = {
     'dead_node': '{location} is a dead node',
     'qos_mismatch': '{location} has a QoS mismatch on {topic}',
     'slow_publisher': '{location} is a slow publisher on {topic}',
+    'stale_tf': '{location} has stale TF for {frame}',
     'wrong_remap': '{location} has a wrong remap of {topic}',
 }
 SOURCES = {'rules': 'the rules'}
@@ -22,8 +24,9 @@ def build_report(recording_file, manifest_file):
     """Diagnose a recording. Both arguments are InputFiles."""
     manifest = parse_manifest(manifest_file)
     recording = parse_recording(recording_file)
-    measurements = measure(recording, manifest)
-    rules_answer = apply_rules(measurements, find_links(recording, manifest))
+    links = find_links(recording, manifest)
+    measurements = measure(recording, manifest, links)
+    rules_answer = apply_rules(measurements, links)
     return {
         'schema_version': SCHEMA_VERSION,
         'report_id': new_id(),
@@ -51,7 +54,7 @@ def _notes(recording, manifest):
     """What is worth knowing but is never a fault."""
     known_topics = ROS_TOPICS | set(manifest['topics'])
     if manifest['frames']:
-        known_topics |= TF_TOPICS
+        known_topics.update(TF_TOPICS)
     return {
         'no_nodes_seen': not recording['nodes'],
         'unlisted_nodes': sorted(set(recording['nodes']) - set(manifest['nodes'])),
@@ -79,30 +82,38 @@ def render(report):
     source = SOURCES[answer['source']]
 
     sections = [[_verdict(answer), f'{"Blamed" if causes else "Answered"} by: {source}']]
-    sections[0] += [f'What to do: {cause["advice"]}.' for cause in causes if cause['advice']]
+    sections[0] += [f'What to do: {advice}.'
+                    for advice in dict.fromkeys(cause['advice'] for cause in causes) if advice]
     if causes:
+        evidence = [measurements[i] for cause in causes for i in cause['evidence']]
         sections.append(['Evidence'] + [
-            line for cause in causes for i in cause['evidence']
-            for line in _measurement(measurements[i])])
+            line for m, _ in _share_lines(evidence) for line in _measurement(m)])
     # Two causes can share a symptom.
     recovering = dict.fromkeys(i for cause in causes for i in cause['should_recover'])
     if recovering:
-        fixed = 'this is' if len(causes) == 1 else 'these are'
+        fixed = 'this is' if len(_faults(causes)) == 1 else 'these are'
         sections.append([f'Should recover once {fixed} fixed']
-                        + [_finding(measurements[i]) for i in recovering])
+                        + [_finding(m) for m, _ in _share_lines(
+                            measurements[i] for i in recovering)])
     if answer['unexplained_violations']:
+        reasons = {u['measurement']: u['reason']
+                   for u in report['rules_answer']['unexplained_reasons']}
+        unexplained = [measurements[i] for i in answer['unexplained_violations']]
         sections.append(['Unexplained'] + [
-            line for i in answer['unexplained_violations']
-            for line in _measurement(measurements[i])])
+            line for m, why in _share_lines(unexplained, reasons)
+            for line in (*_measurement(m), *([f'     why: {why}'] if why else []))])
         symptoms = [d for d in report['rules_answer']['dismissed_symptoms']
                     if d['measurement'] not in recovering]
         if symptoms:
             sections.append(['Symptoms of the unexplained'] + [
-                line for d in symptoms
-                for line in (_finding(measurements[d['measurement']]), f'     {d["reason"]}')])
+                line for m, why in _share_lines(
+                    [measurements[d['measurement']] for d in symptoms],
+                    {d['measurement']: d['reason'] for d in symptoms})
+                for line in (_finding(m), f'     {why}')])
     not_run = [m for m in report['measurements'] if m['status'] == 'not_run']
     if not_run:
-        sections.append(['Not checked'] + [f'  {m["id"]}: {m["reason"]}' for m in not_run])
+        sections.append(['Not checked'] + [
+            f'  {m["id"]}: {m["reason"]}' for m, _ in _share_lines(not_run)])
 
     notes = report['notes']
     lines = []
@@ -132,7 +143,7 @@ def render(report):
 def _verdict(answer):
     outcome = answer['outcome']
     outcome = outcome[0].upper() + outcome[1:]
-    causes = ', '.join(_fault(cause) for cause in answer['root_causes'])
+    causes = ', '.join(_faults(answer['root_causes']))
     if causes:
         return f'{outcome}: {causes}.'
     if answer['unexplained_violations']:
@@ -146,6 +157,33 @@ def _fault(cause):
     else:
         fault = FAULTS[cause['fault_type']].format(**cause)
     return fault + (' (suspected)' if cause['label'] == 'suspected' else '')
+
+
+def _faults(causes):
+    """Name each fault, but the stale frames of one node together."""
+    groups = {}
+    for cause in causes:
+        key = (cause['fault_type'], cause['location'], cause['topic'], cause['label'])
+        groups.setdefault(key, []).append(cause)
+    return [_fault({**shared[0], 'frame': ', '.join(c['frame'] or '' for c in shared)})
+            for shared in groups.values()]
+
+
+def _share_lines(found, reasons=None):
+    """
+    Return the measurements to print, each with its reason, if there is one.
+
+    Frames from one publisher that fail in the same way, for the same reason, become one.
+    """
+    groups = {}
+    for m in found:
+        why = (reasons or {}).get(m['id'])
+        key = (*alike(m), why) if 'frame' in m else m['id']
+        groups.setdefault(key, (why, []))[1].append(m)
+    return [
+        (group[0] if len(group) == 1 else
+         {**group[0], **describe(group), 'id': ', '.join(m['id'] for m in group)}, why)
+        for why, group in groups.values()]
 
 
 def _finding(measurement):

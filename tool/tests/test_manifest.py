@@ -1,7 +1,7 @@
 """A bad manifest stops the run with an error that says what is wrong."""
 import pytest
 
-from conftest import recording
+from conftest import heard, recording, transforms
 from fault_diagnosis.cli import main
 
 TOPIC = 'topics: {/chatter: {%s}}'
@@ -59,7 +59,8 @@ def test_bad_manifest_gives_a_clear_error_and_no_diagnosis(run, text, mentioned)
     '{}', 'nodes:', 'topics: {/chatter: }', 'topics: {/chatter: {publishers: [/talker]}}',
     FRAME % 'child: b', FRAME % 'parent: a, child: b, static: true'])
 def test_every_field_is_optional(run, text):
-    assert run(recording(), manifest=text).report['answer']['outcome'] == 'no fault found'
+    system = recording(topics={'/chatter': heard(10), '/tf': transforms(10, 'b')})
+    assert run(system, manifest=text).report['answer']['outcome'] == 'no fault found'
 
 
 def test_missing_files_give_a_clear_error(tmp_path, monkeypatch, capsys):

@@ -1,7 +1,8 @@
 """A recording and a manifest go in; report.json and the printed report come out."""
 import hashlib
 
-from conftest import MANIFEST, PUBLISHER, SUBSCRIBER, causes, endpoint, pair, recording
+from conftest import (
+    MANIFEST, PUBLISHER, SUBSCRIBER, causes, endpoint, pair, recording, transforms)
 
 
 def test_absent_node_is_named_as_a_dead_node(run):
@@ -143,7 +144,7 @@ def test_diagnosing_a_recording_again_gives_the_same_answer_in_a_new_folder(run)
 
 
 def test_unusable_recording_gives_a_clear_error(run):
-    other_versions = [dict(recording(), schema_version=version) for version in (3, 5)]
+    other_versions = [dict(recording(), schema_version=version) for version in (4, 6)]
     incomplete = recording()
     del incomplete['nodes']
     malformed = recording(endpoints=[dict(PUBLISHER, topic=None)])
@@ -154,9 +155,13 @@ def test_unusable_recording_gives_a_clear_error(run):
     no_answers = recording()
     del no_answers['responding']
     odd_answers = recording(responding={'/talker': 'yes'})
+    cut_short = transforms(10, 'b')
+    del cut_short['transforms'][-1]
+    odd_frame = transforms(10, None)
+    bad_frames = [recording(topics={'/tf': topic}) for topic in (cut_short, odd_frame)]
     dangling = recording(endpoints=[PUBLISHER], qos_pairs=[pair(PUBLISHER, SUBSCRIBER)])
     for bad in ('{"nodes": [', '[]', *other_versions, incomplete, malformed, no_pairs, no_topics,
-                no_answers, odd_answers, dangling):
+                no_answers, odd_answers, *bad_frames, dangling):
         result = run(bad)
         assert result.code == 2
         assert 'recording.json' in result.err

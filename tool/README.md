@@ -1,6 +1,6 @@
 # Tool
 
-Watches a running ROS 2 system for one window, then says what is wrong and shows its evidence. So far it knows four faults: a dead node, a QoS mismatch, a wrong remap and a slow publisher.
+Watches a running ROS 2 system for one window, then says what is wrong and shows its evidence. It knows five faults: a dead node, a QoS mismatch, a wrong remap, a slow publisher and stale TF.
 
 ## Run it
 
@@ -52,7 +52,7 @@ A topic's `reliability` and `durability` are what its publishers offer. A subscr
 
 If `nodes` is given, every publisher and subscriber must be in it; one that isn't is treated as a contradiction, since it is usually a typo.
 
-**Checked so far:** that each node runs, that it has its publishers and subscribers, that publishers and subscribers have compatible QoS, and that each topic with a `min_rate_hz` is published at least that often, if the [window is long enough](#rates) to tell. Frames are read but not checked yet, so "No fault found" says nothing about them.
+**Checked so far:** that each node runs, that it has its publishers and subscribers, that publishers and subscribers have compatible QoS, that each listed frame arrives and [isn't too old](#frames), and that each topic with a `min_rate_hz` is published at least that often, if the [window is long enough](#rates) to tell.
 
 ## What it can and can't blame
 
@@ -60,7 +60,7 @@ If `nodes` is given, every publisher and subscriber must be in it; one that isn'
 - **Wrong remap of a topic:** a node lacks an intended topic and uses one that isn't intended for it, or has a second endpoint on one that is. This is always suspected, never confirmed: a node that always publishes an unlisted `/chatter_debug`, and lacks its `/chatter` publisher for another reason, looks exactly like one whose `/chatter` was remapped. That the endpoint is missing is still confirmed, unless an endpoint on the topic belongs to an undiscovered node. If the manifest gives a `type`, only topics of that type count, and if several fit, all are named. If exactly one unintended topic fits, a QoS mismatch that the node has there is expected to recover with the remap. If fewer topics are found than are missing, nothing is blamed.
 - **Node under a wrong name:** recognised only if the node took the name of another node in the manifest, and has an endpoint that the other shouldn't have. A node running under an unlisted name is reported as a dead node, with the unlisted name in the notes.
 
-Recordings in an older format, made before QoS pairs (1), messages (2) or nodes' answers (3) were stored, can't be diagnosed; record again.
+Recordings in an older format, made before QoS pairs (1), messages (2), nodes' answers (3) or transforms (4) were stored, can't be diagnosed; record again.
 
 ## Rates
 
@@ -74,9 +74,21 @@ A topic's rate is the number of messages sent in the window, divided by its leng
 - **Silence follows the same rule.** With a minimum of 0.1 Hz, a silent topic with one publisher isn't checked in a window of 10 s or less, and is a violation in a longer one.
 - `/parameter_events` can't be measured.
 
+## Frames
+
+A frame's age is the time since the stamp of its newest transform. A moving frame is a violation if it is older than its `max_age_s` for more than 10% of the window, so a shorter hiccup is no fault. A listed frame that never arrives is a violation too. `report.json` gives each frame's worst age and the share of the window for which it was too old.
+
+- **Stale TF** names the publishing node and the frame. The node is the frame's `publisher` in the manifest, or else the only publisher on `/tf`. The printed report puts frames from one publisher that fail in the same way on one line; `report.json` has a cause for each.
+- It is confirmed by the same rule as a [slow publisher](#causes-and-symptoms), as long as the node has a publisher on `/tf`. It is only suspected if the transforms are sent often enough but their stamps are already old, since those may come from the node's input. The tool doesn't look into other messages, so a node whose input arrives but lacks what it needs for a frame is blamed itself.
+- **A static frame** has no maximum age and only has to arrive. If it doesn't, although its publisher runs, that is reported as unexplained.
+- **The tool can miss transforms** if it is overloaded. ROS doesn't say which publisher sent a message, so the tool counts them for each child frame on its own, from the sequence numbers. Each missed one may have kept the frame fresh for its maximum age. If that decides the result, the frame is listed under "Not checked".
+- **The window** must be 10 times the maximum age to be sure of a result. In a shorter one, a frame can be listed under "Not checked".
+- Only the child's name is compared. A frame with another parent than in the manifest is not a violation.
+- Simulated time isn't recognised yet, so every moving frame then looks far too old.
+
 ## Causes and symptoms
 
-If a topic is too slow and another violation is upstream of it, the slow topic is a symptom. What is upstream comes from the manifest's `publishers` and `subscribers`, and from any other links in the live graph. `report.json` gives the reason for each symptom under `dismissed_symptoms`.
+If a topic is too slow, or a frame too old or missing, and another violation is upstream of it, it is a symptom. What is upstream comes from the manifest's `publishers` and `subscribers`, from the `publisher` of each frame, and from any other links in the live graph. No fault is taken to pass through a topic that clearly meets its minimum rate, or a frame that was never too old: what fails behind it has a cause of its own. `report.json` gives the reason for each symptom under `dismissed_symptoms`.
 
 - A fault that is downstream of another one is therefore not named until the first is fixed. Faults on separate branches are all named.
 - A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and clearly meets it, and the node had its publisher throughout the window and didn't fail to answer a parameter call. Otherwise there could be another reason, and it is suspected.
@@ -88,11 +100,13 @@ If a topic is too slow and another violation is upstream of it, the slow topic i
   - A node that couldn't be asked is a suspected slow publisher. Usually it has no parameter services, or shares its name with another node.
 - A node that publishes too slowly and doesn't answer is a suspected slow publisher: it may have hung during the window. Not answering is never a fault by itself.
 - A node whose whole process is stopped also leaves the ROS graph after about 20 s, and never appears in it if the tool starts later. It is then absent, which confirms the dead node.
-- In a loop, two slow topics can each have slowed the other. Then neither is blamed.
+- In a **closed loop**, each violation can have caused the others. If something outside the loop and upstream of it is failing, the whole loop is a symptom. Otherwise nobody is blamed, and its violations are listed as unexplained. `report.json` lists the loops under `loops`.
+- One exception: if exactly one node in the loop neither publishes nor answers, it is a suspected dead node. Silent input doesn't keep a node from answering, so the loop doesn't explain that.
+- Whatever is left unexplained is printed with the reason why. `report.json` has it under `unexplained_reasons`.
 
 ## Layout
 
-`recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording never holds message contents, only each message's times and sequence number. The rest reads only a recording and a manifest.
+`recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`. The rest reads only a recording and a manifest.
 
 The tool never imports from `benchmark/`, and its image doesn't contain it.
 

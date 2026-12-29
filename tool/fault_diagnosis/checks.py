@@ -2,10 +2,10 @@
 import math
 from collections import Counter
 
-from fault_diagnosis.dataflow import ROS_TOPICS, find_links, inputs
+from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, frame_topic, inputs
+from fault_diagnosis.frames import (
+    ALLOWED_SHARE, describe, heard_frames, measure_age, recently_heard)
 from fault_diagnosis.rates import OUT_OF_ORDER, measure_rates, publishers, silent
-
-TF_TOPICS = {'/tf', '/tf_static'}
 
 ENDPOINTS = [
     # Manifest field, endpoint kind, and how to say that a node has one or doesn't.
@@ -21,19 +21,30 @@ QOS_SETTINGS = {
 }
 
 
-def measure(recording, manifest):
-    """Return the measurements, with IDs M1, M2, ...: nodes, endpoints, QoS pairs, rates."""
+def measure(recording, manifest, links):
+    """
+    Return the measurements, with IDs M1, M2, ...: nodes, endpoints, QoS pairs, rates, frames.
+
+    `links` are those between nodes, topics and frames.
+    """
+    rates = measure_rates(recording)
+    signs_of_life = _signs_of_life(recording, manifest, rates)
+    outputs = [
+        *_min_rates(recording, manifest, rates, signs_of_life),
+        *_frames(recording, manifest, signs_of_life),
+    ]
+    _prove_faults(outputs, links, recording)
     measurements = [
         *_nodes(recording, manifest),
         *_endpoints(recording, manifest),
         *_qos_pairs(recording, manifest),
-        *_min_rates(recording, manifest),
+        *outputs,
     ]
     return [{'id': f'M{i}', **m} for i, m in enumerate(measurements, start=1)]
 
 
-def fault(fault_type, location, topic=None):
-    return {'fault_type': fault_type, 'location': location, 'topic': topic}
+def fault(fault_type, location, topic=None, frame=None):
+    return {'fault_type': fault_type, 'location': location, 'topic': topic, 'frame': frame}
 
 
 def _nodes(recording, manifest):
@@ -128,7 +139,7 @@ def _used_instead(kind, node, topic, recording, manifest):
         t for (t, type_), count in own.items()
         # A second endpoint on an intended topic may be the missing one.
         if (t not in intended or count > 1)
-        and t not in ROS_TOPICS | TF_TOPICS | borrowed
+        and t not in ROS_TOPICS | borrowed and t not in TF_TOPICS
         and intended_type in (None, type_)})
     missing = [
         t for t in intended - {t for t, _ in own}
@@ -217,11 +228,8 @@ def _qos_measurement(publisher, subscriber, *, status, reason, node=None, settin
     }
 
 
-def _min_rates(recording, manifest):
-    rates = measure_rates(recording)
-    links = find_links(recording, manifest)
+def _min_rates(recording, manifest, rates, signs_of_life):
     measurements = []
-    clearly_met = set()
     for topic, expected in manifest['topics'].items():
         if 'min_rate_hz' not in expected:
             continue
@@ -234,8 +242,6 @@ def _min_rates(recording, manifest):
             reason += f', and {node} does not answer parameter calls'
         elif status == 'failed' and responding and quiet:
             reason += f', although {node} answers parameter calls'
-        if _clearly_meets(rate, expected['min_rate_hz'], recording):
-            clearly_met.add(topic)
         measurements.append({
             'check': 'min_rate',
             # The node that publishes the topic, if there is exactly one.
@@ -249,23 +255,125 @@ def _min_rates(recording, manifest):
             'responding': responding,
             # Whether the node neither published anything nor answered. It may only be busy.
             'unresponsive': (quiet and responding is False
-                             and not _heard_from(node, recording, rates)),
+                             and node not in signs_of_life),
+            # Whether it is certain that nothing upstream makes this topic too slow.
+            'clearly_met': _clearly_meets(rate, expected['min_rate_hz'], recording),
             'manifest_entry': f'topics.{topic}.min_rate_hz: {expected["min_rate_hz"]:g}',
             'reason': reason,
-            'label': None,
+            'label': 'confirmed' if status == 'failed' else None,
             'proves': None,
         })
-    for m in measurements:
-        if m['status'] != 'failed':
+    return measurements
+
+
+def _frames(recording, manifest, signs_of_life):
+    """Judge the age of every listed frame, or only its arrival if it has no maximum age."""
+    listed = [f for f in manifest['frames'] if 'child' in f]
+    owners = _owners(manifest)
+    heard, recent = heard_frames(recording), recently_heard(recording)
+    measurements = []
+    for expected in listed:
+        child, max_age_s = expected['child'], expected.get('max_age_s')
+        topic = frame_topic(expected)
+        node = expected.get('publisher') or _only_publisher(recording, topic)
+        arrived = child in heard
+        age = None if max_age_s is None else measure_age(child, max_age_s, recording, owners)
+        status, problem = _judge_frame(arrived, age, max_age_s, topic, recording)
+        silent = not arrived if expected.get('static') else child not in recent
+        responding = recording['responding'].get(node)
+        m = {
+            'check': 'frame_arrives' if max_age_s is None else 'max_age',
+            # The node that is meant to publish the frame, or else the only one on its topic.
+            'node': node,
+            'topic': topic,
+            'frame': child,
+            'static': bool(expected.get('static')),
+            'max_age_s': max_age_s,
+            'status': status,
+            'arrived': arrived,
+            **(age or {'old_when_sent': False}),
+            # Why the check could not be run.
+            'problem': problem,
+            # Whether the node has a publisher on the frame's topic at all.
+            'has_publisher': any(
+                (e['kind'], e['node'], e['topic']) == ('publisher', node, topic)
+                for e in recording['endpoints']),
+            'silent': silent,
+            'responding': responding,
+            'unresponsive': silent and responding is False and node not in signs_of_life,
+            'clearly_met': status == 'passed' and (
+                not (age['over_limit_share'] or age['missed_share'] or age['unseen_share'])
+                if age else bool(expected.get('static'))),
+            'label': 'confirmed' if status == 'failed' else None,
+            'proves': None,
+        }
+        measurements.append({**m, **describe([m])})
+    return measurements
+
+
+def _judge_frame(arrived, age, max_age_s, topic, recording):
+    """Return the status of a frame, and why it couldn't be judged, if so."""
+    window_s = recording['window_s']
+    if arrived and age is None:
+        return 'passed', None
+    if arrived and age['over_limit_share'] > ALLOWED_SHARE:
+        return 'failed', None
+    if arrived and sum(
+            age[part] for part in ('over_limit_share', 'missed_share', 'unseen_share')
+            ) <= ALLOWED_SHARE:
+        return 'passed', None
+    problem = _hearing_problem(topic, recording)
+    if problem:
+        return 'not_run', problem
+    if arrived and age['over_limit_share'] + age['missed_share'] > ALLOWED_SHARE:
+        return 'not_run', 'this tool may have missed too many transforms to judge the age'
+    if arrived or (max_age_s is not None and window_s <= max_age_s):
+        return 'not_run', (f'a window of {window_s:g} s is too short for a maximum age of '
+                           f'{max_age_s:g} s; try one of {max_age_s / ALLOWED_SHARE:g} s')
+    return 'failed', None
+
+
+def _hearing_problem(topic, recording):
+    """Return why this tool may not have heard all that was sent on a TF topic, or None."""
+    probed = recording['topics'].get(topic)
+    if probed and probed['problem']:
+        return probed['problem']
+    if probed and 'transforms' not in probed:
+        return f'{topic} has the type {probed["type"]}'
+    if topic == '/tf_static' and any(
+            e['qos']['durability'] != 'transient_local'
+            for e in publishers(recording, topic).values()):
+        return ('a publisher on /tf_static does not store its messages, so this tool can have '
+                'come too late for them')
+    return None
+
+
+def _prove_faults(outputs, links, recording):
+    """Note which topics and frames fail for a reason of their publisher's own."""
+    met = {m['topic'] for m in outputs if m['check'] == 'min_rate' and m['clearly_met']}
+    # Other publishers can keep up the rate of /tf while a frame on it is missing.
+    met -= {m['topic'] for m in outputs if m['check'] != 'min_rate' and not m['clearly_met']}
+    for m in outputs:
+        if m['status'] != 'failed' or not m['node']:
             continue
-        m['label'] = 'confirmed'
         # The node may have stopped responding, and a slow input could be the reason. Messages
         # show that a node which couldn't be asked was responding; silence doesn't.
         responsive = m['responding'] or (m['responding'] is None and not m['silent'])
-        if (m['node'] and responsive and _publisher_stayed(recording, m['topic'])
-                and clearly_met.issuperset(inputs(links, m['node']))):
-            m['proves'] = fault('slow_publisher', m['node'], m['topic'])
-    return measurements
+        if not responsive or not met.issuperset(inputs(links, m['node'])):
+            continue
+        if m['check'] == 'min_rate':
+            if _publisher_stayed(recording, m['topic']):
+                m['proves'] = fault('slow_publisher', m['node'], m['topic'])
+        # A stamp that is old when sent may come from the node's input. A missing static frame
+        # is not old.
+        elif (m['has_publisher'] and not m['static'] and not m['old_when_sent']
+                and _publisher_stayed(recording, m['topic'], m['node'])):
+            m['proves'] = fault('stale_tf', m['node'], frame=m['frame'])
+
+
+def _owners(manifest):
+    return {f['child']: f['publisher'] for f in manifest['frames']
+            if 'child' in f and 'publisher' in f}
 
 
 def _judge_rate(rate, minimum, recording):
@@ -353,17 +461,22 @@ def _only_publisher(recording, topic):
     return found[0] if len(found) == 1 else None
 
 
-def _heard_from(node, recording, rates):
-    """Whether a message in the window came from this node, as far as the graph shows."""
-    return any(rate['received']
-               and {e['node'] for e in publishers(recording, topic).values()} == {node}
-               for topic, rate in rates.items())
+def _signs_of_life(recording, manifest, rates):
+    """Return the nodes that sent a message in the window, as far as graph and manifest show."""
+    owners = _owners(manifest)
+    alive = {owners[child] for child in recently_heard(recording) if child in owners}
+    for topic, rate in rates.items():
+        users = {e['node'] for e in publishers(recording, topic).values()}
+        if rate['received'] and len(users) == 1:
+            alive |= users
+    return alive
 
 
-def _publisher_stayed(recording, topic):
-    """Whether the publishers of a topic were the same all through the window."""
+def _publisher_stayed(recording, topic, node=None):
+    """Whether the publishers of a topic, or a node's, were the same all through the window."""
     changed = {c['endpoint']['gid'] for c in recording['changes'] if 'endpoint' in c}
-    return not changed & publishers(recording, topic).keys()
+    return not any(gid in changed and node in (None, e['node'])
+                   for gid, e in publishers(recording, topic).items())
 
 
 def _ros_says(pair, publisher, subscriber):

@@ -1,5 +1,7 @@
 """
-Listens to every topic and notes when each message came, but not what it says. Needs ROS.
+Listens to every topic and notes when each message came. Needs ROS.
+
+It only keeps what a message says if it is a transform on a TF topic.
 
 It asks for best effort delivery, which a publisher never waits for. Only a few topics whose
 messages are stored for late subscribers need reliable delivery.
@@ -9,7 +11,10 @@ import time
 
 from rclpy.exceptions import InvalidTopicNameException
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
+
+from fault_diagnosis.dataflow import TF_TOPICS, TF_TYPE
 
 # How often to fetch what has arrived. The middleware notes when each message arrives, so this
 # doesn't affect the measured times.
@@ -78,9 +83,14 @@ class Probe:
                     if taken is None:
                         break
                     messages.append(_note(*taken, has_header))
+                    if 'transforms' in self.topics[topic]:
+                        self.topics[topic]['transforms'].append(
+                            _transforms(taken[0], subscription.msg_type))
 
     def _subscribe(self, topic, type_, publishers):
         probed = {'type': type_, 'problem': self._unavailable.get(topic), 'messages': []}
+        if topic in TF_TOPICS and type_ == TF_TYPE:
+            probed['transforms'] = []
         self.topics[topic] = probed
         if probed['problem']:
             return
@@ -116,6 +126,22 @@ def _note(message, info, has_header):
         info['source_timestamp'],
         None if number == NO_SEQUENCE_NUMBER else number,
         _header_stamp(message) if has_header else None,
+    ]
+
+
+def _transforms(message, message_type):
+    return [_transform(t) for t in deserialize_message(message, message_type).transforms]
+
+
+def _transform(stamped):
+    stamp, moved, turned = (
+        stamped.header.stamp, stamped.transform.translation, stamped.transform.rotation)
+    return [
+        stamped.header.frame_id,
+        stamped.child_frame_id,
+        stamp.sec * 10**9 + stamp.nanosec,
+        [moved.x, moved.y, moved.z],
+        [turned.x, turned.y, turned.z, turned.w],
     ]
 
 
