@@ -1,0 +1,165 @@
+"""Runs the pipeline, the recorder and the diagnoser in Docker."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+from typing import NamedTuple
+
+import yaml
+
+ROOT = Path(__file__).parents[2]
+MANIFEST = ROOT / 'pipeline' / 'manifest.yaml'
+NODES = frozenset(yaml.safe_load(MANIFEST.read_text(encoding='utf-8'))['nodes'])
+
+START_S = 30
+SETTLE_S = 30  # from the fault to the recording
+WINDOW_S = 15
+
+# The pipeline's own tests of a healthy launch. Each run starts and removes a container.
+HEALTHY_TESTS = [f'test_pipeline.py::{name}' for name in (
+    'test_healthy_pipeline_matches_its_manifest', 'test_cycle_count_keeps_rising')]
+
+
+class LabError(Exception):
+    """Docker or the tool can't be used, so a retry is no help."""
+
+
+class SetupFailure(Exception):
+    """This trial can't be used, but another may work."""
+
+
+class Observed(NamedTuple):
+    recording: bytes
+    processes: frozenset  # names of those still running after the recording
+
+    def read(self):
+        return json.loads(self.recording)
+
+
+class Lab:
+    def __init__(self, pipeline_image, tool_image):
+        self.pipeline_image, self.tool_image = pipeline_image, tool_image
+
+    def check_images(self):
+        for image in (self.pipeline_image, self.tool_image):
+            result = _docker('image', 'inspect', image)
+            if result.returncode:
+                raise LabError(f'cannot use the image {image}: {result.stderr.strip()}')
+
+    def check_healthy_pipeline(self):
+        """Launch a healthy pipeline, compare it with its manifest, and remove it."""
+        result = subprocess.run(
+            [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', *HEALTHY_TESTS],
+            cwd=ROOT / 'pipeline' / 'tests', capture_output=True, text=True,
+            # The width keeps pytest from cutting off the reasons.
+            env={**os.environ, 'PIPELINE_IMAGE': self.pipeline_image, 'COLUMNS': '300'})
+        if result.returncode == 1:
+            raise SetupFailure('; '.join(
+                line for line in result.stdout.splitlines()
+                if line.startswith(('FAILED', 'ERROR'))) or 'its tests failed')
+        if result.returncode:
+            raise LabError(f'the healthy check did not run:\n{result.stdout}{result.stderr}')
+
+    def observe(self, kill):
+        """Launch a pipeline, kill a process if one is given, wait, record and stop it."""
+        with self._pipeline() as name:
+            _wait_for_nodes(name)
+            if kill and _docker('exec', name, 'pkill', '-9', kill).returncode:
+                raise SetupFailure(f'there was no {kill} to kill')
+            time.sleep(SETTLE_S)
+            recording = self._record(name)
+            return Observed(recording, _running(name))
+
+    @contextmanager
+    def _pipeline(self):
+        name = f'pipeline-{uuid.uuid4().hex[:8]}'
+        try:
+            # Its network and shared memory are its own, until the recorder joins them.
+            started = _docker('run', '-d', '--init', '--name', name, '--network', 'none',
+                              '--ipc', 'shareable', self.pipeline_image)
+            if started.returncode:
+                raise SetupFailure(f'the pipeline did not start: {started.stderr.strip()}')
+            yield name
+        finally:
+            _docker('rm', '-f', name)
+
+    def _record(self, pipeline):
+        with tempfile.TemporaryDirectory() as folder:
+            self._run_tool(
+                ['--network', f'container:{pipeline}', '--ipc', f'container:{pipeline}',
+                 '-v', f'{folder}:/work/runs'],
+                ['record', '--window', str(WINDOW_S)], SetupFailure)
+            (saved,) = Path(folder).glob('recordings/*.json')
+            return saved.read_bytes()
+
+    def diagnose(self, recording, folder):
+        """
+        Diagnose a recording, and save the reports in a new folder.
+
+        The container sees only copies. A mount shows its path on the host, which could name the
+        scenario or the benchmark.
+        """
+        with tempfile.TemporaryDirectory() as shared:
+            shared = Path(shared)
+            (shared / 'recording.json').write_bytes(recording)
+            shutil.copyfile(MANIFEST, shared / 'manifest.yaml')
+            (shared / 'runs').mkdir()
+            self._run_tool(
+                ['--network', 'none',
+                 '-v', f'{shared}/manifest.yaml:/work/manifest.yaml:ro',
+                 '-v', f'{shared}/recording.json:/work/recording.json:ro',
+                 '-v', f'{shared}/runs:/work/runs'],
+                ['diagnose', 'recording.json', '--manifest', 'manifest.yaml'], LabError)
+            shutil.copytree(shared / 'runs' / 'diagnoses', folder)
+
+    def _run_tool(self, options, command, failure):
+        name = f'tool-{uuid.uuid4().hex[:8]}'
+        try:
+            result = _docker('run', '--rm', '--init', '--name', name, *options,
+                             self.tool_image, *command)
+        finally:
+            _docker('rm', '-f', name)
+        if result.returncode:
+            raise failure(f'`{command[0]}` failed: {result.stderr.strip()}')
+
+
+def _docker(*command, timeout_s=120):
+    try:
+        return subprocess.run(['docker', *command], capture_output=True, text=True,
+                              timeout=timeout_s)
+    except FileNotFoundError as error:
+        raise LabError('docker is not installed') from error
+    except subprocess.TimeoutExpired as error:
+        raise SetupFailure(f'`docker {command[0]}` took over {timeout_s} s') from error
+
+
+def _wait_for_nodes(pipeline):
+    deadline = time.monotonic() + START_S
+    while True:
+        listed = _docker('exec', pipeline, '/ros_entrypoint.sh', 'ros2', 'node', 'list',
+                         '--no-daemon', '--spin-time', '2')
+        missing = NODES - set(listed.stdout.split())
+        if not missing:
+            return
+        if time.monotonic() > deadline:
+            raise SetupFailure(f'not up after {START_S} s: {", ".join(sorted(missing))}')
+
+
+def _running(pipeline):
+    """Return the name of every process that runs, seen from outside the container."""
+    listed = _docker('top', pipeline, '-eo', 'pid,stat,args')
+    if listed.returncode:
+        raise SetupFailure(f'the pipeline stopped: {listed.stderr.strip()}')
+    names = set()
+    for line in listed.stdout.splitlines()[1:]:
+        _, state, *command = line.split()
+        if not state.startswith('Z'):
+            # A Python node is the second word, after its interpreter.
+            names |= {Path(word).name for word in command[:2]}
+    return frozenset(names)
