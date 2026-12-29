@@ -74,10 +74,10 @@ A topic's rate is the number of messages sent in the window, divided by its leng
 
 ## Causes and symptoms
 
-If a topic is too slow and another violation is upstream of it, the slow topic is a symptom. What is upstream comes from the manifest's `publishers` and `subscribers`, or from the live graph where these are left out. `report.json` gives the reason for each symptom under `dismissed_symptoms`.
+If a topic is too slow and another violation is upstream of it, the slow topic is a symptom. What is upstream comes from the manifest's `publishers` and `subscribers`, and from any other links in the live graph. `report.json` gives the reason for each symptom under `dismissed_symptoms`.
 
 - A fault that is downstream of another one is therefore not named until the first is fixed. Faults on separate branches are all named.
-- A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and meets it. Otherwise a slow input could be the reason, and it is suspected.
+- A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and meets it, and the node published throughout the window. Otherwise there could be another reason, and it is suspected.
 - A running node that publishes nothing is a suspected slow publisher: it may also have stopped responding.
 - In a loop, two slow topics can each have slowed the other. Then neither is blamed.
 
@@ -92,5 +92,5 @@ The tool never imports from `benchmark/`, and its image doesn't contain it.
 ```sh
 pip install './tool[test]'
 pytest tool/tests                # the core; no ROS or Docker
-pytest -n 4 tool/live_tests      # real containers; build both images first
+pytest -n 2 tool/live_tests      # real containers; build both images first
 ```

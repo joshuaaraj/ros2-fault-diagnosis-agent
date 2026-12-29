@@ -1,7 +1,8 @@
 """
 Listens to every topic and notes when each message came, but not what it says. Needs ROS.
 
-It holds no publisher back: it asks for best effort delivery, which a publisher never waits for.
+It asks for best effort delivery, which a publisher never waits for. Only a few topics whose
+messages are stored for late subscribers need reliable delivery.
 """
 import struct
 import time
@@ -47,6 +48,9 @@ class Probe:
             users.setdefault(e['topic'], []).append(e)
         for topic, found in users.items():
             publishers = [e for e in found if e['kind'] == 'publisher']
+            # What the publishers store decides how to subscribe, so wait for one.
+            if topic in STORED_TOPICS and not publishers:
+                continue
             if topic not in self.topics:
                 types = [e['type'] for e in publishers]
                 types += filter(None, [self._intended_types.get(topic)])
@@ -80,7 +84,7 @@ class Probe:
         self.topics[topic] = probed
         if probed['problem']:
             return
-        stored = topic in STORED_TOPICS and publishers and all(map(_stores, publishers))
+        stored = topic in STORED_TOPICS and all(map(_stores, publishers))
         self._qos[topic] = STORED if stored else PASSING
         try:
             message_type = get_message(type_)

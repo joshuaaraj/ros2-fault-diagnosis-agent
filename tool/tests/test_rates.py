@@ -176,3 +176,22 @@ def test_malformed_messages_give_a_clear_error(run, broken):
     result = run(recording(topics={'/chatter': broken}))
 
     assert result.code == 2 and 'recording.json' in result.err
+
+
+def test_silence_between_unnumbered_messages_is_still_silence(run):
+    unnumbered = heard(10, lost=lambda t: 0 < t < 15)
+    for row in unnumbered['messages']:
+        row[2] = None
+    result = run(recording(topics={'/chatter': unnumbered}))
+
+    assert rate_check(result)['status'] == 'failed'
+    assert rate(result)['lost'] is None and rate(result)['rate_hz'] == 0.0
+
+
+def test_several_publishers_with_different_clocks_are_counted_by_arrival(run):
+    both = heard(30)
+    both['messages'] += heard(1, clock_error_s=100)['messages']
+    result = run(recording(endpoints=[PUBLISHER, SECOND, SUBSCRIBER], topics={'/chatter': both}))
+
+    assert rate(result)['rate_hz'] == 31.0
+    assert rate_check(result)['status'] == 'passed'

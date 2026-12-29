@@ -7,7 +7,7 @@ def apply_rules(measurements, links):
     """Diagnose from the measurements, and the links between nodes and topics."""
     failed = [m for m in measurements if m['status'] == 'failed']
     disturbed = _disturbed(failed, links)
-    downstream = _downstream(disturbed)
+    downstream = _without_loops(disturbed)
     causes, dismissed = [], []
     for find in (_absent_nodes, _wrong_topics, _qos_mismatches, _slow_publishers):
         handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
@@ -21,8 +21,9 @@ def apply_rules(measurements, links):
             })
             dismissed += [{'measurement': m['id'], 'reason': reason} for m, reason in symptoms]
     for cause in causes:
+        fixed = {*cause['evidence'], *cause['should_recover']}
         cause['should_recover'] += [
-            i for i, upstream in downstream.items() if upstream.keys() & set(cause['evidence'])]
+            i for i, upstream in downstream.items() if upstream.keys() & fixed]
     handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
     unexplained = [m['id'] for m in failed if m['id'] not in handled | set(downstream)]
     origins = {i for cause in causes for i in cause['evidence']} | set(unexplained)
@@ -51,7 +52,7 @@ def _disturbed(failed, links):
     return found
 
 
-def _downstream(disturbed):
+def _without_loops(disturbed):
     """
     Leave out what goes round in a loop.
 

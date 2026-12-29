@@ -28,8 +28,8 @@ def publishers(recording, topic):
 
 def _rate(name, probed, recording):
     window_s = recording['window_s']
-    sent = _sent_times(probed['messages'], recording['window_start_ns'])
-    received = sum(0 <= t < window_s for t, _ in sent)
+    start_ns = recording['window_start_ns']
+    sent = _sent_times(probed['messages'], start_ns)
     # Without these the rate is still a lower bound: the tool can only have missed messages.
     problem = probed['problem']
     if not problem and len(publishers(recording, name)) > 1:
@@ -38,24 +38,30 @@ def _rate(name, probed, recording):
         problem = 'the messages carry no sequence numbers'
     if not problem and any(b <= a for (_, a), (_, b) in zip(sent, sent[1:])):
         problem = 'the sequence numbers are out of order, as if there were several publishers'
-    if probed['problem'] and not received:
-        return {**_result(name, 0, None, window_s, problem), 'rate_hz': None}
-    # Silence needs no correction: there is nothing to number.
-    if problem and (received or probed['problem']):
+    if not problem:
+        received = sum(0 <= t < window_s for t, _ in sent)
+        return _result(name, received, _lost(sent, window_s), window_s)
+    # Several publishers can each have their own clock, so count by arrival instead.
+    received = sum(0 <= arrived - start_ns < window_s * 1e9
+                   for arrived, *_ in probed['messages'])
+    if received:
         return _result(name, received, None, window_s, problem)
-    return _result(name, received, _lost(sent, window_s), window_s)
+    if probed['problem']:
+        return {**_result(name, 0, None, window_s, problem), 'rate_hz': None}
+    # Silence is 0 Hz, whoever should have published.
+    return _result(name, 0, None, window_s)
 
 
 def _sent_times(messages, start_ns):
     """
     Return when each message was sent, in seconds from the start of the window, and its number.
 
-    The quickest message is taken to have arrived at once. That removes the difference between
-    the clocks of two machines.
+    This is for a single publisher. Its quickest message is taken to have arrived at once, which
+    removes the difference between the clocks of two machines.
     """
     delay_ns = min((arrived - sent for arrived, sent, *_ in messages), default=0)
-    return sorted(((sent + delay_ns - start_ns) / 1e9, number)
-                  for _, sent, number, _ in messages)
+    return sorted((((sent + delay_ns - start_ns) / 1e9, number)
+                   for _, sent, number, _ in messages), key=lambda pair: pair[0])
 
 
 def _lost(sent, window_s):

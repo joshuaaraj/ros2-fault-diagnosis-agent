@@ -17,7 +17,7 @@ def find_links(recording, manifest):
     """
     Map each node and topic to what it feeds: a node its topics, a topic its subscribers.
 
-    The manifest says who publishes and subscribes to a topic. Where it doesn't, the graph does.
+    The links are the intended ones in the manifest, and any others in the live graph.
     """
     users = {}
     for e in recording['endpoints']:
@@ -25,8 +25,7 @@ def find_links(recording, manifest):
             users.setdefault((e['kind'], e['topic']), set()).add(e['node'])
     for name, expected in manifest['topics'].items():
         for field, kind in (('publishers', 'publisher'), ('subscribers', 'subscriber')):
-            if field in expected:
-                users[kind, name] = set(expected[field])
+            users.setdefault((kind, name), set()).update(expected.get(field, []))
     links = {}
     for (kind, name), nodes in sorted(users.items()):
         for user in sorted(nodes):

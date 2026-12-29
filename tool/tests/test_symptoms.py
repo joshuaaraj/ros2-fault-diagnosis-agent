@@ -171,3 +171,28 @@ def test_one_slow_topic_in_a_loop_is_the_cause(run):
     result = run(loop(10, 30), manifest=LOOP)
 
     assert causes(result) == [('slow_publisher', '/x', '/to_y', 'confirmed')]
+
+
+def test_live_links_add_to_the_ones_in_the_manifest(run):
+    # The manifest lists other subscribers of /a, but not /other.
+    result = run(chain(a=10, b=30, c=10, endpoints=(
+        A, FILTER, B, SINK, C, endpoint('subscriber', '/other', '/a', reliability='best_effort'))))
+
+    assert causes(result) == [('slow_publisher', '/source', '/a', 'confirmed')]
+    assert symptoms(result).keys() == {'/c'}
+
+
+def test_topic_silenced_by_a_symptom_should_recover_with_its_cause(run):
+    # /source publishes on /raw by mistake, where its QoS doesn't suit /other.
+    raw = endpoint('publisher', '/source', '/raw', reliability='best_effort')
+    greedy = endpoint('subscriber', '/other', '/raw')
+    result = run(
+        chain(a=0, b=0, c=0, endpoints=(raw, FILTER, B, SINK, C, greedy),
+              qos_pairs=[pair(raw, greedy, RELIABILITY)]),
+        manifest=MANIFEST.replace('/a: {', '/a: {type: std_msgs/msg/String, '))
+
+    (cause,) = result.report['answer']['root_causes']
+    dismissed = [d['measurement'] for d in result.report['rules_answer']['dismissed_symptoms']]
+    assert cause['fault_type'] == 'wrong_remap'
+    assert sorted(cause['should_recover']) == sorted(dismissed)
+    assert '/c is silent' in result.out

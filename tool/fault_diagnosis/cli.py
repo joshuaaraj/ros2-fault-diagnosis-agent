@@ -66,7 +66,7 @@ def _run(arguments):
 
 
 def _record(arguments, intended_types=None):
-    # Only the recorder needs ROS, so nothing else may import it.
+    # Only the recorder and its probe need ROS, so nothing else may import it.
     try:
         from fault_diagnosis.recorder import record
     except ModuleNotFoundError as error:
