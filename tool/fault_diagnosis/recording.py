@@ -16,8 +16,8 @@ the middleware, but not its contents. The number and the stamp are null if there
 `problem` says why messages may be missing for another reason than loss, such as a type that isn't
 installed. Times are nanoseconds since 1970, as is `window_start_ns`.
 
-The topics /tf and /tf_static are kept in full. Their `transforms` hold a list for each message, with
-a `[parent, child, stamp_ns, translation, rotation]` for each transform in it.
+The topics /tf and /tf_static are kept in full. Their `transforms` hold a list for each message,
+with a `[parent, child, stamp_ns, translation, rotation]` for each transform in it.
 """
 import json
 

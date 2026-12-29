@@ -5,7 +5,8 @@ from collections import Counter
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, frame_topic, inputs
 from fault_diagnosis.frames import (
     ALLOWED_SHARE, describe, heard_frames, measure_age, recently_heard)
-from fault_diagnosis.rates import OUT_OF_ORDER, measure_rates, publishers, silent
+from fault_diagnosis.rates import (
+    OUT_OF_ORDER, longest_silence, measure_rates, publishers, silent)
 
 ENDPOINTS = [
     # Manifest field, endpoint kind, and how to say that a node has one or doesn't.
@@ -328,8 +329,11 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
     if arrived and age['over_limit_share'] + age['missed_share'] > ALLOWED_SHARE:
         return 'not_run', 'this tool may have missed too many transforms to judge the age'
     if arrived or (max_age_s is not None and window_s <= max_age_s):
-        return 'not_run', (f'a window of {window_s:g} s is too short for a maximum age of '
-                           f'{max_age_s:g} s; try one of {max_age_s / ALLOWED_SHARE:g} s')
+        # Long enough for the time in question to be a small enough part of it.
+        unclear_s = (age['over_limit_share'] + age['unseen_share']) * window_s if arrived else 0
+        needed_s = math.ceil(round(max(max_age_s, unclear_s) / ALLOWED_SHARE, 2))
+        return 'not_run', (f'a window of {window_s:g} s is too short to tell whether it was too '
+                           f'old; try one of {needed_s} s')
     return 'failed', None
 
 
@@ -364,9 +368,12 @@ def _prove_faults(outputs, links, recording):
         if m['check'] == 'min_rate':
             if _publisher_stayed(recording, m['topic']):
                 m['proves'] = fault('slow_publisher', m['node'], m['topic'])
-        # A stamp that is old when sent may come from the node's input. A missing static frame
-        # is not old.
+        # A stamp that is old when sent may come from the node's input, and so may a pause, even
+        # if the input is fast enough on average. A missing static frame is not old.
         elif (m['has_publisher'] and not m['static'] and not m['old_when_sent']
+                and not (m['max_age_s'] and any(
+                    longest_silence(recording, topic) > m['max_age_s']
+                    for topic in inputs(links, m['node'])))
                 and _publisher_stayed(recording, m['topic'], m['node'])):
             m['proves'] = fault('stale_tf', m['node'], frame=m['frame'])
 

@@ -8,6 +8,7 @@ so they are followed for each child frame on its own.
 import math
 
 from fault_diagnosis.dataflow import TF_TOPICS
+from fault_diagnosis.rates import publishers
 
 # For how much of the window a frame may be too old. A shorter hiccup is no fault.
 ALLOWED_SHARE = 0.1
@@ -38,7 +39,13 @@ def measure_age(child, max_age_s, recording, owners):
     `owners` maps each frame to the node that is meant to publish it, if that is known.
     """
     topic = '/tf' if '/tf' in heard_frames(recording).get(child, {'/tf'}) else '/tf_static'
-    heard = _follow(child, _messages(recording, topic), recording['window_start_ns'], owners)
+    messages = _messages(recording, topic)
+    # What shares the frame's publisher also shares its sequence numbers.
+    if len(publishers(recording, topic)) == 1:
+        siblings = {c for _, held in messages for c in held}
+    else:
+        siblings = {child} | {c for c, node in owners.items() if node == owners.get(child)}
+    heard = _follow(child, messages, recording['window_start_ns'], siblings)
     window_s = recording['window_s']
     result = _too_old(heard, max_age_s, window_s)
     # Whether it would have been fresh enough if its stamps said when it was sent.
@@ -56,7 +63,7 @@ def _messages(recording, topic):
             for message, held in zip(probed.get('messages', []), probed.get('transforms', []))]
 
 
-def _follow(child, messages, start_ns, owners):
+def _follow(child, messages, start_ns, siblings):
     """
     Return when each transform of a frame came, its stamp, and how many were missed after it.
 
@@ -70,7 +77,7 @@ def _follow(child, messages, start_ns, owners):
     last = None
     for (_, sent, number, _), held in sorted(messages, key=lambda row: row[0][1]):
         if child not in held:
-            if not _from_another_node(held, child, owners):
+            if siblings.issuperset(held):
                 others.add(number)
             continue
         if followed:
@@ -81,14 +88,13 @@ def _follow(child, messages, start_ns, owners):
     return followed
 
 
-def _from_another_node(held, child, owners):
-    return child in owners and any(owners.get(c, owners[child]) != owners[child] for c in held)
-
-
 def _missed(number, next_number, others):
     """Return how many messages may be missing between two, or infinity if nobody knows."""
-    if number is None or next_number is None or next_number <= number:
+    if number is None or next_number is None:
         return math.inf
+    if next_number <= number:
+        # The publisher was replaced by one that counts from 1.
+        number = 0
     return next_number - number - 1 - sum(
         n is not None and number < n < next_number for n in others)
 

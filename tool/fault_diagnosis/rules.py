@@ -10,6 +10,8 @@ def apply_rules(measurements, links):
     """Diagnose from the measurements, and the links between nodes, topics and frames."""
     failed = [m for m in measurements if m['status'] == 'failed']
     disturbed = _disturbed(failed, links, _healthy(measurements))
+    # What keeps its rate may still say something wrong, so a fault could have got past it.
+    possible = _disturbed(failed, links, frozenset())
     loops = _loops(disturbed)
     hung = _hung_in_loops(loops, failed)
     downstream = _downstream(disturbed, hung)
@@ -20,9 +22,10 @@ def apply_rules(measurements, links):
                  _stale_frames, _slow_publishers):
         handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
         for cause, symptoms in find([m for m in failed if m['id'] not in handled | excluded]):
+            doubted = _may_have_a_cause(cause['evidence'], possible, disturbed)
             causes.append({
                 **cause,
-                'label': label(cause, measurements),
+                'label': 'suspected' if doubted else label(cause, measurements),
                 'should_recover': [m['id'] for m, _ in symptoms],
             })
             dismissed += [{'measurement': m['id'], 'reason': reason} for m, reason in symptoms]
@@ -64,14 +67,23 @@ def _disturbed(failed, links, healthy):
     return found
 
 
+def _may_have_a_cause(evidence, possible, disturbed):
+    """Whether something that isn't their own symptom may have caused these violations after all."""
+    return any(i not in disturbed.get(other, ()) for i in evidence for other in possible.get(i, ()))
+
+
 def _healthy(measurements):
     """Return the topics and frames that no fault can have got past."""
     return {
-        dataflow.frame(m['frame']) if m['check'] in FRAME_CHECKS else dataflow.topic(m['topic'])
-        for m in measurements
+        _output(m) for m in measurements
         # The rate of a TF topic says nothing about any one of its frames.
         if m.get('clearly_met')
         and (m['check'] in FRAME_CHECKS or m['topic'] not in dataflow.TF_TOPICS)}
+
+
+def _output(m):
+    """Return the topic or frame whose rate or age was measured."""
+    return dataflow.frame(m['frame']) if m['check'] in FRAME_CHECKS else dataflow.topic(m['topic'])
 
 
 def _loops(disturbed):
@@ -97,9 +109,9 @@ def _hung_in_loops(loops, failed):
     """
     found = set()
     for loop in loops:
-        hung = [m for m in failed if m['id'] in loop and m['unresponsive']]
-        if len({m['node'] for m in hung}) == 1:
-            found |= {m['id'] for m in hung}
+        quiet = [m for m in failed if m['id'] in loop and m['responding'] is False]
+        if len({m['node'] for m in quiet}) == 1:
+            found |= {m['id'] for m in quiet if m['unresponsive']}
     return found
 
 
@@ -119,26 +131,23 @@ def _downstream(disturbed, hung):
 def _path(violation, other, links, healthy):
     """Return the way from what a violation disturbs to the other violation, or None."""
     # Only rates and frames depend on what is upstream. Endpoints and QoS are what they are.
-    if other['check'] in FRAME_CHECKS:
-        end = dataflow.frame(other['frame'])
-    elif other['check'] == 'min_rate':
-        end = dataflow.topic(other['topic'])
-    else:
+    if not _outputs([other]):
         return None
-    if violation['check'] in FRAME_CHECKS:
-        # Two frames from one node fail together, not one because of the other.
-        if other['check'] in FRAME_CHECKS and violation['node'] == other['node'] is not None:
-            return None
-        start = dataflow.frame(violation['frame'])
+    # Two frames from one node fail together, not one because of the other.
+    if (violation['check'] in FRAME_CHECKS and other['check'] in FRAME_CHECKS
+            and violation['node'] == other['node'] is not None):
+        return None
+    if _outputs([violation]):
+        start = _output(violation)
     elif violation['check'] == 'publisher_exists' and violation['topic'] in dataflow.TF_TOPICS:
         start = dataflow.publication(violation['node'], violation['topic'])
-    elif violation['check'] in ('min_rate', 'publisher_exists'):
+    elif violation['check'] == 'publisher_exists':
         start = dataflow.topic(violation['topic'])
     elif violation['check'] == 'qos_compatible':
         start = dataflow.node(violation['subscriber'])
     else:
         start = dataflow.node(violation['node'])
-    path = dataflow.find_path(links, start, end, healthy)
+    path = dataflow.find_path(links, start, _output(other), healthy)
     # A static frame is sent once, whatever its publisher receives. It only needs that publisher.
     if path and other.get('static') and (
             violation['check'] not in ('node_running', 'publisher_exists')

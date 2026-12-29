@@ -63,7 +63,7 @@ A responsive node that publishes a topic below its minimum rate for a reason of 
 _Avoid_: Rate drop, lag
 
 **Stale TF**:
-A moving frame whose newest transform is older than its maximum age. Its root cause can be a node upstream of the one publishing the transform.
+A moving frame whose newest transform is older than its maximum age, or that never arrives. Its root cause can be a node upstream of the one publishing the transform.
 _Avoid_: TF delay, old transform
 
 ## Benchmark

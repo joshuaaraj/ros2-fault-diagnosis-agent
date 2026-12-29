@@ -238,7 +238,7 @@ def test_window_too_short_for_the_maximum_age_is_not_a_violation(run):
     result = run(robot(tf=(links(), found(0))), manifest)
 
     assert result.report['answer']['outcome'] == 'no fault found'
-    assert ('object: a window of 15 s is too short for a maximum age of 20 s; try one of 200 s'
+    assert ('object: a window of 15 s is too short to tell whether it was too old; try one of 200 s'
             in result.out)
 
 
@@ -317,7 +317,7 @@ def test_slow_topic_behind_a_healthy_one_is_a_second_cause(run):
 
     assert causes(result) == [
         ('slow_publisher', '/camera', '/image', 'confirmed'),
-        ('slow_publisher', '/arm', '/joints', 'confirmed')]
+        ('slow_publisher', '/arm', '/joints', 'suspected')]
 
 
 def test_closed_loop_with_nothing_wrong_outside_it_is_unexplained(run):
@@ -362,3 +362,61 @@ def test_only_node_in_a_silent_loop_that_does_not_answer_is_a_suspected_dead_nod
 
     two = run(robot(**silent, responding={'/arm': False, '/planner': False}))
     assert two.report['answer']['outcome'] == "I don't know"
+
+
+def test_second_cause_behind_healthy_topics_is_only_suspected(run):
+    # /grasp keeps its rate, but the camera's fault may have changed what it says.
+    result = run(robot(image=0, joints=0, tf=(links(0), found(0))))
+
+    assert causes(result) == [
+        ('slow_publisher', '/camera', '/image', 'confirmed'),
+        ('slow_publisher', '/arm', '/joints', 'suspected')]
+
+
+def test_stale_frame_behind_an_input_that_stalled_is_only_suspected(run):
+    # /image still meets its minimum on average.
+    stalled = robot(tf=(links(), together(
+        found(end_s=5), found(start_s=7.3))))
+    images = heard(30, end_s=5)
+    images['messages'] += heard(
+        30, start_s=7.3, first=images['messages'][-1][2] + 1)['messages']
+    stalled['topics']['/image'] = images
+    held = stalled['topics']['/tf']
+    objects = [m for m, t in zip(held['messages'], held['transforms']) if t[0][1] == 'object']
+    for number, message in enumerate(objects):
+        message[2] = 5000 + number
+    result = run(stalled)
+
+    assert frame_causes(result) == [('stale_tf', '/detector', 'object', 'suspected')]
+
+
+def test_unlisted_frames_do_not_hide_what_the_tool_missed(run):
+    # Nobody knows who sent `extra`, whose numbers happen to fill the gap.
+    result = run(robot(tf=(
+        links(lost=lambda t: 3 < t < 9), found(), transforms(50, 'extra'))))
+
+    assert check(result, 'link1')['missed'] == 300
+    assert check(result, 'link1')['status'] == 'not_run'
+
+
+def test_frame_that_stopped_until_its_publisher_restarted_is_stale(run):
+    restarted = links(start_s=11, first=1)
+    result = run(robot(tf=(links(end_s=3), restarted, found())))
+
+    assert check(result, 'link1')['over_limit_share'] == pytest.approx(7.5 / 15, abs=0.01)
+    assert frame_causes(result)[0][:3] == ('stale_tf', '/state', 'link1')
+
+
+def test_frame_that_first_came_a_little_late_asks_for_a_longer_window(run):
+    result = run(robot(tf=(links(), found(start_s=1.6))))
+
+    assert ('object: a window of 15 s is too short to tell whether it was too old; '
+            'try one of 17 s') in result.out
+
+
+def test_loop_with_a_second_node_that_does_not_answer_blames_nobody(run):
+    # /planner still published a little, but may have hung since.
+    result = run(robot(grasp=5, joints=0, tf=(links(0), found()),
+                       responding={'/arm': False, '/planner': False}))
+
+    assert result.report['answer']['outcome'] == "I don't know"

@@ -37,6 +37,15 @@ def publishers(recording, topic):
             if (e['kind'], e['topic']) == ('publisher', topic)}
 
 
+def longest_silence(recording, topic):
+    """Return the longest time in the window without a message on a topic, in seconds."""
+    window_ns = recording['window_s'] * 10**9
+    arrived = [min(max(ns - recording['window_start_ns'], 0), window_ns)
+               for ns, *_ in recording['topics'].get(topic, {}).get('messages', [])]
+    times = sorted([0, *arrived, window_ns])
+    return max(b - a for a, b in zip(times, times[1:])) / 1e9
+
+
 def _rate(name, probed, recording):
     window_s = recording['window_s']
     start_ns = recording['window_start_ns']
