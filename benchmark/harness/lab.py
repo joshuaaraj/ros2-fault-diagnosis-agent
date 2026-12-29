@@ -21,7 +21,7 @@ START_S = 30
 SETTLE_S = 30  # from the fault to the recording
 WINDOW_S = 15
 
-# The pipeline's own tests of a healthy launch. Each run starts and removes a container.
+# The pipeline's own tests of a healthy launch. They start and remove their own container.
 HEALTHY_TESTS = [f'test_pipeline.py::{name}' for name in (
     'test_healthy_pipeline_matches_its_manifest', 'test_cycle_count_keeps_rising')]
 
@@ -30,7 +30,7 @@ class LabError(Exception):
     """Docker or the tool can't be used, so a retry is no help."""
 
 
-class SetupFailure(Exception):
+class TrialFailure(Exception):
     """This trial can't be used, but another may work."""
 
 
@@ -60,7 +60,7 @@ class Lab:
             # The width keeps pytest from cutting off the reasons.
             env={**os.environ, 'PIPELINE_IMAGE': self.pipeline_image, 'COLUMNS': '300'})
         if result.returncode == 1:
-            raise SetupFailure('; '.join(
+            raise TrialFailure('; '.join(
                 line for line in result.stdout.splitlines()
                 if line.startswith(('FAILED', 'ERROR'))) or 'its tests failed')
         if result.returncode:
@@ -71,7 +71,7 @@ class Lab:
         with self._pipeline() as name:
             _wait_for_nodes(name)
             if kill and _docker('exec', name, 'pkill', '-9', kill).returncode:
-                raise SetupFailure(f'there was no {kill} to kill')
+                raise TrialFailure(f'there was no {kill} to kill')
             time.sleep(SETTLE_S)
             recording = self._record(name)
             return Observed(recording, _running(name))
@@ -84,17 +84,17 @@ class Lab:
             started = _docker('run', '-d', '--init', '--name', name, '--network', 'none',
                               '--ipc', 'shareable', self.pipeline_image)
             if started.returncode:
-                raise SetupFailure(f'the pipeline did not start: {started.stderr.strip()}')
+                raise TrialFailure(f'the pipeline did not start: {started.stderr.strip()}')
             yield name
         finally:
-            _docker('rm', '-f', name)
+            _remove(name)
 
     def _record(self, pipeline):
         with tempfile.TemporaryDirectory() as folder:
             self._run_tool(
                 ['--network', f'container:{pipeline}', '--ipc', f'container:{pipeline}',
                  '-v', f'{folder}:/work/runs'],
-                ['record', '--window', str(WINDOW_S)], SetupFailure)
+                ['record', '--window', str(WINDOW_S)], TrialFailure)
             (saved,) = Path(folder).glob('recordings/*.json')
             return saved.read_bytes()
 
@@ -124,7 +124,7 @@ class Lab:
             result = _docker('run', '--rm', '--init', '--name', name, *options,
                              self.tool_image, *command)
         finally:
-            _docker('rm', '-f', name)
+            _remove(name)
         if result.returncode:
             raise failure(f'`{command[0]}` failed: {result.stderr.strip()}')
 
@@ -136,7 +136,15 @@ def _docker(*command, timeout_s=120):
     except FileNotFoundError as error:
         raise LabError('docker is not installed') from error
     except subprocess.TimeoutExpired as error:
-        raise SetupFailure(f'`docker {command[0]}` took over {timeout_s} s') from error
+        raise TrialFailure(f'`docker {command[0]}` took over {timeout_s} s') from error
+
+
+def _remove(container):
+    try:
+        _docker('rm', '-f', container)
+    except TrialFailure as failure:
+        # What the container was for is decided already, and this must not change it.
+        print(f'warning: {container} may be left over: {failure}', file=sys.stderr)
 
 
 def _wait_for_nodes(pipeline):
@@ -148,14 +156,14 @@ def _wait_for_nodes(pipeline):
         if not missing:
             return
         if time.monotonic() > deadline:
-            raise SetupFailure(f'not up after {START_S} s: {", ".join(sorted(missing))}')
+            raise TrialFailure(f'not up after {START_S} s: {", ".join(sorted(missing))}')
 
 
 def _running(pipeline):
     """Return the name of every process that runs, seen from outside the container."""
     listed = _docker('top', pipeline, '-eo', 'pid,stat,args')
     if listed.returncode:
-        raise SetupFailure(f'the pipeline stopped: {listed.stderr.strip()}')
+        raise TrialFailure(f'the pipeline stopped: {listed.stderr.strip()}')
     names = set()
     for line in listed.stdout.splitlines()[1:]:
         _, state, *command = line.split()
