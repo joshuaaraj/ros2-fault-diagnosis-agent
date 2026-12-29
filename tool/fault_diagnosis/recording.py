@@ -7,6 +7,9 @@ and disappeared during it. An endpoint's `node` is null if it was never discover
 `responding` says for each of those nodes whether it answered a parameter call just after the
 window. It is null if the node couldn't be asked, such as one without parameter services.
 
+`parameters` holds the parameters of each of those nodes by name, as `value` and `description`. It
+is null for a node that didn't give them in time. A recording may leave it out.
+
 `qos_pairs` holds ROS's own compatibility result for every publisher and subscriber that share a
 topic, so the diagnosis doesn't need ROS to judge them. A pair names its endpoints by `gid`.
 
@@ -43,7 +46,7 @@ def parse_recording(file):
             f'{file.path} has recording format {version!r}; this tool reads {SCHEMA_VERSION}')
     if not (_has_graph(recording) and _has_messages(recording)):
         raise InputError(f'{file.path} is not a complete recording: its nodes, answers, '
-                         'endpoints, QoS pairs, topics or changes are missing or malformed')
+                         'parameters, endpoints, QoS pairs, topics or changes are missing or malformed')
     return recording
 
 
@@ -52,6 +55,7 @@ def _has_graph(recording):
     return (
         isinstance(nodes, list) and all(isinstance(node, str) for node in nodes)
         and _has_answers(recording.get('responding'), nodes)
+        and _has_parameters(recording.get('parameters', {}), nodes)
         and isinstance(endpoints, list)
         and all(_is_endpoint(e) for e in endpoints)
         and _has_pairs(recording.get('qos_pairs'), {e['gid'] for e in endpoints}))
@@ -61,6 +65,14 @@ def _has_answers(responding, nodes):
     return (
         isinstance(responding, dict) and responding.keys() == set(nodes)
         and all(isinstance(answered, (bool, type(None))) for answered in responding.values()))
+
+
+def _has_parameters(by_node, nodes):
+    return (
+        isinstance(by_node, dict) and by_node.keys() <= set(nodes)
+        and all(found is None or isinstance(found, dict)
+                and all(isinstance(p, dict) and 'value' in p for p in found.values())
+                for found in by_node.values()))
 
 
 def _is_endpoint(e):

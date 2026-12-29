@@ -33,8 +33,9 @@ def _parser():
     out.add_argument('--out', type=Path, default=Path('runs'), metavar='FOLDER',
                      help='where recordings and diagnoses are saved (default: runs)')
     manifest = argparse.ArgumentParser(add_help=False)
-    manifest.add_argument('--manifest', type=Path, required=True, metavar='FILE',
-                          help='YAML description of the intended system')
+    manifest.add_argument('--manifest', type=Path, metavar='FILE',
+                          help='YAML description of the intended system; without one, most '
+                               'causes are only suspected')
     window = argparse.ArgumentParser(add_help=False)
     window.add_argument('--window', type=_seconds, default=15.0, metavar='SECONDS',
                         help='how long to observe after discovery (default: 15)')
@@ -61,9 +62,11 @@ def _seconds(text):
 
 def _run(arguments):
     # Fail on a bad manifest now, not after the recording.
-    manifest = parse_manifest(read_input(arguments.manifest))
-    types = dict.fromkeys(TF_TOPICS if manifest['frames'] else (), TF_TYPE)
-    types |= {topic: expected.get('type') for topic, expected in manifest['topics'].items()}
+    types = {}
+    if arguments.manifest:
+        manifest = parse_manifest(read_input(arguments.manifest))
+        types = dict.fromkeys(TF_TOPICS if manifest['frames'] else (), TF_TYPE)
+        types |= {topic: expected.get('type') for topic, expected in manifest['topics'].items()}
     _diagnose(_record(arguments, types), arguments)
 
 
@@ -85,7 +88,9 @@ def _record(arguments, intended_types=None):
 
 
 def _diagnose(recording_path, arguments):
-    report = build_report(read_input(recording_path), read_input(arguments.manifest))
+    recording = read_input(recording_path)
+    manifest = read_input(arguments.manifest) if arguments.manifest else None
+    report = build_report(recording, manifest)
     path = arguments.out / 'diagnoses' / report['report_id'] / 'report.json'
     write_json(path, report)
     # Print what was saved, so the two can't differ.

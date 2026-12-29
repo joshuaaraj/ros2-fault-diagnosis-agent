@@ -34,7 +34,7 @@ def parse_manifest(file):
     Return the manifest in an InputFile, or raise InputError.
 
     The result always has `nodes`, `topics` and `frames`. Inside a topic or frame, a field that
-    was left out is absent.
+    was left out is absent. `given` tells it from what is expected without a manifest.
     """
     try:
         return _manifest(yaml.load(file.content, _Loader))
@@ -52,7 +52,7 @@ def _manifest(data):
         'nodes': _names, 'topics': _topics, 'frames': _frames})
     if 'nodes' in data:
         _check_nodes_are_listed(data)
-    return {'nodes': [], 'topics': {}, 'frames': [], **data}
+    return {'given': True, 'nodes': [], 'topics': {}, 'frames': [], **data}
 
 
 def _topics(value, where):

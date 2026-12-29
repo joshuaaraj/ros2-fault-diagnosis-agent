@@ -19,12 +19,16 @@ topics:
 """
 
 
+# What the recorder stores for an endpoint without a deadline.
+NO_DEADLINE = 2**63 - 1
+
+
 def endpoint(kind, node, topic='/chatter', *, type='std_msgs/msg/String',
-             reliability='reliable', durability='volatile'):
+             reliability='reliable', durability='volatile', deadline_ns=NO_DEADLINE):
     return {
         'kind': kind, 'node': node, 'topic': topic, 'type': type,
         'gid': f'{kind}{node}{topic}'.encode().hex(),
-        'qos': {'reliability': reliability, 'durability': durability},
+        'qos': {'reliability': reliability, 'durability': durability, 'deadline_ns': deadline_ns},
     }
 
 
@@ -126,17 +130,22 @@ def causes(result):
 
 @pytest.fixture
 def run(tmp_path, capsys):
-    """Run the `diagnose` command and return its exit code, output and saved report."""
+    """
+    Run the `diagnose` command and return its exit code, output and saved report.
+
+    It gets no manifest if that is None.
+    """
     def run(recording, manifest=MANIFEST):
         recording_path = tmp_path / 'recording.json'
         recording_path.write_text(
             recording if isinstance(recording, str) else json.dumps(recording))
         manifest_path = tmp_path / 'manifest.yaml'
-        manifest_path.write_text(manifest)
+        if manifest is not None:
+            manifest_path.write_text(manifest)
         out = tmp_path / 'runs'
         before = set(out.glob('diagnoses/*'))
-        code = main(['diagnose', str(recording_path),
-                     '--manifest', str(manifest_path), '--out', str(out)])
+        code = main(['diagnose', str(recording_path), '--out', str(out),
+                     *(['--manifest', str(manifest_path)] if manifest is not None else [])])
         printed = capsys.readouterr()
         folders = set(out.glob('diagnoses/*')) - before
         report = None

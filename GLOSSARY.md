@@ -21,8 +21,16 @@ An optional, hand-written description of the intended system: its expected nodes
 _Avoid_: Config, baseline
 
 **Violation**:
-A failed check: a measured departure from the manifest, or an incompatibility the graph proves by itself. It can be explained as a root cause or a symptom, but the measurement stands either way.
+A failed check: a measured departure from the manifest, or an incompatibility the graph proves by itself. Without a manifest, it can also be a departure from what the system seems to intend, and is then only suspected. It can be explained as a root cause or a symptom, but the measurement stands either way.
 _Avoid_: Alert, anomaly, fault
+
+**Observation**:
+A confirmed fact about a system without a manifest, such as a topic's rate or a node that left. Nothing says whether it is intended, so it is not a violation and names no cause.
+_Avoid_: Finding, note, violation
+
+**Orphan**:
+A publisher on a topic that nobody subscribes to, or a subscriber on one that nobody publishes. The tool's own nodes don't count.
+_Avoid_: Unconnected, dangling
 
 **Confirmed**:
 Said of a finding that the evidence proves. It covers only what is visible, such as "the expected node is absent", not the hidden reason behind it. A confirmed fault can still be a symptom of another fault.

@@ -216,6 +216,7 @@ def test_paused_camera_is_a_suspected_dead_node(target):
     assert '/camera_driver does not answer parameter calls' in out
 
     assert recording['responding'] == {node: node != '/camera_driver' for node in NODES}
+    assert [node for node in NODES if recording['parameters'][node] is None] == ['/camera_driver']
     _, report = target.latest('diagnoses/*/report.json')
     (cause,) = report['answer']['root_causes']
     assert (cause['fault_type'], cause['location'], cause['label']) == (
@@ -407,3 +408,66 @@ def test_bad_manifest_stops_before_recording(target, tmp_path):
     assert code == 2 and out == ''
     assert 'nodez' in err
     assert not (tmp_path / 'recordings').exists()
+
+
+def diagnose_without_a_manifest(target):
+    code, out, err = target.run_tool('run')
+    assert code == 0, err
+    _, report = target.latest('diagnoses/*/report.json')
+    assert report['manifest'] is None
+    return out, report
+
+
+def test_healthy_pipeline_without_a_manifest_has_no_fault(target):
+    out, report = diagnose_without_a_manifest(target)
+    assert out.startswith('No fault found.'), out
+    assert '/camera/image is published at 30' in out or '/camera/image is published at 29' in out
+
+    _, recording = target.latest('recordings/*.json')
+    parameters = recording['parameters']
+    assert set(parameters) == set(NODES)
+    assert parameters['/camera_driver']['frame_rate']['value'] == 30.0
+    assert parameters['/arm_controller']['publish_rate']['value'] == 50.0
+    assert parameters['/object_detector']['use_sim_time']['value'] is False
+    # The pipeline sets no deadline, so nothing but the parameters states a target.
+    assert {m['topic'] for m in report['measurements'] if m['check'] == 'min_rate'} == {
+        '/camera/image', '/joint_states'}
+
+
+@launched_with('object_detector_args:='
+               '-p qos_overrides./camera/image.subscription.reliability:=reliable')
+def test_qos_mismatch_without_a_manifest_names_both_sides(target):
+    out, report = diagnose_without_a_manifest(target)
+    (cause,) = report['answer']['root_causes']
+    assert (cause['fault_type'], cause['location'], cause['topic'], cause['label']) == (
+        'qos_mismatch', ['/camera_driver', '/object_detector'], '/camera/image', 'confirmed'), out
+
+
+@launched_with('object_detector_args:=-r /camera/image:=/other/image')
+def test_wrong_remap_without_a_manifest_is_suspected(target):
+    out, report = diagnose_without_a_manifest(target)
+    (cause,) = report['answer']['root_causes']
+    assert (cause['fault_type'], cause['location'], cause['topic'], cause['label']) == (
+        'wrong_remap', '/object_detector', '/camera/image', 'suspected'), out
+
+
+def test_node_killed_during_the_window_is_seen_to_leave(target):
+    tool = target.start_tool('run', '--window', '15')
+    tool.wait_until_it_says('Observing')
+    # Asked to stop, it says goodbye, so it leaves the graph at once.
+    target.exec('pkill', '-INT', 'camera_driver', check=True)
+    code, out, err = tool.finish()
+    assert code == 0, err
+    assert '/camera_driver left the ROS graph' in out
+    _, report = target.latest('diagnoses/*/report.json')
+    assert [(c['fault_type'], c['location'], c['label'])
+            for c in report['answer']['root_causes']] == [
+        ('dead_node', '/camera_driver', 'suspected')], out
+
+
+def test_unshared_ipc_without_a_manifest_could_not_be_checked(target):
+    code, out, err = target.run_tool('run', share_ipc=False)
+    assert code == 0, err
+    assert out.startswith("Couldn't check the system: no messages received."), out
+    _, report = target.latest('diagnoses/*/report.json')
+    assert report['answer']['outcome'] == 'no fault found, but checks incomplete'

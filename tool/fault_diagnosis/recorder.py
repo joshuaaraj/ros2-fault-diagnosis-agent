@@ -1,17 +1,17 @@
 """
 Watches a running ROS 2 system for one window. Needs ROS, as does the probe it uses.
 
-It only reads the graph, listens, and asks each node for the names of its parameters, to see
-whether it answers. It publishes nothing and offers no services.
+It only reads the graph, listens, and asks each node for its parameters, which also shows whether
+it answers. It publishes nothing and offers no services.
 """
 import time
 from collections import Counter
 
 import rclpy
-from rcl_interfaces.srv import ListParameters
+from rcl_interfaces.srv import DescribeParameters, GetParameters, ListParameters
 from rclpy.context import Context
 from rclpy.node import Node, NodeNameNonExistentError
-from rclpy.parameter import Parameter
+from rclpy.parameter import Parameter, parameter_value_to_python
 from rclpy.qos import QoSCompatibility, qos_check_compatible
 from rclpy.signals import SignalHandlerOptions
 
@@ -40,8 +40,9 @@ POLL_S = 0.1
 # the messages on either side show whether any were missed at its edges.
 MARGIN_S = 1.0
 
-# How long a node may take to answer. A healthy one needs a few milliseconds.
+# How long a node may take to answer all of the calls. A healthy one needs a few milliseconds.
 ANSWER_S = 2.0
+LIST_SERVICE = 'list_parameters'
 
 # The remapping in `_create_node` also applies to subscriptions.
 UNAVAILABLE = {'/parameter_events': 'this tool cannot listen to it'}
@@ -67,7 +68,7 @@ def record(window_s, intended_types, on_window_open):
             window_start_ns = time.time_ns()
             graph, qos_pairs, changes = _observe(node, probe, window_s, on_window_open)
             probe.listen(time.monotonic() + MARGIN_S)
-            responding = _who_answers(node, graph['nodes'])
+            responding, parameters = _ask(node, graph['nodes'])
         finally:
             node.destroy_node()
     finally:
@@ -81,6 +82,7 @@ def record(window_s, intended_types, on_window_open):
         'discovery': discovery,
         **graph,
         'responding': responding,
+        'parameters': parameters,
         'qos_pairs': qos_pairs,
         'topics': probe.topics,
         'probe_stopped': _stop(probe.stopped, window_start_ns),
@@ -138,36 +140,89 @@ def _observe(node, probe, window_s, on_window_open):
     return graph, _qos_pairs(graph['endpoints'], profiles), changes
 
 
-def _who_answers(node, names):
+def _ask(node, names):
     """
-    Return whether each node answers a parameter call, or None if it couldn't be asked.
+    Return whether each node answers a parameter call, or None if it couldn't be asked, and the
+    parameters of each, or None if they didn't come in time.
 
     All are asked at the same time, so that several hung nodes take no longer than one.
     """
-    answered = dict.fromkeys(names)
     # Two nodes with the same name share one service, so an answer could come from either.
-    clients = {
-        name: node.create_client(ListParameters, _list_service(name))
-        for name, count in Counter(names).items()
+    questions = {
+        name: _Questions(node, name) for name, count in Counter(names).items()
         if count == 1 and _has_parameter_services(node, name)}
     end = time.monotonic() + ANSWER_S
-    while time.monotonic() < end and not all(answered[name] for name in clients):
-        for name, client in clients.items():
-            if answered[name] is None:
-                if client.service_is_ready():
-                    client.call_async(ListParameters.Request())
-                    answered[name] = False
-            elif not answered[name]:
-                # Without an executor, which would also take the messages meant for the probe.
-                with client.handle:
-                    header, _ = client.handle.take_response(ListParameters.Response)
-                answered[name] = header is not None
+    while time.monotonic() < end and any(q.parameters is None for q in questions.values()):
+        for asked in questions.values():
+            asked.proceed()
         time.sleep(FETCH_S)
-    return answered
+    return (
+        {name: questions[name].answered if name in questions else None for name in names},
+        {name: questions[name].parameters if name in questions else None for name in names})
 
 
-def _list_service(name):
-    return f'{name}/list_parameters'
+class _Questions:
+    """Asks one node for its parameters: first their names, then their values and descriptions."""
+
+    def __init__(self, node, name):
+        self.answered = None
+        self.parameters = None
+        self._list, self._get, self._describe = (
+            node.create_client(type_, f'{name}/{service}') for type_, service in (
+                (ListParameters, LIST_SERVICE), (GetParameters, 'get_parameters'),
+                (DescribeParameters, 'describe_parameters')))
+        self._waiting = [(self._list, ListParameters.Request())]
+        self._asked = []
+        self._answers = {}
+
+    def proceed(self):
+        """Ask what can be asked by now, and take the answers that have come."""
+        if self.parameters is not None:
+            return
+        for client, request in list(self._waiting):
+            if client.service_is_ready():
+                client.call_async(request)
+                self._waiting.remove((client, request))
+                self._asked.append(client)
+                self.answered = bool(self.answered)
+        for client in list(self._asked):
+            # Without an executor, which would also take the messages meant for the probe.
+            with client.handle:
+                header, answer = client.handle.take_response(client.srv_type.Response)
+            if header is not None:
+                self._asked.remove(client)
+                self._answers[client] = answer
+                self.answered = True
+                if client is self._list:
+                    self._ask_about(answer.result.names)
+        if not self._waiting and not self._asked and self._list in self._answers:
+            self.parameters = self._combined()
+
+    def _ask_about(self, names):
+        if names:
+            self._waiting += [(self._get, GetParameters.Request(names=names)),
+                              (self._describe, DescribeParameters.Request(names=names))]
+
+    def _combined(self):
+        names = self._answers[self._list].result.names
+        if not names:
+            return {}
+        values = self._answers[self._get].values
+        descriptors = self._answers[self._describe].descriptors
+        # A node leaves everything out if it can't give one of them.
+        values = values if len(values) == len(names) else [None] * len(names)
+        descriptors = descriptors if len(descriptors) == len(names) else [None] * len(names)
+        return {
+            name: {'value': value and _plain(parameter_value_to_python(value)),
+                   'description': descriptor.description if descriptor else ''}
+            for name, value, descriptor in zip(names, values, descriptors)}
+
+
+def _plain(value):
+    """Return a parameter's value in a form that JSON can hold."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    return [item[0] if isinstance(item, bytes) else item for item in value]
 
 
 def _has_parameter_services(node, name):
@@ -176,7 +231,7 @@ def _has_parameter_services(node, name):
         services = node.get_service_names_and_types_by_node(base, namespace or '/')
     except NodeNameNonExistentError:
         return False
-    return _list_service(name) in dict(services)
+    return f'{name}/{LIST_SERVICE}' in dict(services)
 
 
 def _changes(old, new, t_s):
