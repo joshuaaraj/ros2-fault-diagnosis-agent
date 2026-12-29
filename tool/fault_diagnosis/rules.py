@@ -34,7 +34,7 @@ def apply_rules(measurements, links, unobserved=False):
                 'label': 'suspected' if doubted else label(cause, measurements),
                 'should_recover': [m['id'] for m, _ in symptoms],
                 # The missing manifest entries that would show whether this is the cause.
-                'settled_by': _settled_by(cause['evidence'], measurements),
+                'settled_by': settled_by(cause['evidence'], measurements),
             })
             dismissed += [{'measurement': m['id'], 'reason': reason} for m, reason in symptoms]
     for cause in causes:
@@ -80,7 +80,8 @@ def _maybe_on_a_wrong_topic(failed):
     return found
 
 
-def _settled_by(evidence, measurements):
+def settled_by(evidence, measurements):
+    """Return the missing manifest entries that would settle the cited violations."""
     return list(dict.fromkeys(entry for m in measurements if m['id'] in evidence
                               for entry in m.get('settled_by', ())))
 
@@ -433,3 +434,26 @@ def label(cause, measurements):
     """Return 'confirmed' only if every check in the evidence proves its fault by itself."""
     proven = {m['id'] for m in measurements if m['proves']}
     return 'confirmed' if proven.issuperset(cause['evidence']) else 'suspected'
+
+
+def label_claim(claim, evidence, measurements, links):
+    """
+    Label a fault that was not found by the rules, by the same standard as theirs.
+
+    `claim` is a fault, and `evidence` holds the IDs that are cited for it.
+    """
+    cited = [m for m in measurements if m['id'] in evidence]
+    if claim['fault_type'] == 'slow_publisher' and not claim['topic']:
+        # Several outputs of one node, each of which must prove that the node is slow.
+        proofs = [m for m in _outputs(cited)
+                  if m['status'] == 'failed' and m['node'] == claim['location']]
+        proven = (all(m['proves'] and _sent_too_rarely(m) for m in proofs)
+                  and any(m['check'] == 'min_rate' for m in proofs))
+    else:
+        proofs = [m for m in cited if m['proves'] == claim]
+        proven = bool(proofs)
+    failed = [m for m in measurements if m['status'] == 'failed']
+    doubted = _may_have_a_cause(
+        [m['id'] for m in proofs], _disturbed(failed, links, frozenset()),
+        _disturbed(failed, links, _healthy(measurements)))
+    return 'confirmed' if proven and not doubted else 'suspected'

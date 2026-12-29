@@ -52,6 +52,14 @@ def write_json(path, value, indent=2):
     _match_owner(path)
 
 
+def write_json_lines(path, values):
+    """Write a new file with one value on each line."""
+    make_folder(path.parent)
+    with open(path, 'x', encoding='utf-8') as file:
+        file.writelines(json.dumps(value) + '\n' for value in values)
+    _match_owner(path)
+
+
 def _match_owner(path):
     # The recorder's container runs as root, but its output belongs to whoever owns the
     # mounted folder.

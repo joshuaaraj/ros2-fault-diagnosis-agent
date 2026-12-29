@@ -19,6 +19,7 @@ It waits 3 to 10 s for discovery, says `Observing...` on stderr, observes for 15
 ```text
 runs/recordings/<id>.json              # everything it observed
 runs/diagnoses/<id>/report.json        # the diagnosis; the printed report shows nothing else
+runs/diagnoses/<id>/transcript.jsonl   # the conversation, if an LLM diagnosed
 ```
 
 To see it find a fault, kill the camera, wait about 20 s for it to leave the ROS graph, and run the same command again:
@@ -65,6 +66,33 @@ Each suspected cause names the manifest entry that would settle it, in `settled_
 pip install ./tool
 fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.yaml
 ```
+
+## Diagnose with a local LLM
+
+By default, the rules diagnose, and no model or GPU is needed. With `--variant LLM-only`, a local model does it instead, through [Ollama](https://ollama.com):
+
+```sh
+ollama pull qwen3.5:9b
+fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.yaml --variant LLM-only
+```
+
+`run` takes the same options, but its container shares the demo pipeline's network, which can't reach Ollama. So for the demo, record in the container and diagnose outside it, as above.
+
+- `--model` chooses another model that can call tools, `--ollama-url` another address, and `--seed` repeats a seed. The seed is random otherwise, and is saved.
+- `qwen3.5:9b` is pinned to one build, so that results stay comparable. Another build is an error, which says how to use it anyway. Other models aren't pinned, but their build is saved.
+- The temperature is the one the model ships with. The presence penalty is 0, thinking is off and the context is 32k tokens.
+
+**What the model gets:** the manifest, every measurement with its ID, and the checks that couldn't be run. It isn't told which measurements are violations, nor what the rules make of them. It can look up nodes, topics and frames in the same recording, and nothing else: it has no shell, files or web access. A long result is cut to about 1,000 tokens and says what was left out.
+
+**Without a manifest** it works too. The model is then told that nobody stated the intent, gets what the tool [expects instead](#without-a-manifest), and gets the observations, apart from the frame ages, which are among the measurements anyway. It names one side of a QoS mismatch, which is only suspected, as nothing says which side is wrong; the mismatch itself is still printed as confirmed. For a dead node that was never seen, it can give the topic that lacks a publisher instead of a name.
+
+**What is checked:** only the form of its answer. The fault type must be a known one, the names must exist, the cited evidence must have been shown to it, and each cause must explain at least one violation. Otherwise it is told what is wrong and can try again. Whether its reasoning is right is not checked, so the report quotes it as "not checked". If it calls something a violation that passed its check, or leaves out one that failed, it isn't corrected, as that would give the checks' result away. The report lists the failed checks that it didn't mention.
+
+**Confirmed or suspected** is decided by the tool, not the model. A cause is confirmed only if a measurement that the model cites proves that very fault, by the same standard as for the rules.
+
+**No answer:** the model has 12 turns and 5 minutes. If it submits nothing by then, or fails, the outcome is "no answer". The report is saved all the same, and the exit code is 0. A model that can't be used at all, for example because Ollama isn't running, is an error with exit code 2, before anything is recorded.
+
+`report.json` has the lookups under `evidence`, and the model, build, seed, settings, turns, tokens, time and reason for stopping under `llm`, with the calls that failed and the submissions under `other_calls`. `rules_answer` is null. `transcript.jsonl` beside it holds the whole conversation, one message on each line, after a first line with the tools that the model was given.
 
 ## Manifest
 
@@ -166,12 +194,14 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
 
 `recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`. It also holds the value and description of every node's parameters, so look through it before you share it. The rest reads only a recording and a manifest.
 
+For LLM-only, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. `ollama.py` is the only adapter to a model, which `cli.py` creates; `llm.py` describes what another provider's adapter must do.
+
 The tool never imports from `benchmark/`, and its image doesn't contain it.
 
 ## Test it
 
 ```sh
 pip install './tool[test]'
-pytest tool/tests                # the core; no ROS or Docker
+pytest tool/tests                # the core; no ROS, Docker or model
 pytest -n 2 tool/live_tests      # real containers; build both images first
 ```

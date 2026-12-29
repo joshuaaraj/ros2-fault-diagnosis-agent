@@ -204,7 +204,7 @@ def _qos_pairs(recording, manifest):
 
 def _incompatible(pair, publisher, subscriber, manifest):
     topic = publisher['topic']
-    listed = _listed_nodes(manifest)
+    listed = listed_nodes(manifest)
     measurements = []
     for setting, (weak, strong) in QOS_SETTINGS.items():
         if (publisher['qos'][setting], subscriber['qos'][setting]) != (weak, strong):
@@ -328,7 +328,7 @@ def _min_rates(recording, manifest, rates, signs_of_life):
 def _frames(recording, manifest, signs_of_life):
     """Judge the age of every listed frame, or only its arrival if it has no maximum age."""
     listed = [f for f in manifest['frames'] if 'child' in f]
-    owners = _owners(manifest)
+    owners = frame_owners(manifest)
     heard, recent = heard_frames(recording), recently_heard(recording)
     # Simulated time can also come from a node that was there for only part of the window.
     links = find_links({**recording, 'endpoints': seen_endpoints(recording)}, manifest)
@@ -433,7 +433,7 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
             age[part] for part in ('over_limit_share', 'missed_share', 'unseen_share')
             ) <= ALLOWED_SHARE:
         return 'passed', None
-    problem = _hearing_problem(topic, recording)
+    problem = hearing_problem(topic, recording)
     if problem:
         return 'not_run', problem
     if arrived and age['over_limit_share'] + age['missed_share'] > ALLOWED_SHARE:
@@ -447,7 +447,7 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
     return 'failed', None
 
 
-def _hearing_problem(topic, recording):
+def hearing_problem(topic, recording):
     """Return why this tool may not have heard all that was sent on a TF topic, or None."""
     probed = recording['topics'].get(topic)
     if probed and probed['problem']:
@@ -490,7 +490,8 @@ def _prove_faults(outputs, links, recording):
             m['proves'] = fault('stale_tf', m['node'], frame=m['frame'])
 
 
-def _owners(manifest):
+def frame_owners(manifest):
+    """Map each frame to the node that is meant to publish it, if the manifest says."""
     return {f['child']: f['publisher'] for f in manifest['frames']
             if 'child' in f and 'publisher' in f}
 
@@ -611,7 +612,7 @@ def _answers_reason(recording, topic, quiet):
 
 def _signs_of_life(recording, manifest, rates):
     """Return the nodes that sent a message in the window, as far as graph and manifest show."""
-    owners = _owners(manifest)
+    owners = frame_owners(manifest)
     alive = {owners[child] for child in recently_heard(recording) if child in owners}
     for topic, rate in rates.items():
         users = {e['node'] for e in publishers(recording, topic).values()}
@@ -633,7 +634,7 @@ def _named(endpoint):
     return endpoint['node'] or f'an undiscovered {endpoint["kind"]}'
 
 
-def _listed_nodes(manifest):
+def listed_nodes(manifest):
     """Return every node that the manifest names."""
     return set(manifest['nodes']) | {node for _, node, _ in _expected_endpoints(manifest)}
 
