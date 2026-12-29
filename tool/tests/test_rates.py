@@ -115,6 +115,26 @@ def test_node_that_publishes_but_does_not_answer_is_not_dead(run):
     assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
 
 
+def test_node_with_two_publishers_on_another_topic_was_heard_and_is_not_dead(run):
+    two = [dict(endpoint('publisher', '/talker', '/other'), gid=gid) for gid in ('01', '02')]
+    result = run(recording(endpoints=[PUBLISHER, SUBSCRIBER, *two],
+                           topics={'/chatter': heard(0), '/other': heard(10)},
+                           responding={'/talker': False}))
+
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'suspected')]
+
+
+def test_messages_that_may_come_from_a_node_that_left_are_no_sign_of_life(run):
+    other = endpoint('publisher', '/talker', '/other')
+    gone = {'t_s': 5.0, 'change': 'disappeared',
+            'endpoint': endpoint('publisher', '/gone', '/other')}
+    result = run(recording(endpoints=[PUBLISHER, SUBSCRIBER, other], changes=[gone],
+                           topics={'/chatter': heard(0), '/other': heard(10, end_s=5)},
+                           responding={'/talker': False}))
+
+    assert causes(result) == [('dead_node', '/talker', None, 'suspected')]
+
+
 def test_slow_node_that_does_not_answer_is_only_suspected(run):
     # It may have hung in the middle of the window.
     result = run(recording(topics={'/chatter': heard(10, end_s=5)}, responding={'/talker': False}))

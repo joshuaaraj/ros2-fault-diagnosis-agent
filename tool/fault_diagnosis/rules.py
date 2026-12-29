@@ -9,7 +9,7 @@ def apply_rules(measurements, links):
     disturbed = _disturbed(failed, links)
     downstream = _without_loops(disturbed)
     causes, dismissed = [], []
-    for find in (_absent_nodes, _wrong_topics, _qos_mismatches, _hung_nodes,
+    for find in (_absent_nodes, _wrong_topics, _qos_mismatches, _unresponsive_nodes,
                  _slow_publishers):
         handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
         # What another violation may have caused can't be a cause of its own.
@@ -131,12 +131,12 @@ def _qos_mismatches(failed):
             and m['setting'] in settings]
 
 
-def _hung_nodes(failed):
-    silenced = {}
+def _unresponsive_nodes(failed):
+    by_node = {}
     for m in _of('min_rate', failed):
-        if m['hung']:
-            silenced.setdefault(m['node'], []).append(m)
-    for node, evidence in silenced.items():
+        if m['unresponsive']:
+            by_node.setdefault(m['node'], []).append(m)
+    for node, evidence in by_node.items():
         advice = (f'check whether {node} is stuck, for example in a callback; a node that is only '
                   'busy, or never spins, does not answer either')
         yield _cause('dead_node', node, None, evidence, advice), []

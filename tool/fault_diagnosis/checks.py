@@ -247,8 +247,9 @@ def _min_rates(recording, manifest):
             'silent': quiet,
             # Whether the node answered a parameter call, or None if it couldn't be asked.
             'responding': responding,
-            # Whether the node gives no sign of life at all. It may still only be busy.
-            'hung': quiet and responding is False and not _heard_from(node, recording, rates),
+            # Whether the node neither published anything nor answered. It may only be busy.
+            'unresponsive': (quiet and responding is False
+                             and not _heard_from(node, recording, rates)),
             'manifest_entry': f'topics.{topic}.min_rate_hz: {expected["min_rate_hz"]:g}',
             'reason': reason,
             'label': None,
@@ -260,7 +261,7 @@ def _min_rates(recording, manifest):
         m['label'] = 'confirmed'
         # The node may have stopped responding, and a slow input could be the reason. Messages
         # show that a node which couldn't be asked was responding; silence doesn't.
-        responsive = m['responding'] or m['responding'] is None and not m['silent']
+        responsive = m['responding'] or (m['responding'] is None and not m['silent'])
         if (m['node'] and responsive and _publisher_stayed(recording, m['topic'])
                 and clearly_met.issuperset(inputs(links, m['node']))):
             m['proves'] = fault('slow_publisher', m['node'], m['topic'])
@@ -353,15 +354,16 @@ def _only_publisher(recording, topic):
 
 
 def _heard_from(node, recording, rates):
-    """Whether a message in the window certainly came from this node."""
-    return any(rate['received'] and _only_publisher(recording, topic) == node
+    """Whether a message in the window came from this node, as far as the graph shows."""
+    return any(rate['received']
+               and {e['node'] for e in publishers(recording, topic).values()} == {node}
                for topic, rate in rates.items())
 
 
 def _publisher_stayed(recording, topic):
     """Whether the publishers of a topic were the same all through the window."""
     changed = {c['endpoint']['gid'] for c in recording['changes'] if 'endpoint' in c}
-    return not changed & publishers(recording, topic)
+    return not changed & publishers(recording, topic).keys()
 
 
 def _ros_says(pair, publisher, subscriber):

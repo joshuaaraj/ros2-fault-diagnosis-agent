@@ -66,7 +66,7 @@ def record(window_s, intended_types):
             window_start_ns = time.time_ns()
             graph, qos_pairs, changes = _observe(node, probe, window_s)
             probe.listen(time.monotonic() + MARGIN_S)
-            responding = _ask(node, graph['nodes'])
+            responding = _who_answers(node, graph['nodes'])
         finally:
             node.destroy_node()
     finally:
@@ -128,7 +128,7 @@ def _observe(node, probe, window_s):
     return graph, _qos_pairs(graph['endpoints'], profiles), changes
 
 
-def _ask(node, names):
+def _who_answers(node, names):
     """
     Return whether each node answers a parameter call, or None if it couldn't be asked.
 
@@ -137,7 +137,7 @@ def _ask(node, names):
     answered = dict.fromkeys(names)
     # Two nodes with the same name share one service, so an answer could come from either.
     clients = {
-        name: node.create_client(ListParameters, f'{name}/list_parameters')
+        name: node.create_client(ListParameters, _list_service(name))
         for name, count in Counter(names).items()
         if count == 1 and _has_parameter_services(node, name)}
     end = time.monotonic() + ANSWER_S
@@ -156,13 +156,17 @@ def _ask(node, names):
     return answered
 
 
+def _list_service(name):
+    return f'{name}/list_parameters'
+
+
 def _has_parameter_services(node, name):
     namespace, _, base = name.rpartition('/')
     try:
         services = node.get_service_names_and_types_by_node(base, namespace or '/')
     except NodeNameNonExistentError:
         return False
-    return f'{name}/list_parameters' in dict(services)
+    return _list_service(name) in dict(services)
 
 
 def _changes(old, new, t_s):

@@ -31,9 +31,9 @@ def silent(name):
 
 
 def publishers(recording, topic):
-    """Return the gids of every publisher that a topic had at any time during the window."""
+    """Return every publisher that a topic had at any time during the window, by gid."""
     changed = [c['endpoint'] for c in recording['changes'] if 'endpoint' in c]
-    return {e['gid'] for e in recording['endpoints'] + changed
+    return {e['gid']: e for e in recording['endpoints'] + changed
             if (e['kind'], e['topic']) == ('publisher', topic)}
 
 

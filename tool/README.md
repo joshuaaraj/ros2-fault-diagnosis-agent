@@ -85,7 +85,7 @@ If a topic is too slow and another violation is upstream of it, the slow topic i
 - **A running node that publishes nothing** may have hung. Just after the window, the tool asks every node for the names of its parameters, and gives it 2 s to answer:
   - A node that answers is a slow publisher, confirmed by the same rule as above.
   - A node that doesn't answer, and from which no message was heard on any topic, is a dead node. This is always suspected: a node that is only busy, or that never spins, doesn't answer either.
-  - A node that couldn't be asked is a suspected slow publisher. It has no parameter services, or shares its name with another node.
+  - A node that couldn't be asked is a suspected slow publisher. Usually it has no parameter services, or shares its name with another node.
 - A node that publishes too slowly and doesn't answer is a suspected slow publisher: it may have hung during the window. Not answering is never a fault by itself.
 - A node whose whole process is stopped also leaves the ROS graph after about 20 s, and never appears in it if the tool starts later. It is then absent, which confirms the dead node.
 - In a loop, two slow topics can each have slowed the other. Then neither is blamed.
