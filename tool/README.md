@@ -83,7 +83,7 @@ A frame's age is the time since the stamp of its newest transform. A moving fram
 - **A static frame** has no maximum age and only has to arrive. If it doesn't, although its publisher runs, that is reported as unexplained.
 - **The tool can miss transforms** if it is overloaded. ROS doesn't say which publisher sent a message, so the tool counts them for each child frame on its own, from the sequence numbers. Each missed one may have kept the frame fresh for its maximum age. If that decides the result, the frame is listed under "Not checked".
 - **The window** should be at least 10 times the maximum age. In a shorter one, a frame can be listed under "Not checked", with a `--window` to try.
-- **A wrong parent** is a violation of its own, for a moving or a static frame. Every parent that the frame arrived under must be the manifest's `parent`, so arriving under that one and another is a violation too. A leading slash doesn't matter.
+- **A wrong parent** is a violation of its own, for a moving or a static frame. Every parent that the frame arrived under must be the manifest's `parent`, so arriving under that one and another is a violation too. A leading slash doesn't matter. Transforms that the tool received shortly before or after the window count too.
   - It is always unexplained: no known fault gives a frame another parent, and ROS doesn't say which node sent a transform. It is neither a symptom of another violation nor the cause of one.
   - The frame's age is measured whatever its parent. A frame that never arrived gets no parent check.
 - Simulated time isn't recognised yet, so every moving frame then looks far too old.

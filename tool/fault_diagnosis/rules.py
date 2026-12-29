@@ -3,6 +3,7 @@ from fault_diagnosis import dataflow
 from fault_diagnosis.checks import fault
 
 
+# Whether a frame is fresh or arrives at all. Its parent is a check of another kind.
 FRAME_CHECKS = ('max_age', 'frame_arrives')
 
 

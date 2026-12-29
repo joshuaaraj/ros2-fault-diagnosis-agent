@@ -335,11 +335,12 @@ def _parents(recording, manifest):
         if parent is None or child not in received:
             continue
         found = received[child]
+        status = 'passed' if found == [parent] else 'failed'
         names = [name or '(no name)' for name in found]
         reason = f'{child} arrived under the parent{"s" if len(found) > 1 else ""} '
         reason += ' and '.join(names)
-        if found != [parent]:
-            reason += f', not {"only " if parent in found else ""}{parent}'
+        if status == 'failed':
+            reason += f', not only {parent}' if parent in found else f', not {parent}'
         measurements.append({
             'check': 'frame_parent',
             # ROS doesn't say which node sent a transform, so it need not be the intended one.
@@ -347,12 +348,12 @@ def _parents(recording, manifest):
             'topic': frame_topic(expected),
             'frame': child,
             'parents': found,
-            'status': 'passed' if found == [parent] else 'failed',
+            'status': status,
             'value': ', '.join(names),
             'limit': parent,
             'manifest_entry': f'frames: {child} (parent: {parent})',
             'reason': reason,
-            'label': None if found == [parent] else 'confirmed',
+            'label': 'confirmed' if status == 'failed' else None,
             'proves': None,
         })
     return measurements

@@ -1,5 +1,6 @@
 """
-How old each listed frame was during the window, from the transforms that the probe heard.
+How old each listed frame was during the window, and which parents it had, from the transforms
+that the probe heard.
 
 A frame's age is the time since the stamp of its newest transform. The tool may have missed newer
 ones, which the publisher's sequence numbers show. ROS doesn't say which publisher sent a message,
