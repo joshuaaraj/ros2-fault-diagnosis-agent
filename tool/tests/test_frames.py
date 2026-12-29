@@ -62,7 +62,8 @@ def frame_causes(result):
 
 
 def check(result, frame):
-    (found,) = [m for m in result.report['measurements'] if m.get('frame') == frame]
+    (found,) = [m for m in result.report['measurements']
+                if m.get('frame') == frame and m['check'] != 'frame_parent']
     return found
 
 
@@ -76,7 +77,7 @@ def test_fresh_frames_are_no_fault(run):
 
     assert result.report['answer']['outcome'] == 'no fault found'
     assert check(result, 'link1')['over_limit_share'] == 0
-    assert result.out.endswith('Checks: 0 failed, 21 passed\n')
+    assert result.out.endswith('Checks: 0 failed, 25 passed\n')
 
 
 def test_frames_sent_too_rarely_are_stale_tf_at_their_publisher(run):
@@ -109,7 +110,7 @@ Evidence
 0.5 s old for 90% of the window
      manifest: frames: link1, link2 (max_age_s: 0.5)
 
-Checks: 2 failed, 19 passed
+Checks: 2 failed, 23 passed
 """
     assert [c['evidence'] for c in result.report['answer']['root_causes']] == [['M20'], ['M21']]
 
@@ -201,7 +202,8 @@ def test_static_frame_that_its_publisher_does_not_store_may_have_been_missed(run
 
 
 def test_leading_slash_of_a_frame_does_not_matter(run):
-    result = run(robot(tf=(links(50, '/link1', '/link2'), found())))
+    slashed = links(50, '/link1'), links(50, '/link2', parent='/link1')
+    result = run(robot(tf=(*slashed, found(parent='/camera'))))
 
     assert result.report['answer']['outcome'] == 'no fault found'
 
@@ -465,3 +467,110 @@ def test_unanswered_publisher_of_an_unchecked_topic_in_a_loop_counts_as_a_second
 
     assert result.report['answer']['outcome'] == "I don't know"
     assert causes(result) == []
+
+
+def parent_check(result, frame):
+    (found,) = [m for m in result.report['measurements']
+                if m['check'] == 'frame_parent' and m['frame'] == frame]
+    return found
+
+
+def test_moving_frame_under_a_wrong_parent_is_an_unexplained_violation(run):
+    result = run(robot(tf=(links(50, 'link1', parent='wrong'), links(50, 'link2'), found())))
+
+    assert result.report['answer']['root_causes'] == []
+    assert result.out == """\
+I don't know: checks failed, but no known fault explains them.
+Answered by: the rules
+
+Unexplained
+  M24 (confirmed): link1 arrived under the parent wrong, not world
+     measured: wrong, expected: world
+     manifest: frames: link1 (parent: world)
+     why: no known fault gives a frame another parent, and a transform does not say which node \
+sent it
+
+Checks: 1 failed, 24 passed
+"""
+
+
+def test_static_frame_under_a_wrong_parent_is_a_violation(run):
+    moved = transforms(1, 'camera', parent='wrong', start_s=-1, end_s=0)
+    result = run(robot(static=moved))
+
+    assert result.report['answer']['outcome'] == "I don't know"
+    assert 'camera arrived under the parent wrong, not world' in result.out
+    assert check(result, 'camera')['status'] == 'passed'
+
+
+def test_frame_under_the_expected_and_other_parents_is_a_violation_that_names_them_all(run):
+    others = links(50, 'link1', parent='wrong'), links(50, 'link1', parent='odd')
+    result = run(robot(tf=(links(), *others, found())))
+
+    assert result.report['answer']['outcome'] == "I don't know"
+    assert parent_check(result, 'link1')['parents'] == ['odd', 'world', 'wrong']
+    assert 'link1 arrived under the parents odd and world and wrong, not only world' in result.out
+
+
+def test_both_parents_in_one_message_are_seen(run):
+    both = links()
+    for held in both['transforms']:
+        held.append(['wrong', *held[0][1:]])
+    result = run(robot(tf=(both, found())))
+
+    assert parent_check(result, 'link1')['parents'] == ['world', 'wrong']
+
+
+def test_parent_on_the_other_tf_topic_counts_too(run):
+    result = run(robot(static=together(
+        STORED, transforms(1, 'link1', parent='wrong', start_s=-1, end_s=0))))
+
+    assert parent_check(result, 'link1')['parents'] == ['world', 'wrong']
+
+
+def test_leading_slash_does_not_hide_a_wrong_parent(run):
+    result = run(robot(tf=(links(50, 'link1', parent='/wrong'), links(50, 'link2'), found())))
+
+    assert failed(result) == {'link1'}
+
+
+def test_frame_without_a_parent_name_is_a_violation(run):
+    result = run(robot(tf=(links(50, 'link1', parent=''), links(50, 'link2'), found())))
+
+    assert 'link1 arrived under the parent (no name), not world' in result.out
+
+
+def test_frame_without_a_parent_in_the_manifest_gets_no_parent_check(run):
+    result = run(robot(tf=(links(50, parent='wrong'), found())),
+                 MANIFEST.replace('parent: world, child: link1', 'child: link1'))
+
+    assert [m['frame'] for m in result.report['measurements'] if m['check'] == 'frame_parent'] == [
+        'camera', 'object', 'link2']
+
+
+def test_frame_that_never_arrived_gets_no_parent_check(run):
+    result = run(robot(tf=(links(50, 'link1'), found())))
+
+    assert [m['frame'] for m in result.report['measurements'] if m['check'] == 'frame_parent'] == [
+        'camera', 'object', 'link1']
+
+
+def test_stale_frame_under_a_wrong_parent_shows_both(run):
+    result = run(robot(tf=(links(), found(1, parent='wrong'))))
+
+    assert frame_causes(result) == [('stale_tf', '/detector', 'object', 'confirmed')]
+    assert result.report['answer']['outcome'] == 'partly diagnosed'
+    assert 'object was older than 0.5 s' in result.out
+    assert 'object arrived under the parent wrong, not camera' in result.out
+
+
+def test_wrong_parent_is_neither_a_symptom_nor_a_cause(run):
+    # The links lead to /grasp, and the dead camera to the object.
+    wrong = links(parent='wrong'), found(1, parent='wrong')
+    result = run(robot(without='/camera', image=0, grasp=5, tf=wrong))
+
+    assert causes(result) == [('dead_node', '/camera', None, 'confirmed')]
+    parents = [parent_check(result, frame)['id'] for frame in ('object', 'link1', 'link2')]
+    assert result.report['answer']['unexplained_violations'] == parents
+    assert not any(i in d['measurement'] or i in d['reason'] for i in parents
+                   for d in result.report['rules_answer']['dismissed_symptoms'])

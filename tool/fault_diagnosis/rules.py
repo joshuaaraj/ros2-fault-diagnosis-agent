@@ -133,7 +133,10 @@ def _downstream(disturbed, hung):
 
 def _path(violation, other, links, healthy):
     """Return the way from what a violation disturbs to the other violation, or None."""
-    # Only rates and frames depend on what is upstream. Endpoints and QoS are what they are.
+    # A wrong parent makes nothing late or missing.
+    if violation['check'] == 'frame_parent':
+        return None
+    # Only rates and frames depend on what is upstream. The other checks are what they are.
     if not _outputs([other]):
         return None
     # Two frames from one node fail together, not one because of the other. So does everything
@@ -180,6 +183,9 @@ def _why_unexplained(m, loops):
     if m['check'] in ('publisher_exists', 'subscriber_exists'):
         return (f'{m["node"]} is not known to be absent, and no other topic fits as one that it '
                 'uses by mistake')
+    if m['check'] == 'frame_parent':
+        return ('no known fault gives a frame another parent, and a transform does not say which '
+                'node sent it')
     if not m['node']:
         return f'{m["topic"]} does not have exactly one known publisher, so nobody can be blamed'
     if m['check'] in FRAME_CHECKS and not m['has_publisher']:

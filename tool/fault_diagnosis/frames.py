@@ -24,6 +24,17 @@ def heard_frames(recording):
     return found
 
 
+def received_parents(recording):
+    """Return every parent under which each child frame was received, on either TF topic."""
+    found = {}
+    for topic in TF_TOPICS:
+        for held in recording['topics'].get(topic, {}).get('transforms', []):
+            for parent, child, *_ in held:
+                # TF ignores a leading slash.
+                found.setdefault(child.lstrip('/'), set()).add(parent.lstrip('/'))
+    return {child: sorted(parents) for child, parents in found.items()}
+
+
 def recently_heard(recording):
     """Return every child frame that was sent on /tf and arrived during the window."""
     start_ns = recording['window_start_ns']

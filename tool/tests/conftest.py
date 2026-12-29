@@ -66,12 +66,21 @@ def heard(hz, *, lost=lambda t_s: False, clock_error_s=0.0, first=100, start_s=-
     return {'type': 'std_msgs/msg/String', 'problem': None, 'messages': rows}
 
 
-def transforms(hz, *children, stamp_age_s=0.0, parent='world', **options):
-    """A probed TF topic, whose every message holds all of these frames."""
+# The parent that the manifests give each frame, if it isn't world.
+PARENTS = {'object': 'camera', 'table': 'camera', 'link2': 'link1'}
+
+
+def transforms(hz, *children, stamp_age_s=0.0, parent=None, **options):
+    """
+    A probed TF topic, whose every message holds all of these frames.
+
+    Each has its intended parent, unless `parent` names another one for all of them.
+    """
     probed = heard(hz, **options)
     probed['type'] = 'tf2_msgs/msg/TFMessage'
     probed['transforms'] = [
-        [[parent, child, sent_ns - round(stamp_age_s * 1e9), [0, 0, 1], [0, 0, 0, 1]]
+        [[PARENTS.get(child, 'world') if parent is None else parent,
+          child, sent_ns - round(stamp_age_s * 1e9), [0, 0, 1], [0, 0, 0, 1]]
          for child in children]
         for _, sent_ns, *_ in probed['messages']]
     return probed

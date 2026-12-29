@@ -111,7 +111,7 @@ def test_healthy_pipeline_has_no_fault(target):
     code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml')
     assert code == 0, err
     assert out.startswith('No fault found.')
-    assert 'Checks: 0 failed, 40 passed' in out
+    assert 'Checks: 0 failed, 53 passed' in out
     assert rates(target) == HEALTHY_RATES
     _, healthy = target.latest('recordings/*.json')
     assert healthy['nodes'] == NODES

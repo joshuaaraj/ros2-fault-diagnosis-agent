@@ -52,7 +52,7 @@ A topic's `reliability` and `durability` are what its publishers offer. A subscr
 
 If `nodes` is given, every publisher and subscriber must be in it; one that isn't is treated as a contradiction, since it is usually a typo.
 
-**Checked so far:** that each node runs, that it has its publishers and subscribers, that publishers and subscribers have compatible QoS, that each listed frame arrives and [isn't too old](#frames), and that each topic with a `min_rate_hz` is published at least that often, if the [window is long enough](#rates) to tell.
+**Checked so far:** that each node runs, that it has its publishers and subscribers, that publishers and subscribers have compatible QoS, that each listed frame arrives, [isn't too old](#frames) and has the right parent, and that each topic with a `min_rate_hz` is published at least that often, if the [window is long enough](#rates) to tell.
 
 ## What it can and can't blame
 
@@ -83,7 +83,9 @@ A frame's age is the time since the stamp of its newest transform. A moving fram
 - **A static frame** has no maximum age and only has to arrive. If it doesn't, although its publisher runs, that is reported as unexplained.
 - **The tool can miss transforms** if it is overloaded. ROS doesn't say which publisher sent a message, so the tool counts them for each child frame on its own, from the sequence numbers. Each missed one may have kept the frame fresh for its maximum age. If that decides the result, the frame is listed under "Not checked".
 - **The window** should be at least 10 times the maximum age. In a shorter one, a frame can be listed under "Not checked", with a `--window` to try.
-- Only the child's name is compared. A frame with another parent than in the manifest is not a violation.
+- **A wrong parent** is a violation of its own, for a moving or a static frame. Every parent that the frame arrived under must be the manifest's `parent`, so arriving under that one and another is a violation too. A leading slash doesn't matter.
+  - It is always unexplained: no known fault gives a frame another parent, and ROS doesn't say which node sent a transform. It is neither a symptom of another violation nor the cause of one.
+  - The frame's age is measured whatever its parent. A frame that never arrived gets no parent check.
 - Simulated time isn't recognised yet, so every moving frame then looks far too old.
 
 ## Causes and symptoms

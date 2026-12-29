@@ -4,7 +4,7 @@ from collections import Counter
 
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, frame_topic, inputs
 from fault_diagnosis.frames import (
-    ALLOWED_SHARE, describe, heard_frames, measure_age, recently_heard)
+    ALLOWED_SHARE, describe, heard_frames, measure_age, received_parents, recently_heard)
 from fault_diagnosis.rates import (
     OUT_OF_ORDER, longest_silence, measure_rates, publishers, silent, steady_to_the_end)
 
@@ -24,7 +24,8 @@ QOS_SETTINGS = {
 
 def measure(recording, manifest, links):
     """
-    Return the measurements, with IDs M1, M2, ...: nodes, endpoints, QoS pairs, rates, frames.
+    Return the measurements, with IDs M1, M2, ...: nodes, endpoints, QoS pairs, rates, frames,
+    and the parents of frames.
 
     `links` are those between nodes, topics and frames.
     """
@@ -40,6 +41,7 @@ def measure(recording, manifest, links):
         *_endpoints(recording, manifest),
         *_qos_pairs(recording, manifest),
         *outputs,
+        *_parents(recording, manifest),
     ]
     return [{'id': f'M{i}', **m} for i, m in enumerate(measurements, start=1)]
 
@@ -321,6 +323,38 @@ def _frames(recording, manifest, signs_of_life):
             'proves': None,
         }
         measurements.append({**m, **describe([m])})
+    return measurements
+
+
+def _parents(recording, manifest):
+    """Compare the parents of each frame that arrived with the one in the manifest."""
+    received = received_parents(recording)
+    measurements = []
+    for expected in manifest['frames']:
+        child, parent = expected.get('child'), expected.get('parent')
+        if parent is None or child not in received:
+            continue
+        found = received[child]
+        names = [name or '(no name)' for name in found]
+        reason = f'{child} arrived under the parent{"s" if len(found) > 1 else ""} '
+        reason += ' and '.join(names)
+        if found != [parent]:
+            reason += f', not {"only " if parent in found else ""}{parent}'
+        measurements.append({
+            'check': 'frame_parent',
+            # ROS doesn't say which node sent a transform, so it need not be the intended one.
+            'node': None,
+            'topic': frame_topic(expected),
+            'frame': child,
+            'parents': found,
+            'status': 'passed' if found == [parent] else 'failed',
+            'value': ', '.join(names),
+            'limit': parent,
+            'manifest_entry': f'frames: {child} (parent: {parent})',
+            'reason': reason,
+            'label': None if found == [parent] else 'confirmed',
+            'proves': None,
+        })
     return measurements
 
 

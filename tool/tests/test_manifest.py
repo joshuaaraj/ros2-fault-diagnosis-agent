@@ -59,7 +59,7 @@ def test_bad_manifest_gives_a_clear_error_and_no_diagnosis(run, text, mentioned)
     '{}', 'nodes:', 'topics: {/chatter: }', 'topics: {/chatter: {publishers: [/talker]}}',
     FRAME % 'child: b', FRAME % 'parent: a, child: b, static: true'])
 def test_every_field_is_optional(run, text):
-    system = recording(topics={'/chatter': heard(10), '/tf': transforms(10, 'b')})
+    system = recording(topics={'/chatter': heard(10), '/tf': transforms(10, 'b', parent='a')})
     assert run(system, manifest=text).report['answer']['outcome'] == 'no fault found'
 
 

@@ -6,7 +6,7 @@ from fault_diagnosis.frames import alike, describe
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.rates import measure_rates
 from fault_diagnosis.recording import parse_recording
-from fault_diagnosis.rules import apply_rules
+from fault_diagnosis.rules import FRAME_CHECKS, apply_rules
 
 SCHEMA_VERSION = 1
 
@@ -188,7 +188,7 @@ def _share_lines(found, reasons=None):
     groups = {}
     for m in found:
         why = (reasons or {}).get(m['id'])
-        key = (*alike(m), why) if 'frame' in m else m['id']
+        key = (*alike(m), why) if m['check'] in FRAME_CHECKS else m['id']
         groups.setdefault(key, (why, []))[1].append(m)
     return [
         (group[0] if len(group) == 1 else
