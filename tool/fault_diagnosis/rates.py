@@ -76,6 +76,33 @@ def steady_to_the_end(recording, topic):
     return last_s, len(received) + sum(_missing(sent, last_s))
 
 
+def is_silent(rate):
+    # Doubtful messages may have been sent after all.
+    return rate['rate_hz'] == 0 and not rate['doubtful']
+
+
+def rate_reason(rate):
+    """Say how fast a topic was published, as far as that is known."""
+    topic, hz, unknown = rate['topic'], rate['rate_hz'], rate['loss_unknown_because']
+    if hz is None:
+        return f'the rate of {topic} is unknown: {unknown}'
+    if unknown:
+        return (f'{topic} was received at {hz:.2f} Hz, but how many messages this tool missed '
+                f'is unknown: {unknown}')
+    if is_silent(rate):
+        return f'{topic} is silent'
+    reason = f'{topic} is published at {hz:.2f} Hz'
+    if rate['doubtful']:
+        reason += ' or more'
+    if rate['corrected']:
+        reason += (f', corrected for the {rate["lost"]} of {rate["received"] + rate["lost"]} '
+                   'messages that this tool missed')
+    if rate['doubtful']:
+        reason += (f', not counting {rate["doubtful"]} that its sequence numbers skip: this tool '
+                   'may have missed them, or the gap lies between two publishers')
+    return reason
+
+
 def _rate(name, probed, recording):
     window_s = recording['window_s']
     start_ns = recording['window_start_ns']

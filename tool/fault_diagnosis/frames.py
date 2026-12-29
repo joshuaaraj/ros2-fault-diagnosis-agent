@@ -190,12 +190,19 @@ def describe(measurements):
         reason += ', being old already when sent'
     if first['status'] == 'failed' and first['responding'] is False:
         reason += f', and {first["node"]} does not answer parameter calls'
+    text = ('arrives' if limit is None else
+            f'at most {limit:g} s old for {1 - ALLOWED_SHARE:.0%} of the window')
+    if first['default_limit']:
+        missing = 'max_age_s' if first['node'] else 'max_age_s, publisher'
+        return {'value': value, 'limit': f"{text}, which is this tool's default",
+                'manifest_entry': None, 'settled_by': [f'frames: {names} ({missing})'],
+                'reason': reason}
     kind = 'static' if first['static'] else f'max_age_s: {limit:g}' if limit else 'listed'
     return {
         'value': value,
-        'limit': 'arrives' if limit is None else
-                 f'at most {limit:g} s old for {1 - ALLOWED_SHARE:.0%} of the window',
+        'limit': text,
         'manifest_entry': f'frames: {names} ({kind})',
+        'settled_by': [],
         'reason': reason,
     }
 
@@ -204,7 +211,7 @@ def alike(measurement):
     """Return what frames must have in common to be described together."""
     return tuple(measurement[field] for field in (
         'check', 'node', 'topic', 'status', 'label', 'static', 'max_age_s', 'arrived',
-        'old_when_sent', 'responding', 'problem'))
+        'default_limit', 'old_when_sent', 'responding', 'problem'))
 
 
 def _share(measurements):

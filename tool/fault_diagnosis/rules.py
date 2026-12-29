@@ -7,8 +7,12 @@ from fault_diagnosis.checks import fault
 FRAME_CHECKS = ('max_age', 'frame_arrives')
 
 
-def apply_rules(measurements, links):
-    """Diagnose from the measurements, and the links between nodes, topics and frames."""
+def apply_rules(measurements, links, unobserved=False):
+    """
+    Diagnose from the measurements, and the links between nodes, topics and frames.
+
+    `unobserved` says that the system may have faults that no measurement could show.
+    """
     failed = [m for m in measurements if m['status'] == 'failed']
     disturbed = _disturbed(failed, links, _healthy(measurements))
     # What keeps its rate may still say something wrong, so a fault could have got past it.
@@ -17,9 +21,10 @@ def apply_rules(measurements, links):
     hung = _hung_in_loops(loops, disturbed, measurements)
     downstream = _downstream(disturbed, hung)
     # What another violation may have caused can't be a cause of its own.
-    excluded = {*downstream, *(i for loop in loops for i in loop if i not in hung)}
+    excluded = {*downstream, *(i for loop in loops for i in loop if i not in hung),
+                *_maybe_on_a_wrong_topic(failed)}
     causes, dismissed = [], []
-    for find in (_absent_nodes, _wrong_topics, _qos_mismatches, _unresponsive_nodes,
+    for find in (_absent_nodes, _wrong_topics, _orphans, _qos_mismatches, _unresponsive_nodes,
                  _slow_nodes, _stale_frames, _slow_publishers):
         handled = {i for cause in causes for i in cause['evidence'] + cause['should_recover']}
         for cause, symptoms in find([m for m in failed if m['id'] not in handled | excluded]):
@@ -28,6 +33,8 @@ def apply_rules(measurements, links):
                 **cause,
                 'label': 'suspected' if doubted else label(cause, measurements),
                 'should_recover': [m['id'] for m, _ in symptoms],
+                # The manifest entries that would show whether this is the cause, if any are missing.
+                'settled_by': _settled_by(cause['evidence'], measurements),
             })
             dismissed += [{'measurement': m['id'], 'reason': reason} for m, reason in symptoms]
     for cause in causes:
@@ -45,7 +52,7 @@ def apply_rules(measurements, links):
             'measurement': i,
             'reason': f'downstream of {origin} ({reasons[origin]})' + (route and f': {route}')})
     return {
-        'outcome': outcome(causes, unexplained, measurements),
+        'outcome': outcome(causes, unexplained, measurements, unobserved),
         'root_causes': causes,
         'unexplained_violations': [m['id'] for m in unexplained],
         # Why the rules can't name the cause of each.
@@ -55,6 +62,26 @@ def apply_rules(measurements, links):
         'loops': loops,
         'dismissed_symptoms': dismissed,
     }
+
+
+def _maybe_on_a_wrong_topic(failed):
+    """
+    Return the QoS mismatches that may only exist because a node uses a topic by mistake.
+
+    If it is clear which topic that is, the mismatch is a symptom of the wrong remap instead.
+    """
+    found = set()
+    for m in _of('qos_compatible', failed):
+        uses = [e for e in _missing_endpoints(failed)
+                if m['topic'] in e['used_instead'] and e['node'] in (m['publisher'], m['subscriber'])]
+        if not m['node'] and uses and not any(e['only_candidate'] for e in uses):
+            found.add(m['id'])
+    return found
+
+
+def _settled_by(evidence, measurements):
+    return list(dict.fromkeys(entry for m in measurements if m['id'] in evidence
+                              for entry in m.get('settled_by', ())))
 
 
 def _disturbed(failed, links, healthy):
@@ -150,7 +177,7 @@ def _path(violation, other, links, healthy):
         start = _output(violation)
     elif violation['check'] == 'publisher_exists' and violation['topic'] in dataflow.TF_TOPICS:
         start = dataflow.publication(violation['node'], violation['topic'])
-    elif violation['check'] == 'publisher_exists':
+    elif violation['check'] in ('publisher_exists', 'topic_published'):
         start = dataflow.topic(violation['topic'])
     elif violation['check'] == 'qos_compatible':
         start = dataflow.node(violation['subscriber'])
@@ -182,7 +209,12 @@ def _why_unexplained(m, loops):
             return 'one side is not in the manifest, so its QoS may be intended'
         if m['intended']:
             return 'the node on the wrong side was not discovered'
-        return 'the manifest does not say which side is wrong'
+        if None in (m['publisher'], m['subscriber']):
+            return 'the node on one side was not discovered'
+        return ('nothing says which side is wrong, and another fault that was found on this topic '
+                'may be why the two meet there')
+    if m['check'] == 'topic_published':
+        return m['doubt']
     if m['check'] in ('publisher_exists', 'subscriber_exists'):
         return (f'{m["node"]} is not known to be absent, and no other topic fits as one that it '
                 'uses by mistake')
@@ -225,6 +257,31 @@ def _wrong_topics(failed):
             if m['topic'] in used and node in (m['publisher'], m['subscriber'])]
 
 
+def _orphans(failed):
+    """Suspect a node for each topic that has subscribers but no publisher."""
+    gone = {}
+    for m in _of('topic_published', failed):
+        blamed = m['blamed']
+        if not blamed:
+            continue
+        node, topic = blamed['location'], blamed['topic']
+        if blamed['fault_type'] == 'wrong_remap':
+            yield _cause('wrong_remap', node, topic, [m],
+                         f'{_name_advice(node)}. Instead, {" or ".join(blamed["others"])} may be '
+                         'the one with the wrong name'), []
+        elif node:
+            # One node that left can have published several topics.
+            gone.setdefault(node, []).append(m)
+        else:
+            yield _cause('dead_node', None, topic, [m], (
+                f'check whether the node that should publish {topic} is running; if '
+                f'{" and ".join(n or "the subscriber" for n in m["subscribers"])} can do without '
+                'it, this is no fault')), []
+    for node, evidence in gone.items():
+        yield _cause('dead_node', node, None, evidence,
+                     f'check why {node} left; it may have been stopped on purpose'), []
+
+
 def _name_advice(node):
     return (f'find where {node} gets the wrong name; it could be a remap or the code, '
             "and this evidence can't tell which")
@@ -233,9 +290,12 @@ def _name_advice(node):
 def _qos_mismatches(failed):
     failed = _of('qos_compatible', failed)
     proven = {}
+    undecided = {}
     for m in failed:
-        if m['proves']:
+        if m['proves'] and m['node']:
             proven.setdefault((m['node'], m['topic']), []).append(m)
+        elif m['proves']:
+            undecided.setdefault((m['publisher'], m['subscriber'], m['topic']), []).append(m)
     for (node, topic), evidence in proven.items():
         settings = {m['setting']: m['intended'] for m in evidence}
         (first, value), *others = settings.items()
@@ -246,6 +306,16 @@ def _qos_mismatches(failed):
             for m in failed
             if m not in evidence and (m['node'], m['topic']) == (node, topic)
             and m['setting'] in settings]
+    blamed = {(m['publisher'], m['subscriber'], m['topic'])
+              for evidence in proven.values() for m in evidence}
+    for (publisher, subscriber, topic), evidence in undecided.items():
+        # Naming both sides would only repeat a fault of a pair whose wrong side is known.
+        if (publisher, subscriber, topic) in blamed:
+            continue
+        settings = ' and '.join(dict.fromkeys(m['setting'] or 'QoS' for m in evidence))
+        yield _cause('qos_mismatch', evidence[0]['proves']['location'], topic, evidence,
+                     f'make the {settings} of {publisher} and {subscriber} on {topic} compatible; '
+                     'nothing says which of them is wrong'), []
 
 
 def _unresponsive_nodes(failed):
@@ -344,12 +414,12 @@ def _missing_endpoints(failed):
     return _of('publisher_exists', failed) + _of('subscriber_exists', failed)
 
 
-def outcome(causes, unexplained, measurements):
+def outcome(causes, unexplained, measurements, unobserved=False):
     if causes:
         return 'partly diagnosed' if unexplained else 'diagnosed'
     if unexplained:
         return "I don't know"
-    if any(m['status'] == 'not_run' for m in measurements):
+    if unobserved or any(m['status'] == 'not_run' for m in measurements):
         return 'no fault found, but checks incomplete'
     return 'no fault found'
 
