@@ -32,13 +32,47 @@ def test_square_is_always_in_view_and_jumps(seen):
     assert len({tuple(box) for box in boxes}) >= 2
 
 
-def test_every_image_gives_one_detection_with_its_timestamp(seen):
-    assert seen['rates']['/detections'] == pytest.approx(30, abs=2)
+# The observer's subscriptions have connected up to 1.5 s apart. The rest is headroom.
+LONGEST_CONNECTION_GAP_NS = 5 * 10**9
+
+
+def check_every_image_was_detected(seen):
+    """Compare images with detections from when the observer was receiving both."""
     stamps = [detection['stamp'] for detection in seen['detections']]
     assert len(set(stamps)) == len(stamps)
-    # The windows of the two subscriptions can differ by a few messages at each end.
     images = {image['stamp'] for image in seen['images']}
-    assert len(set(stamps) & images) >= 0.95 * len(images)
+    assert images and stamps
+    # A longer gap is not a late connection but a detector that was not publishing.
+    assert min(stamps) - min(images) <= LONGEST_CONNECTION_GAP_NS
+    # The detector may drop a few images, and the last ones may still be on their way.
+    compared = {stamp for stamp in images if stamp >= min(stamps)}
+    assert len(set(stamps) & compared) >= 0.95 * len(compared)
+
+
+def test_every_image_gives_one_detection_with_its_timestamp(seen):
+    assert seen['rates']['/detections'] == pytest.approx(30, abs=2)
+    check_every_image_was_detected(seen)
+
+
+def observation(detected):
+    """What 25 s at 30 Hz looks like if only the images at these indices gave a detection."""
+    images = [{'stamp': 10**18 + i * 33_333_333} for i in range(750)]
+    return {'images': images, 'detections': [images[i] for i in detected]}
+
+
+def test_detections_that_connect_a_few_seconds_late_are_not_missing():
+    check_every_image_was_detected(observation(range(90, 750)))
+
+
+@pytest.mark.parametrize('detected', [
+    pytest.param([*range(90, 300), *range(350, 750)], id='gap in the middle'),
+    pytest.param(range(700), id='stops early'),
+    pytest.param(range(300, 750), id='starts 10 s late'),
+    pytest.param([], id='never publishes'),
+])
+def test_missing_detections_fail_the_check(detected):
+    with pytest.raises(AssertionError):
+        check_every_image_was_detected(observation(detected))
 
 
 def square_centres(seen):
