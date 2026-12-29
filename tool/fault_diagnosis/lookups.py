@@ -72,8 +72,8 @@ TOOLS = [
           'Get what nodes logged to /rosout, the most severe entries first, and then the earliest. '
           'Repeats are counted as one entry. At most '
           f'{MAX_LOG_ENTRIES} entries are given, and texts longer than {MAX_VALUE_CHARS} '
-          'characters are cut. Times are in seconds from the start of the recording; a negative '
-          'one is from shortly before it.',
+          'characters are cut. Times are in seconds from the start of the observed window; a '
+          'negative one is from shortly before it.',
           optional={
               'node': _text('Full name of the node. Leave it out for all nodes'),
               'min_level': _text('The least severe level to include. Leave it out for all levels',
@@ -249,9 +249,14 @@ class Lookups:
             return (
                 {**result, 'parameters': None, 'unknown_because': self._why_no_parameters(node)},
                 f'{node}: parameters: unknown')
+        result['parameters'] = [{'name': name, 'value': _cut(parameter['value'])}
+                                for name, parameter in found.items()]
+        # A node gives no values at all if it can't give one of them. Otherwise at least
+        # use_sim_time, which every node has, is set.
+        if found and all(parameter['value'] is None for parameter in found.values()):
+            result['values_unknown_because'] = 'it gave the names, but no values'
         return (
-            {**result, 'parameters': [{'name': name, 'value': _cut(parameter['value'])}
-                                      for name, parameter in found.items()]},
+            result,
             f'{node}: parameters: {len(found)}')
 
     def _why_no_parameters(self, node):
@@ -274,7 +279,8 @@ class Lookups:
         about, prefix = ({'node': node}, f'{node}: ') if node else ({}, '')
         log = self._recording['topics'].get(LOG_TOPIC, {'messages': [], 'logs': []})
         if 'logs' not in log:
-            return ({**about, 'entries': None, 'unknown_because': 'this recording holds no logs'},
+            unknown = log['problem'] or 'this recording holds no logs'
+            return ({**about, 'entries': None, 'unknown_because': unknown},
                     f'{prefix}log entries: unknown')
         least = LEVELS.get(level_name, 0)
         times_s = {}
@@ -283,6 +289,7 @@ class Lookups:
                 times_s.setdefault((level, logger, text), []).append(
                     round((sent_ns - self._recording['window_start_ns']) / 1e9, 3))
         problem = self._why_unheard(LOG_TOPIC)
+        missed = self._rates.get(LOG_TOPIC, {}).get('lost')
         entries = [
             {'level': _level_name(level), 'logger': logger, 'text': _cut(text),
              'count': len(times), 'first_at_s': min(times), 'last_at_s': max(times)}
@@ -290,6 +297,7 @@ class Lookups:
                 times_s.items(), key=lambda item: (-item[0][0], min(item[1])))]
         return (
             {**about, 'entries': entries,
+             **({'messages_missed_by_this_tool': missed} if missed else {}),
              **({'may_have_been_missed_because': problem} if problem else {})},
             f'{prefix}log entries: {sum(map(len, times_s.values()))}' + (
                 f', different: {len(entries)}, most severe: {entries[0]["level"]}'

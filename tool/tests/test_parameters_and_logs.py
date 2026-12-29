@@ -1,9 +1,11 @@
 """LLM-only: what the LLM reads of the nodes' parameters and logs."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from conftest import MANIFEST, SUBSCRIBER, call, errors, heard, recording, submit
+from conftest import MANIFEST, SUBSCRIBER, call, endpoint, errors, heard, recording, submit
+from fault_diagnosis.recording import log_entry
 
 
 def look_up(ask, recorded, tool, **arguments):
@@ -93,7 +95,24 @@ def test_parameters_that_nobody_recorded_are_unknown(ask):
     assert found['result']['unknown_because'] == 'this recording holds no parameters'
 
 
+def test_values_that_a_node_kept_back_are_not_shown_as_unset(ask):
+    # A node gives no values at all if it can't give one of them.
+    found = look_up(ask, with_parameters({'a': None, 'b': None}), 'get_parameters', node='/talker')
+
+    assert found['result']['parameters'] == [{'name': 'a', 'value': None},
+                                             {'name': 'b', 'value': None}]
+    assert found['result']['values_unknown_because'] == 'it gave the names, but no values'
+
+
 # Logs.
+
+def test_a_recorded_log_entry_has_no_source_location():
+    message = SimpleNamespace(
+        stamp=None, level=WARN, name='talker.child', msg='Late', file='/src/secret/talker.cpp',
+        function='on_timer', line=4321)
+
+    assert log_entry(message) == ['talker.child', WARN, 'Late']
+
 
 def with_logs(*entries, nodes=('/listener', '/talker'), **options):
     """Each entry is a logger, a level and a text, and optionally when it was sent."""
@@ -115,8 +134,8 @@ INFO, WARN, ERROR = 20, 30, 40
 def test_get_logs_merges_repeats_and_puts_the_most_severe_first(ask):
     system = with_logs(
         ('talker', INFO, 'Started', -0.5), ('listener', WARN, 'Late', 1),
-        ('talker', INFO, 'Tick', 2), ('listener', WARN, 'Late', 3), ('talker', ERROR, 'Lost', 4), ('talker', WARN, 'Late', 5),
-        ('listener', WARN, 'Late', 6.5))
+        ('talker', INFO, 'Tick', 2), ('listener', WARN, 'Late', 3), ('talker', ERROR, 'Lost', 4),
+        ('talker', WARN, 'Late', 5), ('listener', WARN, 'Late', 6.5))
 
     assert look_up(ask, system, 'get_logs') == {
         'id': 'E1', 'tool': 'get_logs', 'arguments': {},
@@ -188,6 +207,24 @@ def test_silent_logs_say_when_the_tool_may_be_the_reason(ask):
     assert look_up(ask, stopped, 'get_logs')['result'] == {
         'entries': [],
         'may_have_been_missed_because': 'this tool stopped listening early: KeyError: x'}
+
+
+def test_missed_log_entries_are_counted(ask):
+    system = with_logs(*[('talker', INFO, 'Tick', i / 10) for i in range(1, 100)],
+                       endpoints=[endpoint('publisher', '/talker', '/rosout')])
+    del system['topics']['/rosout']['messages'][40:43], system['topics']['/rosout']['logs'][40:43]
+    found = look_up(ask, system, 'get_logs')
+
+    assert found['result']['entries'][0]['count'] == 96
+    assert found['result']['messages_missed_by_this_tool'] == 3
+
+
+def test_logs_that_could_not_be_heard_say_why(ask):
+    system = recording()
+    system['topics']['/rosout']['problem'] = 'its type is not installed'
+
+    found = look_up(ask, system, 'get_logs')
+    assert found['result'] == {'entries': None, 'unknown_because': 'its type is not installed'}
 
 
 def test_a_recording_made_before_logs_were_kept_says_so(ask):

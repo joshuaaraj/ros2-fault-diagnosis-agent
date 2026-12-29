@@ -15,6 +15,7 @@ from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
 
 from fault_diagnosis.dataflow import LOG_TOPIC, TF_TOPICS, TF_TYPE
+from fault_diagnosis.recording import log_entry
 
 # How often to fetch what has arrived. The middleware notes when each message arrives, so this
 # doesn't affect the measured times.
@@ -29,9 +30,9 @@ STORED = QoSProfile(
     history=HistoryPolicy.KEEP_LAST, depth=DEPTH,
     reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
-# A node stores up to 1,000 log entries, and all of them come at once.
+# With Fast DDS, each node stores its last 400 log entries for 10 s. All of them come at once.
 STORED_LOG = QoSProfile(
-    history=HistoryPolicy.KEEP_LAST, depth=1000,
+    history=HistoryPolicy.KEEP_LAST, depth=5000,
     reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 LOG_TYPE = 'rcl_interfaces/msg/Log'
 
@@ -123,8 +124,8 @@ class Probe:
         if probed['problem']:
             return
         stored = topic in STORED_TOPICS and all(map(_stores, publishers))
-        self._qos[topic] = (
-            PASSING if not stored else STORED_LOG if topic == LOG_TOPIC else STORED)
+        kept = STORED_LOG if topic == LOG_TOPIC else STORED
+        self._qos[topic] = kept if stored else PASSING
         try:
             message_type = get_message(type_)
             subscription = self._node.create_subscription(
@@ -170,15 +171,10 @@ def _transform(stamped):
     ]
 
 
-def _log_entry(message):
-    """Leave out the file, function and line, which are about the source and not the system."""
-    return [message.name, message.level, message.msg]
-
-
 # How to read what is kept of a message, by where it is kept in the recording.
 CONTENTS = {
     'transforms': lambda message: [_transform(t) for t in message.transforms],
-    'logs': _log_entry,
+    'logs': log_entry,
 }
 
 

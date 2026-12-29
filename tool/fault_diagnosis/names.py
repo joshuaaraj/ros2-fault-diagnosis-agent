@@ -1,4 +1,4 @@
-"""Finds the node, topic or frame that an LLM means, among those in the manifest and live graph."""
+"""Finds the node, topic or frame that an LLM or a logger's name means, among the known ones."""
 import difflib
 
 from fault_diagnosis.blind_spots import seen_endpoints

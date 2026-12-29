@@ -55,6 +55,15 @@ def parse_recording(file):
     return recording
 
 
+def log_entry(message):
+    """
+    Return what is recorded of a message on /rosout.
+
+    The file, function and line are about the source code, not the system.
+    """
+    return [message.name, message.level, message.msg]
+
+
 def _has_graph(recording):
     nodes, endpoints = recording.get('nodes'), recording.get('endpoints')
     return (

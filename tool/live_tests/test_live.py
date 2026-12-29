@@ -13,6 +13,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from statistics import median
 
 import pytest
 
@@ -43,7 +44,7 @@ def called(what, answer):
 node.add_on_set_parameters_callback(
     lambda _: called('set_parameters', SetParametersResult(successful=True)))
 node.create_service(Trigger, 'trigger', lambda _, answer: called('trigger', answer))
-for i in range(300):
+for i in range(390):
     node.get_logger().info(f'Starting {i}')
 node.create_timer(1.0, lambda: node.get_logger().warning('Too hot'))
 node.create_timer(5.0, lambda: node.get_logger().get_child('driver').error('No reply'))
@@ -209,9 +210,9 @@ def test_parameters_and_logs_are_recorded_in_full_without_source_locations(targe
     log = recording['topics']['/rosout']
     logs = [entry for entry in log['logs'] if entry[0].startswith('extra.')]
     assert len(log['logs']) == len(log['messages'])
-    # None of the entries that were stored before the tool listened is lost.
+    # None of the entries that the node stored before the tool listened is lost.
     assert [text for _, _, text in logs if text.startswith('Starting')] == [
-        f'Starting {i}' for i in range(300)]
+        f'Starting {i}' for i in range(390)]
     assert logs.count(['extra.logging', 30, 'Too hot']) >= 15
     assert logs.count(['extra.logging.driver', 40, 'No reply']) >= 3
     # Python nodes log the file `<string>` here, and the function `<lambda>` or `<module>`.
@@ -223,12 +224,13 @@ def seen_from_outside(target):
     look = target.exec('python3', '-', '12', input=OBSERVER.read_text())
     assert look.returncode == 0, look.stderr
     seen = json.loads(look.stdout)
-    # By the stamps, since what waits while the observer starts comes to it in a burst.
+    # By the usual time between stamps, as the observer may miss messages or get them in a burst.
     stamps = {topic: [message['stamp'] for message in seen[key]] for topic, key in (
         ('/camera/image', 'images'), ('/detections', 'detections'), ('/grasp_pose', 'targets'),
         ('/joint_states', 'joint_states'))}
     return (
-        {topic: (len(sent) - 1) * 1e9 / (sent[-1] - sent[0]) for topic, sent in stamps.items()},
+        {topic: 1e9 / median(b - a for a, b in zip(sent, sent[1:]))
+         for topic, sent in stamps.items()},
         {(topic, publisher['node']) for topic, users in seen['topics'].items()
          for publisher in users['publishers'] if publisher['node'] != RECORDER})
 
