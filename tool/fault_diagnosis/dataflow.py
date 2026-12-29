@@ -8,6 +8,9 @@ ROS_TOPICS = {'/rosout', '/parameter_events'}
 TF_TOPICS = ('/tf', '/tf_static')
 TF_TYPE = 'tf2_msgs/msg/TFMessage'
 
+# Where simulated time comes from.
+CLOCK_TOPIC = '/clock'
+
 
 def node(name):
     return 'node', name

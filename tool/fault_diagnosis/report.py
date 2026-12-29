@@ -3,7 +3,7 @@ from fault_diagnosis.checks import measure
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, find_links
 from fault_diagnosis.files import new_id
 from fault_diagnosis.frames import alike, describe
-from fault_diagnosis.gaps import nothing_received
+from fault_diagnosis.blind_spots import NAMELESS, NOTHING_RECEIVED, nothing_received
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.rates import measure_rates
 from fault_diagnosis.recording import parse_recording
@@ -99,8 +99,9 @@ def render(report):
     source = SOURCES[answer['source']]
 
     not_run = [m for m in report['measurements'] if m['status'] == 'not_run']
-    # Silence doesn't matter if nothing that was to be checked depends on it.
-    deaf = report['notes']['no_messages_received'] and not_run
+    # Silence doesn't matter if it kept no check from being run.
+    deaf = report['notes']['no_messages_received'] and any(
+        m['problem'] in (NOTHING_RECEIVED, NAMELESS) for m in not_run)
     violated = causes or answer['unexplained_violations']
 
     sections = [["Couldn't check the system: no messages received." if deaf and not violated

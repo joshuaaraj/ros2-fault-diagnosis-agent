@@ -5,8 +5,8 @@ from collections import Counter
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, frame_topic, inputs
 from fault_diagnosis.frames import (
     ALLOWED_SHARE, describe, heard_frames, measure_age, received_parents, recently_heard)
-from fault_diagnosis.gaps import (
-    NAMELESS, SIMULATED_TIME, nodes_hidden, uses_simulated_time, why_unheard)
+from fault_diagnosis.blind_spots import (
+    NAMELESS, SIMULATED_TIME, names_hidden, uses_simulated_time, why_unheard)
 from fault_diagnosis.rates import (
     OUT_OF_ORDER, longest_silence, measure_rates, publishers, steady_to_the_end, unseen)
 
@@ -23,8 +23,8 @@ QOS_SETTINGS = {
     'durability': ('volatile', 'transient_local'),
 }
 
-# Why messages that the sequence numbers skip don't count.
-DOUBTFUL = 'this tool may have missed them, or the gap lies between two publishers'
+SKIPPED = ('the sequence numbers skip messages, which this tool may have missed or which lie '
+           'between two publishers')
 
 
 def measure(recording, manifest, links):
@@ -56,10 +56,10 @@ def fault(fault_type, location, topic=None, frame=None):
 
 
 def _nodes(recording, manifest):
-    running = set(recording['nodes'])
+    running, hidden = set(recording['nodes']), names_hidden(recording)
     measurements = []
     for node in manifest['nodes']:
-        if nodes_hidden(recording):
+        if node not in running and hidden:
             measurements.append(_unknown_presence('node_running', node, f'nodes: {node}'))
             continue
         alias = None if node in running else _alias(node, recording, manifest)
@@ -104,15 +104,16 @@ def _alias(node, recording, manifest):
 
 def _endpoints(recording, manifest):
     live = {(e['kind'], e['node'], e['topic']) for e in recording['endpoints']}
+    hidden = names_hidden(recording)
     measurements = []
     for topic, expected in manifest['topics'].items():
         for field, kind, has, lacks in ENDPOINTS:
             for node in expected.get(field, []):
-                if nodes_hidden(recording):
+                present = (kind, node, topic) in live
+                if not present and hidden:
                     measurements.append(_unknown_presence(
                         f'{kind}_exists', node, f'topics.{topic}.{field}: {node}', topic))
                     continue
-                present = (kind, node, topic) in live
                 # An endpoint whose node was never discovered could be the missing one.
                 certain = (kind, None, topic) not in live
                 used, only_candidate = [], False
@@ -308,12 +309,9 @@ def _frames(recording, manifest, signs_of_life):
         node = expected.get('publisher') or _only_publisher(recording, topic)
         arrived = child in heard
         # That a frame never arrives is clear without a clock.
-        unclocked = arrived and max_age_s is not None and uses_simulated_time(recording)
-        age = None
-        if max_age_s is not None and not unclocked:
-            age = measure_age(child, max_age_s, recording, owners)
-        status, problem = ('not_run', SIMULATED_TIME) if unclocked else _judge_frame(
-            arrived, age, max_age_s, topic, recording)
+        measurable = max_age_s is not None and not (arrived and uses_simulated_time(recording))
+        age = measure_age(child, max_age_s, recording, owners) if measurable else None
+        status, problem = _judge_frame(arrived, age, max_age_s, topic, recording)
         silent = not arrived if expected.get('static') else child not in recent
         responding = recording['responding'].get(node)
         m = {
@@ -386,7 +384,9 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
     """Return the status of a frame, and why it couldn't be judged, if so."""
     window_s = recording['window_s']
     if arrived and age is None:
-        return 'passed', None
+        return ('passed', None) if max_age_s is None else ('not_run', SIMULATED_TIME)
+    if arrived and age['over_limit_share'] > ALLOWED_SHARE:
+        return 'failed', None
     if arrived and sum(
             age[part] for part in ('over_limit_share', 'missed_share', 'unseen_share')
             ) <= ALLOWED_SHARE:
@@ -394,8 +394,6 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
     problem = _hearing_problem(topic, recording)
     if problem:
         return 'not_run', problem
-    if arrived and age['over_limit_share'] > ALLOWED_SHARE:
-        return 'failed', None
     if arrived and age['over_limit_share'] + age['missed_share'] > ALLOWED_SHARE:
         return 'not_run', 'this tool may have missed too many transforms to judge the age'
     if arrived or (max_age_s is not None and window_s <= max_age_s):
@@ -473,7 +471,7 @@ def _judge_rate(rate, minimum, recording):
         return 'passed', reason, None
     shortfall = _shortfall(messages + (rate['doubtful'] or 0), minimum, window_s)
     if unknown or shortfall <= 0:
-        return 'not_run', reason, unknown or DOUBTFUL
+        return 'not_run', reason, unknown or SKIPPED
     tolerance = _tolerance(rate, recording)
     if shortfall > tolerance:
         return 'failed', reason, None
@@ -543,8 +541,8 @@ def _rate_reason(rate):
         reason += (f', corrected for the {rate["lost"]} of {rate["received"] + rate["lost"]} '
                    'messages that this tool missed')
     if rate['doubtful']:
-        reason += (f', not counting {rate["doubtful"]} that its sequence numbers skip: '
-                   f'{DOUBTFUL}')
+        reason += (f', not counting {rate["doubtful"]} that its sequence numbers skip: this tool '
+                   'may have missed them, or the gap lies between two publishers')
     return reason
 
 

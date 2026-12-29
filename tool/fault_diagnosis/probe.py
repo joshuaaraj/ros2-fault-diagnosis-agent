@@ -40,7 +40,8 @@ class Probe:
     def __init__(self, node, unavailable, intended_types):
         """`unavailable` are topics that this node can't listen to, by reason."""
         self.topics = {}
-        # Why it stopped listening before it was told to, if it did.
+        # When and why it stopped listening before it was told to, if it did: the time in
+        # nanoseconds since 1970, and the reason.
         self.stopped = None
         self._node = node
         self._unavailable = unavailable
@@ -67,7 +68,7 @@ class Probe:
             step(*arguments)
         # Whatever it is, the graph can still be recorded, and what was heard so far.
         except Exception as error:
-            self.stopped = f'{type(error).__name__}: {error}'
+            self.stopped = time.time_ns(), f'{type(error).__name__}: {error}'
 
     def _follow(self, endpoints):
         users = {topic: [] for topic in self._intended_types}

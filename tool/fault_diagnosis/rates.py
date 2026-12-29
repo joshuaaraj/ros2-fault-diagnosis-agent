@@ -9,7 +9,7 @@ Header stamps are recorded, but never used here: they say when data was made, no
 from bisect import bisect_left
 from statistics import median
 
-from fault_diagnosis.gaps import seen_endpoints, why_unheard
+from fault_diagnosis.blind_spots import seen_endpoints, why_unheard
 
 SEVERAL = "it has several publishers, and ROS doesn't say which one sent a message"
 OUT_OF_ORDER = 'the sequence numbers are out of order, as if there were several publishers'

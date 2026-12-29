@@ -83,9 +83,16 @@ def record(window_s, intended_types, on_window_open):
         'responding': responding,
         'qos_pairs': qos_pairs,
         'topics': probe.topics,
-        'probe_stopped': probe.stopped,
+        'probe_stopped': _stop(probe.stopped, window_start_ns),
         'changes': changes,
     }
+
+
+def _stop(stopped, window_start_ns):
+    if not stopped:
+        return None
+    stopped_ns, reason = stopped
+    return {'t_s': round((stopped_ns - window_start_ns) / 1e9, 3), 'reason': reason}
 
 
 def _create_node(context):

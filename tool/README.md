@@ -62,14 +62,14 @@ If `nodes` is given, every publisher and subscriber must be in it; one that isn'
 
 ## What couldn't be checked
 
-A check that couldn't be run is neither passed nor failed. The printed report lists such checks under "Not checked", grouped by reason, and `report.json` gives them the status `not_run`, with the shared reason under `problem`. If nothing failed but a check wasn't run, the outcome is "no fault found, but checks incomplete". Violations are diagnosed all the same. What the manifest sets no limit for isn't checked at all, and isn't listed.
+A check that couldn't be run is neither passed nor failed. The printed report lists such checks under "Not checked", grouped by reason, and `report.json` gives them the status `not_run`, with the reason under `reason`, and under `problem` if several checks can share it. If nothing failed but a check wasn't run, the outcome is "no fault found, but checks incomplete". Violations are diagnosed all the same. What the manifest sets no limit for isn't checked at all, and isn't listed.
 
 - **Nothing was received** on any topic, although publishers are listed. No rate or frame is checked then, and the report starts with "Couldn't check the system: no messages received", or says so below the diagnosis if something did fail. The usual reason is that the tool doesn't share the system's IPC namespace, which is what `--ipc` is for [above](#run-it): Fast DDS sends messages through shared memory on one machine.
-  - Fast DDS then hides the names of all nodes too, so nodes and their publishers and subscribers aren't checked either. Otherwise every node would look dead.
-  - `/rosout` and `/parameter_events` don't count as listed publishers if the nodes are visible, since a healthy node may have nothing to say there.
+  - Fast DDS then hides the names of the nodes too, so a node, publisher or subscriber that isn't visible is listed as not checked. Otherwise every node would look dead.
+  - `/rosout` and `/parameter_events` don't count as listed publishers if every publisher's and subscriber's node is known, since a healthy node may have nothing to say there.
 - **A rate or a frame's age** can't be told from what was heard: see [Rates](#rates) and [Frames](#frames). A message type that isn't installed beside the tool is one such reason.
 - **Simulated time:** if anything in the system publishes or subscribes to `/clock`, the ages of moving frames aren't checked. That a frame never arrives is still a violation.
-- **The tool stopped listening early** because of an error of its own. The graph is still recorded. A rate that was high enough by then passes, as does a frame that arrived, but silence proves nothing.
+- **The tool stopped listening early** because of an error of its own. The graph is still recorded. What was heard by then still counts: a rate can pass, and a frame can be too old. Silence after it proves nothing.
 - **ROS can't judge** the QoS of a publisher and subscriber.
 
 ## Recordings

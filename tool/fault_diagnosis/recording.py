@@ -16,8 +16,8 @@ the middleware, but not its contents. The number and the stamp are null if there
 `problem` says why messages may be missing for another reason than loss, such as a type that isn't
 installed. Times are nanoseconds since 1970, as is `window_start_ns`.
 
-`probe_stopped` says why the probe stopped listening before the end, on every topic. It is null if
-it didn't, and older recordings leave it out.
+`probe_stopped` is null, or left out, unless the probe stopped listening to every topic before the
+end. Then it holds the `reason`, and `t_s`, the time in seconds from the start of the window.
 
 The topics /tf and /tf_static are kept in full. Their `transforms` hold a list for each message,
 with a `[parent, child, stamp_ns, translation, rotation]` for each transform in it.
@@ -83,7 +83,7 @@ def _has_messages(recording):
         and isinstance(changes, list)
         and all(isinstance(c, dict) and ('endpoint' not in c or _is_endpoint(c['endpoint']))
                 for c in changes)
-        and isinstance(recording.get('probe_stopped'), (str, type(None)))
+        and _is_stop(recording.get('probe_stopped'))
         and isinstance(topics, dict)
         and all(isinstance(t, dict)
                 and isinstance(t.get('problem', 0), (str, type(None)))
@@ -91,6 +91,12 @@ def _has_messages(recording):
                 and all(_is_message(m) for m in t['messages'])
                 and ('transforms' not in t or _has_transforms(t))
                 for t in topics.values()))
+
+
+def _is_stop(stopped):
+    return stopped is None or (
+        isinstance(stopped, dict) and isinstance(stopped.get('reason'), str)
+        and isinstance(stopped.get('t_s'), (int, float)))
 
 
 def _is_message(message):

@@ -8,6 +8,7 @@ so they are followed for each child frame on its own.
 """
 import math
 
+from fault_diagnosis.blind_spots import heard_until_s
 from fault_diagnosis.dataflow import TF_TOPICS
 from fault_diagnosis.rates import publishers
 
@@ -58,10 +59,10 @@ def measure_age(child, max_age_s, recording, owners):
     else:
         siblings = {child} | {c for c, node in owners.items() if node == owners.get(child)}
     heard = _follow(child, messages, recording['window_start_ns'], siblings)
-    window_s = recording['window_s']
-    result = _too_old(heard, max_age_s, window_s)
+    window_s, until_s = recording['window_s'], heard_until_s(recording)
+    result = _too_old(heard, max_age_s, window_s, until_s)
     # Whether it would have been fresh enough if its stamps said when it was sent.
-    since_sent = _too_old([(t, t, missed) for t, _, missed in heard], max_age_s, window_s)
+    since_sent = _too_old([(t, t, missed) for t, _, missed in heard], max_age_s, window_s, until_s)
     result['old_when_sent'] = bool(heard) and (
         result['over_limit_share'] > ALLOWED_SHARE >= since_sent['over_limit_share'])
     return result
@@ -111,22 +112,23 @@ def _missed(number, next_number, others):
         n is not None and number < n < next_number for n in others)
 
 
-def _too_old(heard, max_age_s, window_s):
+def _too_old(heard, max_age_s, window_s, until_s):
     """
     Add up for how long a frame was certainly too old, and for how long it only may have been.
 
     Each missed message may have kept the frame fresh for its maximum age, but no longer.
+    The tool listened until `until_s`, and nobody knows how old the frame was after that.
     """
     # Before the first transform, one that came just before the window may still have been fresh.
-    first_s = min(heard[0][0], window_s) if heard else window_s
+    first_s = min(heard[0][0], until_s) if heard else until_s
     head_s = max(0, first_s)
     unseen_s = min(head_s, max_age_s)
     over_s, worst_s, missed_s, missed_count = head_s - unseen_s, head_s, 0, 0
     newest_s = -math.inf
-    ends = [t for t, *_ in heard[1:]] + [window_s]
+    ends = [t for t, *_ in heard[1:]] + [until_s]
     for (came_s, stamp_s, missed), end_s in zip(heard, ends):
         newest_s = max(newest_s, stamp_s)
-        start_s, end_s = max(came_s, 0), min(end_s, window_s)
+        start_s, end_s = max(came_s, 0), min(end_s, until_s)
         if end_s <= start_s:
             continue
         too_old_s = max(0, end_s - max(start_s, newest_s + max_age_s))
@@ -143,8 +145,9 @@ def _too_old(heard, max_age_s, window_s):
         'over_limit_share': round(over_s / window_s, 4),
         # Time that is not counted, as it may be the tool that missed the newer transforms,
         'missed_share': round(missed_s / window_s, 4),
-        # or as the last transform may have come just before the tool began to listen.
-        'unseen_share': round(unseen_s / window_s, 4),
+        # or as the last transform may have come just before the tool began to listen, or a new
+        # one after it stopped.
+        'unseen_share': round((unseen_s + window_s - until_s) / window_s, 4),
         'missed': None if missed_count == math.inf else missed_count,
     }
 
@@ -172,7 +175,7 @@ def describe(measurements):
                   f'and {worst_s:.2f} s old at worst')
         if not any(m['over_limit_share'] for m in measurements):
             reason = f'{names} {was} never known to be older than {limit:g} s'
-    if first['old_when_sent']:
+    if first['old_when_sent'] and not first['problem']:
         reason += ', being old already when sent'
     if first['status'] == 'failed' and first['responding'] is False:
         reason += f', and {first["node"]} does not answer parameter calls'
