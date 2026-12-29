@@ -666,7 +666,9 @@ def test_without_a_manifest_a_dead_node_can_be_nameless(ask):
 def test_a_nameless_dead_node_needs_a_topic_and_no_manifest(ask, ollama):
     nameless = cause('dead_node', None, explains=['M1'])
     without = ask(ORPHAN, [submit(nameless)], [submit()], manifest=None)
-    assert 'the topic that it should publish' in errors(without)[0]
+    # It must not sound as if a node had to be named after all.
+    assert errors(without) == ['root_causes[0]: no node is named, so give the topic that the '
+                               'unknown node should publish']
 
     given = ask(DEAD, [submit({**nameless, 'topic': '/chatter'})], [submit()])
     assert 'a node is required' in errors(given)[0]

@@ -124,8 +124,8 @@ class _Checker:
             if _text(cause.get('topic')):
                 checked['topic'] = self._name('topic', cause.get('topic'), where)
             else:
-                self._problems.append(f'{where}: a node is required, or if its name is unknown, '
-                                      'the topic that it should publish')
+                self._problems.append(f'{where}: no node is named, so give the topic that the '
+                                      'unknown node should publish')
         else:
             checked['node'] = self._name('node', cause.get('node'), where)
         for kind in WHERE.get(fault_type, ()):
