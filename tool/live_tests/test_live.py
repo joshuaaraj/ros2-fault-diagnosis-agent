@@ -210,7 +210,7 @@ def test_slow_robot_state_publisher_has_stale_tf(target):
     assert {(c['fault_type'], c['location'], c['label']) for c in causes} == {
         ('stale_tf', '/robot_state_publisher', 'confirmed')}
     for m in report['measurements']:
-        if m.get('frame') in MOVING_LINKS:
+        if m['check'] == 'max_age' and m['frame'] in MOVING_LINKS:
             assert m['worst_age_s'] == pytest.approx(5, abs=0.2)
 
 
