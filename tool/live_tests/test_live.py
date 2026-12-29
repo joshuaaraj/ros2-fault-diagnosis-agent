@@ -153,19 +153,24 @@ def test_killed_camera_is_named_as_a_dead_node(target):
 
 
 def test_paused_camera_is_a_suspected_dead_node(target):
-    # A process paused for 20 s leaves the graph, so the window must be shorter.
-    process = target.start_tool('run', '--manifest', 'manifest.yaml', '--window', '5')
-    assert 'Recording' in process.stderr.readline()
-    # Discovery takes at least 3 s from here, and the window starts 1 s later. A process that is
-    # paused before the tool has discovered it never appears in the graph.
-    time.sleep(2)
-    target.exec('pkill', '-STOP', 'camera_driver', check=True)
-    out, err = process.communicate(timeout=90)
-    assert process.returncode == 0, err
+    # A process that is paused before the tool has discovered it never appears in the graph. That
+    # is another fault, so then resume it and try again.
+    for _ in range(3):
+        # A process paused for 20 s leaves the graph, so the window must be shorter.
+        process = target.start_tool('run', '--manifest', 'manifest.yaml', '--window', '5')
+        assert 'Recording' in process.stderr.readline()
+        # Discovery takes at least 3 s from here, and the window starts 1 s later.
+        time.sleep(2)
+        target.exec('pkill', '-STOP', 'camera_driver', check=True)
+        out, err = process.communicate(timeout=90)
+        assert process.returncode == 0, err
+        _, recording = target.latest('recordings/*.json')
+        if '/camera_driver' in recording['nodes']:
+            break
+        target.exec('pkill', '-CONT', 'camera_driver', check=True)
     assert out.startswith('Diagnosed: /camera_driver is a dead node (suspected).'), out
     assert '/camera_driver does not answer parameter calls' in out
 
-    _, recording = target.latest('recordings/*.json')
     assert recording['responding'] == {node: node != '/camera_driver' for node in NODES}
     _, report = target.latest('diagnoses/*/report.json')
     (cause,) = report['answer']['root_causes']
