@@ -4,18 +4,20 @@ about symptoms: dropping trials with unusual ones would select convenient trials
 """
 
 
-def why_invalid(observed, expected_processes, checks):
-    """Return why a trial must be discarded, or None. `checks` come from the scenario's file."""
+from harness.lab import TrialFailure
+
+
+def check_trial(observed, expected_processes, checks):
+    """Raise TrialFailure if a trial must be discarded. `checks` come from the scenario's file."""
     dead = expected_processes - observed.processes
     if dead:
-        return f'not running after the recording: {", ".join(sorted(dead))}'
+        raise TrialFailure(f'not running after the recording: {", ".join(sorted(dead))}')
     recorded = observed.read()
     for check in checks:
         (name, value), = check.items()
         failure = CHECKS[name](recorded, value)
         if failure:
-            return f'recording check: {failure}'
-    return None
+            raise TrialFailure(f'recording check: {failure}')
 
 
 def _node_absent(recorded, node):

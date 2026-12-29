@@ -40,13 +40,14 @@ def spying_tool(monkeypatch):
     subprocess.run(['docker', 'rmi', '-f', image], check=True)
 
 
-def test_a_killed_camera_is_injected_recorded_and_diagnosed_without_a_leak(
+def test_a_killed_camera_is_injected_recorded_and_scored_without_a_leak(
         spying_tool, tmp_path, capsys):
     out = tmp_path / 'B5'  # a folder that a careless mount would reveal
     code = main(['B5', '--out', str(out)])
     printed, err = capsys.readouterr()
     assert code == 0, err
-    assert 'B5 trial 1, rules-only: correct' in printed
+    # Whether the rules are right is a result, not a condition.
+    assert 'B5 trial 1, rules-only: ' in printed
 
     (entry,) = json.loads((out / 'trials.json').read_text())['recordings']
     recording = json.loads((out / 'recordings' / f'{entry["id"]}.json').read_text())

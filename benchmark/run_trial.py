@@ -8,8 +8,8 @@ import sys
 import uuid
 from pathlib import Path
 
-from harness.checks import why_invalid
-from harness.lab import NODES, Lab, LabError, SetupFailure
+from harness.checks import check_trial
+from harness.lab import NODES, Lab, LabError, TrialFailure
 from harness.log import TrialLog
 from scorer.inputs import InputError, read_run, read_trials
 from scorer.scenarios import load_scenarios
@@ -29,8 +29,8 @@ def main(argv=None, lab=None):
     lab = lab or Lab(os.environ.get('PIPELINE_IMAGE', 'demo-pipeline'),
                      os.environ.get('TOOL_IMAGE', 'fault-diagnosis'))
     try:
-        return _run(arguments.scenario, arguments.out, lab)
-    except (InputError, LabError, OSError) as error:
+        return _run_trial(arguments.scenario, arguments.out, lab)
+    except (InputError, LabError, TrialFailure, OSError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 2
     except KeyboardInterrupt:
@@ -38,7 +38,7 @@ def main(argv=None, lab=None):
         return 130
 
 
-def _run(scenario_id, out, lab):
+def _run_trial(scenario_id, out, lab):
     scenarios = load_scenarios(Path(__file__).parent / 'scenarios')
     if scenario_id not in scenarios:
         raise InputError(f'unknown scenario {scenario_id}')
@@ -49,36 +49,28 @@ def _run(scenario_id, out, lab):
     if log_path.exists():
         read_trials(log_path, scenarios)  # refuse a damaged log now, not after the trial
     log = TrialLog(log_path)
-    trial = log.next_trial(scenario_id)
-    if trial is None:
-        raise InputError(f'{log_path} already has all 5 trials of {scenario_id}')
+    if log.excludes(scenario_id):
+        raise InputError(f'{log_path} excludes {scenario_id}')
+
+    # A valid recording is never replaced because its diagnosis failed.
+    entry = next((r for r in log.recordings(scenario_id)
+                  if not (out / 'diagnoses' / r['id']).exists()), None)
+    if entry is None and len(log.recordings(scenario_id)) >= log.planned:
+        raise InputError(f'{log_path} already has all {log.planned} trials of {scenario_id}')
     lab.check_images()
+    if entry is None:
+        recording = _valid_recording(scenario, log, lab)
+        if recording is None:
+            print(f'{scenario_id} is broken: {ATTEMPTS} trials in a row were discarded.',
+                  file=sys.stderr)
+            return 1
+        entry = _save(recording, scenario_id, out, log)
 
-    recording = _valid_recording(scenario, log, lab)
-    if recording is None:
-        print(f'{scenario_id} is broken: {ATTEMPTS} trials in a row were discarded.',
-              file=sys.stderr)
-        return 1
-    recording_id = uuid.uuid4().hex
-    path = out / 'recordings' / f'{recording_id}.json'
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(recording)
-    log.add_recording(recording_id, hashlib.sha256(recording).hexdigest(), scenario_id, trial)
-
-    _say('Diagnosing...')
-    folder = out / 'diagnoses' / recording_id
-    lab.diagnose(recording, folder)
-    diagnoses = read_run('local', folder, read_trials(log_path, scenarios), scenarios)
-    if (scenario_id, trial, VARIANT) not in diagnoses:
-        raise InputError(f'{folder} has no {VARIANT} report')
-    print(f'{scenario_id} trial {trial}, {VARIANT}: '
-          f'{diagnoses[scenario_id, trial, VARIANT].mark.kind}')
-    for report in folder.rglob('report.json'):
-        answer = json.loads(report.read_text(encoding='utf-8'))['answer']
-        print(f'  Answer: {answer["outcome"]}{_causes(answer["root_causes"])}')
-    print(f'  Truth:  {"fault" if scenario["root_causes"] else "no fault"}'
-          f'{_causes(scenario["root_causes"])}')
-    _say(f'Saved in {out}, recording {recording_id}')
+    _say(f'Diagnosing recording {entry["id"]}...')
+    folder = out / 'diagnoses' / entry['id']
+    lab.diagnose((out / 'recordings' / f'{entry["id"]}.json').read_bytes(), folder)
+    _print_score(scenario, entry['trial'], folder, read_trials(log_path, scenarios), scenarios)
+    _say(f'Saved in {out}')
     return 0
 
 
@@ -86,34 +78,55 @@ def _valid_recording(scenario, log, lab):
     """Return the first valid recording, or None if every attempt was discarded."""
     for attempt in range(1, ATTEMPTS + 1):
         _say(f'{scenario["id"]}, attempt {attempt} of {ATTEMPTS}')
-        recording, reason = _attempt(scenario, lab)
-        if reason is None:
-            return recording
-        log.add_discarded(scenario['id'], reason)
-        _say(f'Discarded: {reason}')
+        try:
+            return _record_once(scenario, lab)
+        except TrialFailure as failure:
+            log.add_discarded(scenario['id'], str(failure))
+            _say(f'Discarded: {failure}')
     return None
 
 
-def _attempt(scenario, lab):
-    """Return a recording and None, or None and why the trial must be discarded."""
+def _record_once(scenario, lab):
+    """Return a valid recording, or raise TrialFailure."""
     _say('Checking a healthy pipeline...')
     try:
         lab.check_healthy_pipeline()
-    except SetupFailure as failure:
-        return None, f'healthy launch: {failure}'
+    except TrialFailure as failure:
+        raise TrialFailure(f'healthy launch: {failure}') from failure
     _say('Launching the scenario and recording it...')
     kill = scenario['injection'].get('kill')
-    try:
-        observed = lab.observe(kill)
-    except SetupFailure as failure:
-        return None, f'scenario launch: {failure}'
+    observed = lab.observe(kill)
     # Each node of the pipeline is a process of the same name.
-    expected = {node.lstrip('/') for node in NODES} - {kill}
-    reason = why_invalid(observed, expected, scenario['recording_check'])
-    return (None, reason) if reason else (observed.recording, None)
+    check_trial(observed, {node.lstrip('/') for node in NODES} - {kill},
+                scenario['recording_check'])
+    return observed.recording
 
 
-def _causes(causes):
+def _save(recording, scenario_id, out, log):
+    """Save a recording under a random ID, and return its entry in the log."""
+    recording_id = uuid.uuid4().hex
+    path = out / 'recordings' / f'{recording_id}.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(recording)
+    return log.add_recording(recording_id, hashlib.sha256(recording).hexdigest(), scenario_id)
+
+
+def _print_score(scenario, trial, folder, trials, scenarios):
+    key = scenario['id'], trial, VARIANT
+    diagnoses = read_run('local', folder, trials, scenarios)
+    if key not in diagnoses:
+        raise InputError(f'{folder} has no {VARIANT} report')
+    print(f'{scenario["id"]} trial {trial}, {VARIANT}: {diagnoses[key].mark.kind}')
+    for path in folder.rglob('report.json'):
+        report = json.loads(path.read_text(encoding='utf-8'))
+        if report['variant'] == VARIANT:
+            answer = report['answer']
+            print(f'  Answer: {answer["outcome"]}{_list_causes(answer["root_causes"])}')
+    print(f'  Truth:  {"fault" if scenario["root_causes"] else "no fault"}'
+          f'{_list_causes(scenario["root_causes"])}')
+
+
+def _list_causes(causes):
     return ''.join(f', {c["fault_type"]} at {c["location"]}'
                    + (f' on {c["topic"]}' if c.get('topic') else '') for c in causes)
 

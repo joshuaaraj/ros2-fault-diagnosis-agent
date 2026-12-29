@@ -5,7 +5,7 @@ TRIALS_PER_SCENARIO = 5
 
 
 class TrialLog:
-    """Saved after every change, so that an interrupted run keeps what it has."""
+    """Saved after every change, so that an interrupted command keeps what it has."""
 
     def __init__(self, path):
         self.path = path
@@ -16,14 +16,22 @@ class TrialLog:
                 'trials_per_scenario': TRIALS_PER_SCENARIO, 'recordings': [],
                 'excluded_scenarios': [], 'discarded_trials': [], 'setup_reruns': []}
 
-    def next_trial(self, scenario):
-        """Return the number of the scenario's next trial, or None if it has them all."""
-        done = sum(r['scenario'] == scenario for r in self.content['recordings'])
-        return done + 1 if done < self.content['trials_per_scenario'] else None
+    @property
+    def planned(self):
+        return self.content['trials_per_scenario']
 
-    def add_recording(self, recording_id, sha256, scenario, trial):
-        self._add('recordings', {
-            'id': recording_id, 'sha256': sha256, 'scenario': scenario, 'trial': trial})
+    def recordings(self, scenario):
+        return [r for r in self.content['recordings'] if r['scenario'] == scenario]
+
+    def excludes(self, scenario):
+        return any(e['scenario'] == scenario for e in self.content['excluded_scenarios'])
+
+    def add_recording(self, recording_id, sha256, scenario):
+        """Log a scenario's next trial, and return its entry."""
+        entry = {'id': recording_id, 'sha256': sha256, 'scenario': scenario,
+                 'trial': len(self.recordings(scenario)) + 1}
+        self._add('recordings', entry)
+        return entry
 
     def add_discarded(self, scenario, reason):
         self._add('discarded_trials', {'scenario': scenario, 'reason': reason})

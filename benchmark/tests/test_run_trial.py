@@ -5,7 +5,7 @@ import json
 import pytest
 
 from conftest import answer, cause
-from harness.lab import Observed, SetupFailure
+from harness.lab import LabError, Observed, TrialFailure
 from run_trial import main
 from score import main as score_main
 
@@ -46,7 +46,7 @@ class FakeLab:
     def check_healthy_pipeline(self):
         failure = self.healthy.pop(0) if self.healthy else None
         if failure:
-            raise SetupFailure(failure)
+            raise TrialFailure(failure)
 
     def observe(self, kill):
         self.kills.append(kill)
@@ -186,4 +186,39 @@ def test_no_sixth_trial(run):
     code, _, err = run('N1', lab)
     assert code == 2
     assert 'all 5 trials' in err
+    assert lab.kills == []
+
+
+@pytest.mark.parametrize('failure', [LabError, TrialFailure])
+def test_a_failed_diagnosis_is_repeated_on_the_same_recording(run, failure):
+    def fail(content, folder):
+        raise failure('docker went away')
+
+    broken = FakeLab()
+    broken.diagnose = fail
+    code, _, err = run('B5', broken)
+    assert code == 2  # not 1, which would blame the scenario
+    assert 'docker went away' in err
+    (entry,) = run.log['recordings']
+
+    lab = FakeLab()
+    code, out, _ = run('B5', lab)
+    assert code == 0
+    assert 'B5 trial 1, rules-only: correct' in out
+    assert lab.kills == []
+    assert [hashlib.sha256(c).hexdigest() for c in lab.diagnosed] == [entry['sha256']]
+    assert run.log['recordings'] == [entry]
+
+
+@pytest.mark.parametrize('change, message', [
+    ({'excluded_scenarios': [{'scenario': 'N1', 'reason': 'cut'}]}, 'excludes N1'),
+    ({'trials_per_scenario': 3}, 'all 3 trials')])
+def test_the_logs_own_settings_are_followed(run, tmp_path, change, message):
+    for _ in range(3):
+        run('N1', FakeLab(says=answer()))
+    (tmp_path / 'trials.json').write_text(json.dumps({**run.log, **change}))
+    lab = FakeLab()
+    code, _, err = run('N1', lab)
+    assert code == 2
+    assert message in err
     assert lab.kills == []
