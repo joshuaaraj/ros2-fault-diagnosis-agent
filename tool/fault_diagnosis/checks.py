@@ -258,7 +258,8 @@ def _min_rates(recording, manifest, rates, signs_of_life):
             'silent': quiet,
             # Whether the node answered a parameter call, or None if it couldn't be asked.
             'responding': responding,
-            # Whether it published steadily but too slowly to the end, so that it can't have hung.
+            # Whether it failed, but published steadily and too slowly to the end, so nothing
+            # suggests that it hung.
             'kept_publishing': kept_publishing,
             # Every publisher of the topic that did not answer, also if nobody can be blamed.
             'unanswered': _by_answer(recording, _publishing_nodes(recording, topic), False),

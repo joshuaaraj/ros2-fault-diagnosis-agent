@@ -59,7 +59,7 @@ An intended node that is not running, or is running but no longer responding: it
 _Avoid_: Crashed node, missing node
 
 **Slow Publisher**:
-A responsive node that publishes a topic below its minimum rate for a reason of its own, not because its input is slow.
+A node that has not hung, but publishes a topic below its minimum rate for a reason of its own, not because its input is slow.
 _Avoid_: Rate drop, lag
 
 **Stale TF**:

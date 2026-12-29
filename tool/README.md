@@ -101,7 +101,7 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
 - **A silent topic that several nodes publish** blames one of them only if it is a suspected dead node by the rule above, and all the others answer. Those aren't blamed: one may be a standby that is meant to be silent. If two didn't answer, or it is unclear what another one is doing, nobody is blamed. The report names every node that didn't answer either way. One node with several publishers on the topic is judged like a node with one.
 - **A node that publishes too slowly and doesn't answer** may have hung during the window, or may never spin, such as one that publishes from its own loop. It is a slow publisher, and is confirmed by the same rule as above if it clearly kept publishing to the end. Otherwise it is only suspected. It kept publishing if all of these hold:
   - The tool received at least three of its messages in the window.
-  - The silence after the last one is at most twice the median interval between them.
+  - The silence after the last one received is at most twice the median interval at which it sent them, allowing for those that the tool missed in between.
   - Its rate was already too low up to that last message, by the same tolerance as for the whole window. Otherwise it may have kept its rate, and hung just before the end.
 - [Stale TF](#frames) differs here: a node that doesn't answer is only ever suspected of it, even if it kept sending transforms.
 - Not answering is never a fault by itself.
