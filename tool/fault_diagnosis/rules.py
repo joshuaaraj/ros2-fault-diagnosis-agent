@@ -33,7 +33,7 @@ def apply_rules(measurements, links, unobserved=False):
                 **cause,
                 'label': 'suspected' if doubted else label(cause, measurements),
                 'should_recover': [m['id'] for m, _ in symptoms],
-                # The manifest entries that would show whether this is the cause, if any are missing.
+                # The missing manifest entries that would show whether this is the cause.
                 'settled_by': _settled_by(cause['evidence'], measurements),
             })
             dismissed += [{'measurement': m['id'], 'reason': reason} for m, reason in symptoms]
@@ -73,7 +73,8 @@ def _maybe_on_a_wrong_topic(failed):
     found = set()
     for m in _of('qos_compatible', failed):
         uses = [e for e in _missing_endpoints(failed)
-                if m['topic'] in e['used_instead'] and e['node'] in (m['publisher'], m['subscriber'])]
+                if m['topic'] in e['used_instead']
+                and e['node'] in (m['publisher'], m['subscriber'])]
         if not m['node'] and uses and not any(e['only_candidate'] for e in uses):
             found.add(m['id'])
     return found
@@ -173,6 +174,10 @@ def _path(violation, other, links, healthy):
             {violation['check'], other['check']} <= set(FRAME_CHECKS)
             or _sent_too_rarely(violation) and _sent_too_rarely(other)):
         return None
+    # Nobody publishes any frame on a TF topic without a publisher.
+    if violation['check'] == 'topic_published' and other['check'] in FRAME_CHECKS and (
+            violation['topic'] == other['topic']):
+        return [dataflow.topic(other['topic']), _output(other)]
     if _outputs([violation]):
         start = _output(violation)
     elif violation['check'] == 'publisher_exists' and violation['topic'] in dataflow.TF_TOPICS:

@@ -44,6 +44,13 @@ def publishers(recording, topic):
             if (e['kind'], e['topic']) == ('publisher', topic)}
 
 
+def publisher_stayed(recording, topic, node=None):
+    """Whether the publishers of a topic, or a node's, were the same all through the window."""
+    changed = {c['endpoint']['gid'] for c in recording['changes'] if 'endpoint' in c}
+    return not any(gid in changed and node in (None, e['node'])
+                   for gid, e in publishers(recording, topic).items())
+
+
 def longest_silence(recording, topic):
     """Return the longest time in the window without a message on a topic, in seconds."""
     window_ns = recording['window_s'] * 10**9

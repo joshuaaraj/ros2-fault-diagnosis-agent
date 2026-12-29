@@ -9,7 +9,7 @@ import math
 from fault_diagnosis.blind_spots import seen_endpoints
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS
 from fault_diagnosis.frames import heard_frames
-from fault_diagnosis.rates import measure_rates, publishers
+from fault_diagnosis.rates import measure_rates, publisher_stayed, publishers
 
 # A deadline that nobody set is recorded as the longest possible time, about 292 years.
 NO_DEADLINE_NS = 2**63 - 1
@@ -18,11 +18,10 @@ NO_DEADLINE_NS = 2**63 - 1
 DEFAULT_MAX_AGE_S = 1.0
 
 # Parameters that say how often their node publishes, by the last part of their name. Many others
-# only sound like it, such as `baud_rate`, `sample_rate` and a controller's `update_rate`.
+# only sound like it, such as `baud_rate`, `sample_rate`, a radio's `frequency` or a bare `rate`.
 RATE_PARAMETERS = {
     'publish_rate', 'publish_rate_hz', 'publish_frequency', 'publish_hz', 'publishing_rate',
     'publishing_frequency', 'pub_rate', 'pub_frequency', 'frame_rate', 'framerate', 'fps',
-    'rate', 'rate_hz', 'frequency', 'frequency_hz',
 }
 # A parameter states the intended rate, not a minimum, and a healthy loop can run a little slower.
 RATE_SHARE = 0.8
@@ -42,27 +41,33 @@ def expect(recording):
 
 def _rate_targets(recording):
     """Return the topics whose rate the system itself states a target for."""
-    return {**_parameter_targets(recording), **_deadline_targets(recording)}
+    targets = {**_parameter_targets(recording), **_deadline_targets(recording)}
+    # What a node sent in a part of the window says nothing about its rate in all of it.
+    return {topic: target for topic, target in targets.items()
+            if publishers(recording, topic) and publisher_stayed(recording, topic)}
 
 
 def _parameter_targets(recording):
     """
     Return a minimum rate for the fastest topic of each node with one rate parameter.
 
-    A parameter doesn't say which topic it is about. If the fastest one is too slow, all are.
+    A parameter doesn't say which topic it is about. If the fastest one is too slow, all are. If
+    others publish that one too, or it carries frames, the node isn't judged.
     """
     rates = measure_rates(recording)
     targets = {}
     for node, parameters in sorted((recording.get('parameters') or {}).items()):
         stated = {name: p['value'] for name, p in (parameters or {}).items()
                   if name.rpartition('.')[2] in RATE_PARAMETERS and _is_rate(p['value'])}
-        topics = [t for t in rates if _publishes_steadily(node, t, recording)]
+        topics = [t for t in rates if node in _steady_publishers(t, recording)]
         if len(stated) != 1 or not topics:
             continue
         ((name, value),) = stated.items()
         # A topic whose rate is unknown could be the one that is fast enough.
         fastest = max(topics, key=lambda t: (
             math.inf if rates[t]['rate_hz'] is None else rates[t]['rate_hz']))
+        if fastest in TF_TOPICS or _steady_publishers(fastest, recording) != {node}:
+            continue
         targets[fastest] = {
             'min_rate_hz': RATE_SHARE * value,
             'source': f'{RATE_SHARE:.0%} of {name}: {value:g} of {node}'}
@@ -74,12 +79,12 @@ def _is_rate(value):
             and 0 < value < math.inf)
 
 
-def _publishes_steadily(node, topic, recording):
-    """Whether a node alone publishes a topic, and not only for late subscribers, or frames."""
-    users = publishers(recording, topic).values()
-    return (topic not in ROS_TOPICS and topic not in TF_TOPICS
-            and {e['node'] for e in users} == {node}
-            and all(e['qos']['durability'] != 'transient_local' for e in users))
+def _steady_publishers(topic, recording):
+    """Return the nodes that publish a topic, unless it is only stored for late subscribers."""
+    found = publishers(recording, topic).values()
+    if topic in ROS_TOPICS or any(e['qos']['durability'] == 'transient_local' for e in found):
+        return set()
+    return {e['node'] for e in found}
 
 
 def _deadline_targets(recording):

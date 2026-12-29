@@ -17,7 +17,7 @@ def measure_publishers(recording):
     Check that each topic that a node subscribes to has a publisher.
 
     One that has none is only a suspected violation, since a node can have inputs that it doesn't
-    need. `blamed` is what the rules make of it.
+    need. `blamed` is the fault that this suggests to the rules.
     """
     orphans = {topic: users for topic, users in _one_sided(recording, 'subscriber').items()
                if not _comes_with_tf(topic, recording)}
@@ -35,16 +35,16 @@ def _measurement(topic, subscribers, orphans, departed, fitting, unused, recordi
     found = {'blamed': None, 'fits': [], 'doubt': None, 'settled_by': []}
     reason = f'{topic} has a publisher'
     if topic in orphans:
-        reason = f'nobody publishes {topic}, to which {_and(subscribers, "subscribes")}'
+        reason = f'nobody publishes {topic}, to which {name_nodes(subscribers, "subscribes")}'
         if departed[topic]:
             found |= _blame_departed(topic, departed[topic], recording)
-            reason += f'; {_and(departed[topic])} did, until it stopped during the window'
+            reason += f'; {name_nodes(departed[topic])} did, until it stopped during the window'
         elif fitting.get(topic):
             rivals = [t for t, fits in fitting.items() if set(fits) & set(fitting[topic])]
             found |= _blame_remap(topic, subscribers, fitting[topic], unused, rivals)
             reason += '; ' + ' and '.join(
-                f'{_and(_names(unused[t]), "publishes")} {t} of the same type, to which nobody '
-                'subscribes' for t in fitting[topic])
+                f'{name_nodes(_names(unused[t]), "publishes")} {t} of the same type, '
+                'to which nobody subscribes' for t in fitting[topic])
         else:
             found |= _blame(None, topic, ['nodes', f'topics.{topic}.publishers'])
     failed = topic in orphans
@@ -74,7 +74,7 @@ def _measurement(topic, subscribers, orphans, departed, fitting, unused, recordi
 def _blame(location, topic, settled_by, fault_type='dead_node', others=()):
     return {'blamed': {'fault_type': fault_type, 'location': location, 'topic': topic,
                        # Who has the wrong name instead, if the blamed node doesn't.
-                       'others': [_and([node]) for node in others]},
+                       'others': [name_nodes([node]) for node in others]},
             'settled_by': settled_by}
 
 
@@ -83,7 +83,7 @@ def _blame_departed(topic, departed, recording):
     still_running = [node for node in departed if node in recording['nodes']]
     if still_running:
         return {'settled_by': entries[1:], 'doubt': (
-            f'{_and(still_running)} stopped publishing it during the window, but '
+            f'{name_nodes(still_running)} stopped publishing it during the window, but '
             f'{"is" if len(still_running) == 1 else "are"} still running')}
     if len(departed) > 1 or departed == [None]:
         return _blame(None, topic, entries)
@@ -100,8 +100,8 @@ def _blame_remap(topic, subscribers, fits, unused, rivals):
     publishers = _names(unused[fits[0]]) if len(fits) == 1 else []
     found = {'fits': fits, 'settled_by': settled_by}
     if len(fits) < len(rivals):
-        return {**found, 'doubt': f'{_and(rivals)} each lack a publisher, and only '
-                                  f'{_and(fits)} could be a wrong name for one of them'}
+        return {**found, 'doubt': f'{name_nodes(rivals)} each lack a publisher, and only '
+                                  f'{name_nodes(fits)} could be a wrong name for one of them'}
     if len(subscribers) == 1 and subscribers[0]:
         blamed = _blame(subscribers[0], fits[0] if len(fits) == 1 else None, settled_by,
                         'wrong_remap', _names([e for t in fits for e in unused[t]]))
@@ -109,8 +109,8 @@ def _blame_remap(topic, subscribers, fits, unused, rivals):
         blamed = _blame(publishers[0], topic, [f'topics.{topic}.publishers'], 'wrong_remap',
                         subscribers)
     else:
-        return {**found, 'doubt': f'nothing shows whether {topic} or {_and(fits)} is the wrong '
-                                  'name, or whose'}
+        return {**found, 'doubt': (
+            f'nothing shows whether {topic} or {name_nodes(fits)} is the wrong name, or whose')}
     return {**found, **blamed}
 
 
@@ -124,9 +124,15 @@ def _fitting(subscribers, unused):
 
 
 def _comes_with_tf(topic, recording):
-    """Whether a TF listener would subscribe to this topic even if only the other is used."""
-    return topic in TF_TOPICS and any(
-        e['kind'] == 'publisher' and e['topic'] in TF_TOPICS for e in recording['endpoints'])
+    """
+    Whether a TF listener would subscribe to this topic even if only the other is used.
+
+    If nobody publishes either, that is only counted once, for /tf.
+    """
+    used = {(e['kind'], e['topic']) for e in recording['endpoints'] if e['topic'] in TF_TOPICS}
+    return topic in TF_TOPICS and (
+        any(kind == 'publisher' for kind, _ in used)
+        or topic == '/tf_static' and ('subscriber', '/tf') in used)
 
 
 def _departed_publishers(topic, recording):
@@ -153,7 +159,7 @@ def _names(endpoints):
     return sorted({e['node'] for e in endpoints}, key=lambda name: name or '')
 
 
-def _and(names, verb=''):
+def name_nodes(names, verb=''):
     """Join names, with a verb given in its singular form."""
     joined = ' and '.join(name or 'an undiscovered node' for name in names)
     return f'{joined} {verb if len(names) == 1 else verb[:-1]}'.strip()
