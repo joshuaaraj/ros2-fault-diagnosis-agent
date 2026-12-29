@@ -91,10 +91,11 @@ class Target:
                 'ros2', 'node', 'list', '--no-daemon', '--spin-time', '2').stdout.split()):
             assert time.monotonic() < deadline, 'the pipeline did not start'
 
-    def start_tool(self, *arguments, manifest=MANIFEST):
+    def start_tool(self, *arguments, manifest=MANIFEST, share_ipc=True):
         return Tool(
             'docker', 'run', '--rm', '--init', '--name', f'{self.name}-tool',
-            '--network', f'container:{self.name}', '--ipc', f'container:{self.name}',
+            '--network', f'container:{self.name}',
+            *(['--ipc', f'container:{self.name}'] if share_ipc else []),
             '-v', f'{manifest}:/work/manifest.yaml:ro', '-v', f'{self.out}:/work/runs',
             TOOL_IMAGE, *arguments)
 
@@ -157,6 +158,18 @@ def test_healthy_pipeline_has_no_fault(target):
     assert {parent for parent, child, *_ in links if child == 'object'} == {'camera_optical_frame'}
     assert (camera['qos']['reliability'], camera['qos']['durability']) == (
         'best_effort', 'volatile')
+
+
+def test_healthy_pipeline_without_shared_ipc_could_not_be_checked(target):
+    code, out, err = target.run_tool('run', '--manifest', 'manifest.yaml', share_ipc=False)
+    assert code == 0, err
+    assert out.startswith("Couldn't check the system: no messages received."), out
+    assert '--ipc container:<name>' in out
+    assert 'dead node' not in out
+    _, report = target.latest('diagnoses/*/report.json')
+    assert report['answer']['outcome'] == 'no fault found, but checks incomplete'
+    assert {m['check'] for m in report['measurements'] if m['status'] != 'not_run'} == {
+        'qos_compatible'}
 
 
 def test_killed_camera_is_named_as_a_dead_node(target):
@@ -282,7 +295,8 @@ def test_rates_are_right_even_if_the_tool_misses_messages(target):
     for rate in report['rates']:
         if rate['topic'] in HEALTHY_RATES:
             assert rate['corrected'] and rate['lost'] > 50, rate
-    assert out.startswith('No fault found.')
+    # What was missed may have kept the frames fresh, so their ages can't all be judged.
+    assert out.startswith('No fault found, but checks incomplete.')
 
 
 def assert_detector_is_blamed(target, fault_type, label, *quotes):

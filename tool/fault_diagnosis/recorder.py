@@ -83,6 +83,7 @@ def record(window_s, intended_types, on_window_open):
         'responding': responding,
         'qos_pairs': qos_pairs,
         'topics': probe.topics,
+        'probe_stopped': probe.stopped,
         'changes': changes,
     }
 

@@ -9,6 +9,8 @@ Header stamps are recorded, but never used here: they say when data was made, no
 from bisect import bisect_left
 from statistics import median
 
+from fault_diagnosis.gaps import seen_endpoints, why_unheard
+
 SEVERAL = "it has several publishers, and ROS doesn't say which one sent a message"
 OUT_OF_ORDER = 'the sequence numbers are out of order, as if there were several publishers'
 
@@ -31,15 +33,14 @@ def measure_rates(recording):
             for name, probed in sorted(recording['topics'].items())}
 
 
-def silent(name):
-    """Return the rate of a topic that was never seen at all."""
-    return _result(name, 0, 0, 0, 1.0)
+def unseen(name, recording):
+    """Return the rate of a topic that isn't in the recording at all."""
+    return _rate(name, {'problem': None, 'messages': []}, recording)
 
 
 def publishers(recording, topic):
     """Return every publisher that a topic had at any time during the window, by gid."""
-    changed = [c['endpoint'] for c in recording['changes'] if 'endpoint' in c]
-    return {e['gid']: e for e in recording['endpoints'] + changed
+    return {e['gid']: e for e in seen_endpoints(recording)
             if (e['kind'], e['topic']) == ('publisher', topic)}
 
 
@@ -80,7 +81,7 @@ def _rate(name, probed, recording):
     start_ns = recording['window_start_ns']
     sent = _sent_times(probed['messages'], start_ns)
     # Without these the rate is still a lower bound: the tool can only have missed messages.
-    problem = probed['problem']
+    problem = unheard = probed['problem'] or why_unheard(recording)
     if not problem and len(publishers(recording, name)) > 1:
         problem = SEVERAL
     if not problem and any(number is None for _, number in sent):
@@ -95,7 +96,7 @@ def _rate(name, probed, recording):
                    for arrived, *_ in probed['messages'])
     if received:
         return _result(name, received, None, None, window_s, problem)
-    if probed['problem']:
+    if unheard:
         return {**_result(name, 0, None, None, window_s, problem), 'rate_hz': None}
     # Silence is 0 Hz, whoever should have published.
     return _result(name, 0, None, None, window_s)

@@ -3,6 +3,7 @@ from fault_diagnosis.checks import measure
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, find_links
 from fault_diagnosis.files import new_id
 from fault_diagnosis.frames import alike, describe
+from fault_diagnosis.gaps import nothing_received
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.rates import measure_rates
 from fault_diagnosis.recording import parse_recording
@@ -18,6 +19,21 @@ FAULTS = {
     'wrong_remap': '{location} has a wrong remap of {topic}',
 }
 SOURCES = {'rules': 'the rules'}
+
+# What to call the checks that could not be run.
+KINDS = {
+    'node_running': 'nodes',
+    'publisher_exists': 'publishers',
+    'subscriber_exists': 'subscribers',
+    'qos_compatible': 'QoS',
+    'min_rate': 'rates',
+    'frame_arrives': 'frames',
+    'max_age': 'frame ages',
+}
+SHARE_IPC = (
+    "What to do: let this tool share the system's IPC namespace, as Fast DDS sends messages "
+    'through shared memory on one machine. For a system in Docker, start its container with '
+    '--ipc shareable and this tool with --ipc container:<name>.')
 
 
 def build_report(recording_file, manifest_file):
@@ -57,6 +73,7 @@ def _notes(recording, manifest):
         known_topics.update(TF_TOPICS)
     return {
         'no_nodes_seen': not recording['nodes'],
+        'no_messages_received': nothing_received(recording),
         'unlisted_nodes': sorted(set(recording['nodes']) - set(manifest['nodes'])),
         'unlisted_topics': sorted({e['topic'] for e in recording['endpoints']} - known_topics),
         'type_differences': _type_differences(recording, manifest),
@@ -81,10 +98,20 @@ def render(report):
     causes = answer['root_causes']
     source = SOURCES[answer['source']]
 
-    sections = [[_verdict(answer, measurements),
+    not_run = [m for m in report['measurements'] if m['status'] == 'not_run']
+    # Silence doesn't matter if nothing that was to be checked depends on it.
+    deaf = report['notes']['no_messages_received'] and not_run
+    violated = causes or answer['unexplained_violations']
+
+    sections = [["Couldn't check the system: no messages received." if deaf and not violated
+                 else _verdict(answer, measurements),
                  f'{"Blamed" if causes else "Answered"} by: {source}']]
     sections[0] += [f'What to do: {advice}.'
                     for advice in dict.fromkeys(cause['advice'] for cause in causes) if advice]
+    if deaf and violated:
+        sections[0].append("Couldn't check everything: no messages received.")
+    if deaf:
+        sections[0].append(SHARE_IPC)
     if causes:
         evidence = [measurements[i] for cause in causes for i in cause['evidence']]
         sections.append(['Evidence'] + [
@@ -111,14 +138,12 @@ def render(report):
                     [measurements[d['measurement']] for d in symptoms],
                     {d['measurement']: d['reason'] for d in symptoms})
                 for line in (_finding(m), f'     {why}')])
-    not_run = [m for m in report['measurements'] if m['status'] == 'not_run']
     if not_run:
-        sections.append(['Not checked'] + [
-            f'  {m["id"]}: {m["reason"]}' for m, _ in _share_lines(not_run)])
+        sections.append(['Not checked', *_not_checked(not_run)])
 
     notes = report['notes']
     lines = []
-    if notes['no_nodes_seen']:
+    if notes['no_nodes_seen'] and not notes['no_messages_received']:
         lines.append("No node was visible at all. Check that the tool shares the system's "
                      'network and ROS_DOMAIN_ID.')
     for kind in ('nodes', 'topics'):
@@ -133,8 +158,6 @@ def render(report):
 
     statuses = [m['status'] for m in report['measurements']]
     counts = f'Checks: {statuses.count("failed")} failed, {statuses.count("passed")} passed'
-    if 'undetermined' in statuses:
-        counts += f', {statuses.count("undetermined")} undetermined'
     if not_run:
         counts += f', {len(not_run)} not run'
     sections.append([counts])
@@ -194,6 +217,39 @@ def _share_lines(found, reasons=None):
         (group[0] if len(group) == 1 else
          {**group[0], **describe(group), 'id': ', '.join(m['id'] for m in group)}, why)
         for why, group in groups.values()]
+
+
+def _not_checked(not_run):
+    """Return the lines for the checks that could not be run, with each reason only once."""
+    groups = {}
+    for m in not_run:
+        groups.setdefault(m['problem'] or m['id'], []).append(m)
+    lines = []
+    for problem, group in groups.items():
+        shared = _share_lines(group)
+        if len(shared) == 1:
+            ((m, _),) = shared
+            lines.append(f'  {m["id"]}: {m["reason"]}')
+            continue
+        lines.append(f'  {problem}:')
+        for check, kind in KINDS.items():
+            found = [f'{m["id"]} {_subject(m)}' for m in group if m['check'] == check]
+            if found:
+                lines.append(f'     {kind}: {", ".join(found)}')
+    return lines
+
+
+def _subject(m):
+    """Say what a check is about, with the rate if one was measured."""
+    if m['check'] == 'qos_compatible':
+        pair = ' and '.join(m[side] or f'an undiscovered {side}'
+                            for side in ('publisher', 'subscriber'))
+        return f'{pair} on {m["topic"]}'
+    if m['check'] == 'min_rate':
+        return m['topic'] + ('' if m['value'] == 'unknown' else f' ({m["value"]})')
+    if m['check'] in FRAME_CHECKS:
+        return m['frame']
+    return m['node'] + (f' on {m["topic"]}' if m['topic'] else '')
 
 
 def _finding(measurement):

@@ -127,5 +127,7 @@ def test_pair_that_ros_cannot_judge_is_neither_passed_nor_failed(run):
         pair(PUBLISHER, SUBSCRIBER, 'WARNING: Reliable subscription, but publisher is unknown;',
              'warning')]))
 
-    assert result.report['answer']['outcome'] == 'no fault found'
-    assert result.out.endswith('Checks: 0 failed, 5 passed, 1 undetermined\n')
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
+    assert ('M5: ROS says of /talker and /listener on /chatter: WARNING: Reliable subscription, '
+            'but publisher is unknown') in result.out
+    assert result.out.endswith('Checks: 0 failed, 5 passed, 1 not run\n')

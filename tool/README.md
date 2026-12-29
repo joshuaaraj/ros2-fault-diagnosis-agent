@@ -60,6 +60,20 @@ If `nodes` is given, every publisher and subscriber must be in it; one that isn'
 - **Wrong remap of a topic:** a node lacks an intended topic and uses one that isn't intended for it, or has a second endpoint on one that is. This is always suspected, never confirmed: a node that always publishes an unlisted `/chatter_debug`, and lacks its `/chatter` publisher for another reason, looks exactly like one whose `/chatter` was remapped. That the endpoint is missing is still confirmed, unless an endpoint on the topic belongs to an undiscovered node. If the manifest gives a `type`, only topics of that type count, and if several fit, all are named. If exactly one unintended topic fits, a QoS mismatch that the node has there is expected to recover with the remap. If fewer topics are found than are missing, nothing is blamed.
 - **Node under a wrong name:** recognised only if the node took the name of another node in the manifest, and has an endpoint that the other shouldn't have. A node running under an unlisted name is reported as a dead node, with the unlisted name in the notes.
 
+## What couldn't be checked
+
+A check that couldn't be run is neither passed nor failed. The printed report lists such checks under "Not checked", grouped by reason, and `report.json` gives them the status `not_run`, with the shared reason under `problem`. If nothing failed but a check wasn't run, the outcome is "no fault found, but checks incomplete". Violations are diagnosed all the same. What the manifest sets no limit for isn't checked at all, and isn't listed.
+
+- **Nothing was received** on any topic, although publishers are listed. No rate or frame is checked then, and the report starts with "Couldn't check the system: no messages received", or says so below the diagnosis if something did fail. The usual reason is that the tool doesn't share the system's IPC namespace, which is what `--ipc` is for [above](#run-it): Fast DDS sends messages through shared memory on one machine.
+  - Fast DDS then hides the names of all nodes too, so nodes and their publishers and subscribers aren't checked either. Otherwise every node would look dead.
+  - `/rosout` and `/parameter_events` don't count as listed publishers if the nodes are visible, since a healthy node may have nothing to say there.
+- **A rate or a frame's age** can't be told from what was heard: see [Rates](#rates) and [Frames](#frames). A message type that isn't installed beside the tool is one such reason.
+- **Simulated time:** if anything in the system publishes or subscribes to `/clock`, the ages of moving frames aren't checked. That a frame never arrives is still a violation.
+- **The tool stopped listening early** because of an error of its own. The graph is still recorded. A rate that was high enough by then passes, as does a frame that arrived, but silence proves nothing.
+- **ROS can't judge** the QoS of a publisher and subscriber.
+
+## Recordings
+
 Recordings in an older format, made before QoS pairs (1), messages (2), nodes' answers (3) or transforms (4) were stored, can't be diagnosed; record again.
 
 ## Rates
@@ -86,7 +100,7 @@ A frame's age is the time since the stamp of its newest transform. A moving fram
 - **A wrong parent** is a violation of its own, for a moving or a static frame. Every parent that the frame arrived under must be the manifest's `parent`, so arriving under that one and another is a violation too. A leading slash doesn't matter. Transforms that the tool received shortly before or after the window count too.
   - It is always unexplained: no known fault gives a frame another parent, and ROS doesn't say which node sent a transform. It is neither a symptom of another violation nor the cause of one.
   - The frame's age is measured whatever its parent. A frame that never arrived gets no parent check.
-- Simulated time isn't recognised yet, so every moving frame then looks far too old.
+- In [simulated time](#what-couldnt-be-checked), the age of a frame isn't checked.
 
 ## Causes and symptoms
 

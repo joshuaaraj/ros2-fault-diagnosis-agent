@@ -5,8 +5,10 @@ from collections import Counter
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, frame_topic, inputs
 from fault_diagnosis.frames import (
     ALLOWED_SHARE, describe, heard_frames, measure_age, received_parents, recently_heard)
+from fault_diagnosis.gaps import (
+    NAMELESS, SIMULATED_TIME, nodes_hidden, uses_simulated_time, why_unheard)
 from fault_diagnosis.rates import (
-    OUT_OF_ORDER, longest_silence, measure_rates, publishers, silent, steady_to_the_end)
+    OUT_OF_ORDER, longest_silence, measure_rates, publishers, steady_to_the_end, unseen)
 
 ENDPOINTS = [
     # Manifest field, endpoint kind, and how to say that a node has one or doesn't.
@@ -20,6 +22,9 @@ QOS_SETTINGS = {
     'reliability': ('best_effort', 'reliable'),
     'durability': ('volatile', 'transient_local'),
 }
+
+# Why messages that the sequence numbers skip don't count.
+DOUBTFUL = 'this tool may have missed them, or the gap lies between two publishers'
 
 
 def measure(recording, manifest, links):
@@ -54,6 +59,9 @@ def _nodes(recording, manifest):
     running = set(recording['nodes'])
     measurements = []
     for node in manifest['nodes']:
+        if nodes_hidden(recording):
+            measurements.append(_unknown_presence('node_running', node, f'nodes: {node}'))
+            continue
         alias = None if node in running else _alias(node, recording, manifest)
         if node in running:
             reason = f'{node} is running'
@@ -100,6 +108,10 @@ def _endpoints(recording, manifest):
     for topic, expected in manifest['topics'].items():
         for field, kind, has, lacks in ENDPOINTS:
             for node in expected.get(field, []):
+                if nodes_hidden(recording):
+                    measurements.append(_unknown_presence(
+                        f'{kind}_exists', node, f'topics.{topic}.{field}: {node}', topic))
+                    continue
                 present = (kind, node, topic) in live
                 # An endpoint whose node was never discovered could be the missing one.
                 certain = (kind, None, topic) not in live
@@ -169,14 +181,16 @@ def _qos_pairs(recording, manifest):
             measurements += _incompatible(pair, publisher, subscriber, manifest)
         # A topic that the manifest leaves out is only worth a line if it is broken.
         elif publisher['topic'] in manifest['topics']:
+            problem = None
             if pair['compatibility'] == 'ok':
                 status = 'passed'
                 reason = (f'{_named(publisher)} and {_named(subscriber)} have compatible QoS on '
                           f'{publisher["topic"]}')
             else:
-                status, reason = 'undetermined', _ros_says(pair, publisher, subscriber)
+                status, reason = 'not_run', _ros_says(pair, publisher, subscriber)
+                problem = f'ROS says: {_verdict(pair)}'
             measurements.append(_qos_measurement(
-                publisher, subscriber, status=status, reason=reason))
+                publisher, subscriber, status=status, reason=reason, problem=problem))
     return measurements
 
 
@@ -211,7 +225,7 @@ def _incompatible(pair, publisher, subscriber, manifest):
 
 
 def _qos_measurement(publisher, subscriber, *, status, reason, node=None, setting=None,
-                     intended=None, manifest_entry=None, proves=None):
+                     intended=None, manifest_entry=None, proves=None, problem=None):
     return {
         'check': 'qos_compatible',
         # The side that the manifest says is wrong, if it does.
@@ -222,7 +236,9 @@ def _qos_measurement(publisher, subscriber, *, status, reason, node=None, settin
         'setting': setting,
         'intended': intended,
         'status': status,
-        'value': {'passed': 'compatible', 'failed': 'incompatible'}.get(status, status),
+        # Why the check could not be run.
+        'problem': problem,
+        'value': {'passed': 'compatible', 'failed': 'incompatible'}.get(status, 'unknown'),
         'limit': 'compatible',
         'manifest_entry': manifest_entry,
         'reason': reason,
@@ -236,8 +252,8 @@ def _min_rates(recording, manifest, rates, signs_of_life):
     for topic, expected in manifest['topics'].items():
         if 'min_rate_hz' not in expected:
             continue
-        rate = rates.get(topic) or silent(topic)
-        status, reason = _judge_rate(rate, expected['min_rate_hz'], recording)
+        rate = rates.get(topic) or unseen(topic, recording)
+        status, reason, problem = _judge_rate(rate, expected['min_rate_hz'], recording)
         quiet = _is_silent(rate)
         node = _only_publisher(recording, topic) or (
             _only_hung_publisher(recording, topic, signs_of_life) if quiet else None)
@@ -255,6 +271,8 @@ def _min_rates(recording, manifest, rates, signs_of_life):
             'node': node,
             'topic': topic,
             'status': status,
+            # Why the check could not be run, if other topics can share the reason.
+            'problem': problem,
             'value': 'unknown' if rate['rate_hz'] is None else f'{rate["rate_hz"]:.2f} Hz',
             'limit': f'at least {expected["min_rate_hz"]:g} Hz',
             'silent': quiet,
@@ -289,8 +307,13 @@ def _frames(recording, manifest, signs_of_life):
         topic = frame_topic(expected)
         node = expected.get('publisher') or _only_publisher(recording, topic)
         arrived = child in heard
-        age = None if max_age_s is None else measure_age(child, max_age_s, recording, owners)
-        status, problem = _judge_frame(arrived, age, max_age_s, topic, recording)
+        # That a frame never arrives is clear without a clock.
+        unclocked = arrived and max_age_s is not None and uses_simulated_time(recording)
+        age = None
+        if max_age_s is not None and not unclocked:
+            age = measure_age(child, max_age_s, recording, owners)
+        status, problem = ('not_run', SIMULATED_TIME) if unclocked else _judge_frame(
+            arrived, age, max_age_s, topic, recording)
         silent = not arrived if expected.get('static') else child not in recent
         responding = recording['responding'].get(node)
         m = {
@@ -364,8 +387,6 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
     window_s = recording['window_s']
     if arrived and age is None:
         return 'passed', None
-    if arrived and age['over_limit_share'] > ALLOWED_SHARE:
-        return 'failed', None
     if arrived and sum(
             age[part] for part in ('over_limit_share', 'missed_share', 'unseen_share')
             ) <= ALLOWED_SHARE:
@@ -373,6 +394,8 @@ def _judge_frame(arrived, age, max_age_s, topic, recording):
     problem = _hearing_problem(topic, recording)
     if problem:
         return 'not_run', problem
+    if arrived and age['over_limit_share'] > ALLOWED_SHARE:
+        return 'failed', None
     if arrived and age['over_limit_share'] + age['missed_share'] > ALLOWED_SHARE:
         return 'not_run', 'this tool may have missed too many transforms to judge the age'
     if arrived or (max_age_s is not None and window_s <= max_age_s):
@@ -396,7 +419,7 @@ def _hearing_problem(topic, recording):
             for e in publishers(recording, topic).values()):
         return ('a publisher on /tf_static does not store its messages, so this tool can have '
                 'come too late for them')
-    return None
+    return why_unheard(recording)
 
 
 def _prove_faults(outputs, links, recording):
@@ -434,30 +457,31 @@ def _owners(manifest):
 
 def _judge_rate(rate, minimum, recording):
     """
-    Return the status of a rate, and the reason.
+    Return the status of a rate, the reason, and what kept the check from being run, if so.
 
     Where the window starts decides whether it catches one message more or less of each
     publisher, so a rate is only too low if more than that is missing. Doubtful messages can
     neither make a rate pass nor be ruled out, so it is only too low if it would be with them.
     """
     reason = _rate_reason(rate)
+    unknown = rate['loss_unknown_because']
     if rate['rate_hz'] is None:
-        return 'not_run', reason
+        return 'not_run', reason, unknown
     window_s = recording['window_s']
     messages = rate['received'] + (rate['lost'] or 0)
     if _shortfall(messages, minimum, window_s) <= 0:
-        return 'passed', reason
+        return 'passed', reason, None
     shortfall = _shortfall(messages + (rate['doubtful'] or 0), minimum, window_s)
-    if rate['loss_unknown_because'] or shortfall <= 0:
-        return 'not_run', reason
+    if unknown or shortfall <= 0:
+        return 'not_run', reason, unknown or DOUBTFUL
     tolerance = _tolerance(rate, recording)
     if shortfall > tolerance:
-        return 'failed', reason
+        return 'failed', reason, None
     # If the topic keeps this rate, the shortfall is twice the tolerance by then. That is
     # too much for one message more per publisher to hide.
     needed_s = math.ceil(round(2 * tolerance * window_s / shortfall, 6))
     return 'not_run', (f'{reason}, but a window of {window_s:g} s is too short to tell that from '
-                       f'the minimum of {minimum:g} Hz; try one of {needed_s} s')
+                       f'the minimum of {minimum:g} Hz; try one of {needed_s} s'), None
 
 
 def _too_slow_to_the_end(rate, minimum, recording):
@@ -519,8 +543,8 @@ def _rate_reason(rate):
         reason += (f', corrected for the {rate["lost"]} of {rate["received"] + rate["lost"]} '
                    'messages that this tool missed')
     if rate['doubtful']:
-        reason += (f', not counting {rate["doubtful"]} that its sequence numbers skip: this tool '
-                   'may have missed them, or the gap lies between two publishers')
+        reason += (f', not counting {rate["doubtful"]} that its sequence numbers skip: '
+                   f'{DOUBTFUL}')
     return reason
 
 
@@ -591,7 +615,11 @@ def _publisher_stayed(recording, topic, node=None):
 
 def _ros_says(pair, publisher, subscriber):
     return (f'ROS says of {_named(publisher)} and {_named(subscriber)} on '
-            f'{publisher["topic"]}: {pair["reason"].rstrip(";")}')
+            f'{publisher["topic"]}: {_verdict(pair)}')
+
+
+def _verdict(pair):
+    return pair['reason'].rstrip(';')
 
 
 def _named(endpoint):
@@ -603,6 +631,19 @@ def _listed_nodes(manifest):
     return set(manifest['nodes']) | {node for _, node, _ in _expected_endpoints(manifest)}
 
 
+def _unknown_presence(check, node, manifest_entry, topic=None):
+    """Return the measurement of a node or endpoint that this tool can't tell the absence of."""
+    return {
+        **_presence(check, node, False, manifest_entry=manifest_entry, used_instead=[],
+                    only_candidate=False, proves=None, topic=topic,
+                    reason=f'{node}{f" on {topic}" if topic else ""} may be there: {NAMELESS}'),
+        'status': 'not_run',
+        'value': 'unknown',
+        'problem': NAMELESS,
+        'label': None,
+    }
+
+
 def _presence(check, node, present, *, manifest_entry, reason, used_instead, only_candidate,
               proves, topic=None, certain=True):
     return {
@@ -610,6 +651,8 @@ def _presence(check, node, present, *, manifest_entry, reason, used_instead, onl
         'node': node,
         'topic': topic,
         'status': 'passed' if present else 'failed',
+        # Why the check could not be run.
+        'problem': None,
         'value': 'present' if present else 'absent',
         'limit': 'present',
         'manifest_entry': manifest_entry,

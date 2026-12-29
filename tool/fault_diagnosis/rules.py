@@ -45,7 +45,7 @@ def apply_rules(measurements, links):
             'measurement': i,
             'reason': f'downstream of {origin} ({reasons[origin]})' + (route and f': {route}')})
     return {
-        'outcome': outcome(causes, unexplained),
+        'outcome': outcome(causes, unexplained, measurements),
         'root_causes': causes,
         'unexplained_violations': [m['id'] for m in unexplained],
         # Why the rules can't name the cause of each.
@@ -180,6 +180,8 @@ def _why_unexplained(m, loops):
     if m['check'] == 'qos_compatible':
         if m['node']:
             return 'one side is not in the manifest, so its QoS may be intended'
+        if m['intended']:
+            return 'the node on the wrong side was not discovered'
         return 'the manifest does not say which side is wrong'
     if m['check'] in ('publisher_exists', 'subscriber_exists'):
         return (f'{m["node"]} is not known to be absent, and no other topic fits as one that it '
@@ -342,10 +344,14 @@ def _missing_endpoints(failed):
     return _of('publisher_exists', failed) + _of('subscriber_exists', failed)
 
 
-def outcome(causes, unexplained):
+def outcome(causes, unexplained, measurements):
     if causes:
         return 'partly diagnosed' if unexplained else 'diagnosed'
-    return "I don't know" if unexplained else 'no fault found'
+    if unexplained:
+        return "I don't know"
+    if any(m['status'] == 'not_run' for m in measurements):
+        return 'no fault found, but checks incomplete'
+    return 'no fault found'
 
 
 def label(cause, measurements):

@@ -218,7 +218,7 @@ def test_low_rate_with_several_publishers_is_not_checked(run):
     result = run(recording(endpoints=[PUBLISHER, SECOND, SUBSCRIBER],
                            topics={'/chatter': heard(4)}))
 
-    assert result.report['answer']['outcome'] == 'no fault found'
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
     assert rate(result)['lost'] is None and not rate(result)['corrected']
     assert rate_check(result)['status'] == 'not_run'
     assert """\
@@ -352,7 +352,7 @@ def test_topic_that_the_tool_could_not_listen_to_is_not_checked(run):
     problem = {'type': 'my_msgs/msg/Mine', 'problem': 'my_msgs is not installed', 'messages': []}
     result = run(recording(topics={'/chatter': problem}))
 
-    assert result.report['answer']['outcome'] == 'no fault found'
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
     assert rate(result)['rate_hz'] is None
     assert 'M5: the rate of /chatter is unknown: my_msgs is not installed' in result.out
 
@@ -413,7 +413,7 @@ def test_healthy_low_rate_blames_nobody_wherever_the_window_starts(run, start_s)
     chatter = heard(0.12, start_s=start_s, end_s=30)
     result = run(*with_minimum(recording(topics={'/chatter': chatter}), 0.1))
 
-    assert result.report['answer']['outcome'] == 'no fault found'
+    assert not [m for m in result.report['measurements'] if m['status'] == 'failed']
 
 
 def test_window_too_short_for_the_minimum_says_how_long_it_must_be(run):
@@ -439,7 +439,7 @@ def test_low_rate_clearly_below_its_minimum_is_a_slow_publisher(run):
 def test_silence_too_short_to_expect_a_message_is_not_checked(run):
     result = run(*with_minimum(recording(topics={'/chatter': heard(0)}), 0.1, window_s=5.0))
 
-    assert result.report['answer']['outcome'] == 'no fault found'
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
     assert rate_check(result)['status'] == 'not_run'
     assert ('/chatter is silent, but a window of 5 s is too short to tell that from the minimum '
             'of 0.1 Hz; try one of 20 s') in result.out

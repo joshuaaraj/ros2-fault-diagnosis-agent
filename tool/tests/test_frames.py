@@ -198,7 +198,7 @@ def test_static_frame_that_its_publisher_does_not_store_may_have_been_missed(run
     result = run(robot(static=transforms(0), endpoints=fleeting))
 
     assert check(result, 'camera')['status'] == 'not_run'
-    assert result.report['answer']['outcome'] == 'no fault found'
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
 
 
 def test_leading_slash_of_a_frame_does_not_matter(run):
@@ -216,7 +216,7 @@ def test_transforms_that_the_tool_missed_do_not_make_a_frame_stale(run):
     assert check(result, 'object')['missed'] == 0
     assert check(result, 'link1')['missed'] == 300
     assert check(result, 'link1')['status'] == 'not_run'
-    assert result.report['answer']['outcome'] == 'no fault found'
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
     assert ('M20, M21: link1, link2: this tool may have missed too many transforms to judge '
             'the age') in result.out
 
@@ -247,7 +247,7 @@ def test_window_too_short_for_the_maximum_age_is_not_a_violation(run):
                                 'publisher: /detector, max_age_s: 20')
     result = run(robot(tf=(links(), found(0))), manifest)
 
-    assert result.report['answer']['outcome'] == 'no fault found'
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
     assert ('object: a window of 15 s is too short to tell whether it was too old; try one of 200 s'
             in result.out)
 
@@ -257,7 +257,7 @@ def test_tf_that_the_tool_could_not_listen_to_is_not_checked(run):
     result = run(robot(tf=(unheard,)))
 
     assert check(result, 'link1')['status'] == 'not_run'
-    assert result.report['answer']['outcome'] == 'no fault found'
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'
 
 
 def test_frames_of_a_dead_node_are_its_symptoms(run):

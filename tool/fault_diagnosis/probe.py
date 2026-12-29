@@ -40,6 +40,8 @@ class Probe:
     def __init__(self, node, unavailable, intended_types):
         """`unavailable` are topics that this node can't listen to, by reason."""
         self.topics = {}
+        # Why it stopped listening before it was told to, if it did.
+        self.stopped = None
         self._node = node
         self._unavailable = unavailable
         self._intended_types = intended_types
@@ -48,6 +50,26 @@ class Probe:
 
     def follow(self, endpoints):
         """Start listening to what is new in the graph or the manifest."""
+        self._attempt(self._follow, endpoints)
+
+    def listen(self, until):
+        """Note every message until this time on the monotonic clock, and all that wait then."""
+        while (left := until - time.monotonic()) > 0:
+            self._attempt(self._fetch)
+            time.sleep(min(FETCH_S, left))
+        self._attempt(self._fetch)
+
+    def _attempt(self, step, *arguments):
+        """Do this, unless the probe has stopped. An error stops it, but not the recording."""
+        if self.stopped:
+            return
+        try:
+            step(*arguments)
+        # Whatever it is, the graph can still be recorded, and what was heard so far.
+        except Exception as error:
+            self.stopped = f'{type(error).__name__}: {error}'
+
+    def _follow(self, endpoints):
         users = {topic: [] for topic in self._intended_types}
         for e in sorted(endpoints, key=lambda e: e['kind'] != 'publisher'):
             users.setdefault(e['topic'], []).append(e)
@@ -65,13 +87,6 @@ class Probe:
             if topic in self.topics:
                 self._check(topic, publishers)
 
-    def listen(self, until):
-        """Note every message until this time on the monotonic clock, and all that wait then."""
-        while (left := until - time.monotonic()) > 0:
-            self._fetch()
-            time.sleep(min(FETCH_S, left))
-        self._fetch()
-
     def _fetch(self):
         # Without an executor, whose overhead per message would make an overload more likely.
         for topic, (subscription, has_header) in self._subscriptions.items():
@@ -82,10 +97,13 @@ class Probe:
                     taken = subscription.handle.take_message(subscription.msg_type, True)
                     if taken is None:
                         break
-                    messages.append(_note(*taken, has_header))
+                    note = _note(*taken, has_header)
+                    # Read both before keeping either, as an error may not leave one without
+                    # the other.
                     if 'transforms' in self.topics[topic]:
                         self.topics[topic]['transforms'].append(
                             _transforms(taken[0], subscription.msg_type))
+                    messages.append(note)
 
     def _subscribe(self, topic, type_, publishers):
         probed = {'type': type_, 'problem': self._unavailable.get(topic), 'messages': []}

@@ -95,8 +95,12 @@ def together(*probed):
 
 
 def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER), qos_pairs=(),
-              topics=None, changes=(), responding=None):
-    """By default, every topic with a publisher is published at 10 Hz, and every node answers."""
+              topics=None, changes=(), responding=None, rosout=True, probe_stopped=None):
+    """
+    By default, every topic with a publisher is published at 10 Hz, and every node answers.
+
+    The nodes' log is heard too, unless `rosout` is false, so a silent topic is not all silence.
+    """
     if topics is None:
         topics = {e['topic']: heard(10) for e in endpoints if e['kind'] == 'publisher'}
     return {
@@ -109,7 +113,8 @@ def recording(nodes=('/listener', '/talker'), endpoints=(PUBLISHER, SUBSCRIBER),
         'responding': {**{node: True for node in nodes}, **(responding or {})},
         'endpoints': list(endpoints),
         'qos_pairs': list(qos_pairs),
-        'topics': topics,
+        'topics': {**({'/rosout': heard(1)} if rosout else {}), **topics},
+        'probe_stopped': probe_stopped,
         'changes': list(changes),
     }
 
