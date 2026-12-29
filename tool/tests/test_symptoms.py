@@ -11,6 +11,7 @@ topics:
   /b: {publishers: [/filter], subscribers: [/sink], min_rate_hz: 20}
   /c: {publishers: [/other], min_rate_hz: 20}
 """
+LOW_RATE_MANIFEST = MANIFEST.replace('min_rate_hz: 25', 'min_rate_hz: 0.1')
 A = endpoint('publisher', '/source', '/a', reliability='best_effort')
 FILTER = endpoint('subscriber', '/filter', '/a', reliability='best_effort')
 B = endpoint('publisher', '/filter', '/b')
@@ -40,6 +41,12 @@ def symptoms(result):
             if found[d['measurement']]['check'] == 'min_rate'}
 
 
+def rate_status(result, topic):
+    (check,) = [m for m in result.report['measurements']
+                if (m['check'], m['topic']) == ('min_rate', topic)]
+    return check['status']
+
+
 def test_slow_topic_downstream_of_a_slow_publisher_is_a_symptom(run):
     result = run(chain(a=10, b=10))
 
@@ -61,6 +68,46 @@ def test_slow_publisher_is_only_suspected_if_its_input_was_not_checked(run):
     result = run(chain(b=10), manifest=MANIFEST.replace(
         'subscribers: [/filter], min_rate_hz: 25, ', 'subscribers: [/filter], '))
 
+    assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
+
+
+def test_input_that_met_its_minimum_only_by_luck_does_not_confirm_a_slow_publisher(run):
+    # /a is sent at 1 and 13.5 s: two messages in 15 s are 0.13 Hz, but its real rate is 0.08 Hz.
+    slow_input = chain(b=2)
+    slow_input['topics']['/a'] = heard(0.08, start_s=1 - 0.5 / 0.08, end_s=20)
+    result = run(slow_input, manifest=LOW_RATE_MANIFEST)
+
+    assert rate_status(result, '/a') == 'passed'
+    assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
+
+
+def test_low_rate_input_clearly_above_its_minimum_still_confirms_a_slow_publisher(run):
+    # Three messages in 15 s; two would still meet the minimum.
+    slow_filter = chain(b=2)
+    slow_filter['topics']['/a'] = heard(0.2)
+    result = run(slow_filter, manifest=LOW_RATE_MANIFEST)
+
+    assert causes(result) == [('slow_publisher', '/filter', '/b', 'confirmed')]
+
+
+def test_input_exactly_at_its_minimum_passes_but_does_not_confirm_a_slow_publisher(run):
+    # The count can't tell it from an input that is slightly too slow.
+    result = run(chain(a=25, b=10))
+
+    assert rate_status(result, '/a') == 'passed'
+    assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
+
+
+def test_each_publisher_of_an_input_may_have_been_caught_once_too_often(run):
+    # 376 messages in 15 s, where the minimum asks for 375.
+    second = endpoint('publisher', '/other', '/a', reliability='best_effort')
+    one_extra = heard(25)
+    one_extra['messages'].append(one_extra['messages'][100])
+    slow_filter = chain(b=10, endpoints=(A, second, FILTER, B, SINK, C))
+    slow_filter['topics']['/a'] = one_extra
+    result = run(slow_filter)
+
+    assert rate_status(result, '/a') == 'passed'
     assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
 
 

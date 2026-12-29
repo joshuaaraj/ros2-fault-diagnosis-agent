@@ -221,12 +221,15 @@ def _min_rates(recording, manifest):
     rates = measure_rates(recording)
     links = find_links(recording, manifest)
     measurements = []
+    clearly_met = set()
     for topic, expected in manifest['topics'].items():
         if 'min_rate_hz' not in expected:
             continue
         rate = rates.get(topic) or silent(topic)
         node = _only_publisher(recording, topic)
         status, reason = _judge_rate(rate, expected['min_rate_hz'], recording)
+        if _clearly_meets(rate, expected['min_rate_hz'], recording):
+            clearly_met.add(topic)
         measurements.append({
             'check': 'min_rate',
             # The node that publishes the topic, if there is exactly one.
@@ -241,14 +244,13 @@ def _min_rates(recording, manifest):
             'label': None,
             'proves': None,
         })
-    enough = {m['topic'] for m in measurements if m['status'] == 'passed'}
     for m in measurements:
         if m['status'] != 'failed':
             continue
         m['label'] = 'confirmed'
         # A silent node may have stopped responding, and a slow input could be the reason.
         if (m['node'] and not m['silent'] and _publisher_stayed(recording, m['topic'])
-                and enough.issuperset(inputs(links, m['node']))):
+                and clearly_met.issuperset(inputs(links, m['node']))):
             m['proves'] = fault('slow_publisher', m['node'], m['topic'])
     return measurements
 
@@ -264,13 +266,12 @@ def _judge_rate(rate, minimum, recording):
     if rate['rate_hz'] is None:
         return 'not_run', reason
     window_s = recording['window_s']
-    # Rounded, so that 0.07 Hz * 100 s is 7 messages and not a little more.
-    shortfall = round(minimum * window_s - rate['received'] - (rate['lost'] or 0), 6)
+    shortfall = _shortfall(rate, minimum, window_s)
     if shortfall <= 0:
         return 'passed', reason
     if rate['loss_unknown_because']:
         return 'not_run', reason
-    tolerance = max(1, len(publishers(recording, rate['topic'])))
+    tolerance = _tolerance(rate, recording)
     if shortfall > tolerance:
         return 'failed', reason
     # If the topic keeps this rate, the shortfall is twice the tolerance by then. That is
@@ -278,6 +279,23 @@ def _judge_rate(rate, minimum, recording):
     needed_s = math.ceil(round(2 * tolerance * window_s / shortfall, 6))
     return 'not_run', (f'{reason}, but a window of {window_s:g} s is too short to tell that from '
                        f'the minimum of {minimum:g} Hz; try one of {needed_s} s')
+
+
+def _clearly_meets(rate, minimum, recording):
+    """Whether a rate would still meet its minimum with one message fewer per publisher."""
+    return (rate['rate_hz'] is not None
+            and -_shortfall(rate, minimum, recording['window_s']) >= _tolerance(rate, recording))
+
+
+def _shortfall(rate, minimum, window_s):
+    """Return how many messages are missing from what the minimum asks for."""
+    # Rounded, so that 0.07 Hz * 100 s is 7 messages and not a little more.
+    return round(minimum * window_s - rate['received'] - (rate['lost'] or 0), 6)
+
+
+def _tolerance(rate, recording):
+    """Return how many messages the start of the window can add or hide: one per publisher."""
+    return max(1, len(publishers(recording, rate['topic'])))
 
 
 def _rate_reason(rate):

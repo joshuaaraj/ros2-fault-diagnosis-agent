@@ -69,7 +69,7 @@ A topic's rate is the number of messages sent in the window, divided by its leng
 - **The tool can miss messages** if it is overloaded. It counts them from the gaps in the publisher's sequence numbers, and a rate says when it was corrected this way.
 - **With several publishers** that is impossible, because `rclpy` doesn't say which one sent a message. A rate that is high enough still passes, but one that seems too low is listed under "Not checked".
 - **Message types** must be installed beside the tool. Its image has those of `ros:jazzy` and `vision_msgs`. A topic of another type is listed under "Not checked" too; to measure it, add its package to the [`Dockerfile`](Dockerfile).
-- **A short window can't judge a low rate.** Where the window starts decides whether it catches one message more or less. So a rate is only too low if more than one message is missing from what the minimum asks for, or more than one per publisher if the topic is silent and has several. Otherwise a low count is listed under "Not checked", with a `--window` to try. A longer one may still be needed if the rate is very close to the minimum. The extra message can also make a rate slightly below its minimum pass.
+- **A short window can't judge a low rate.** Where the window starts decides whether it catches one message more or less. So a rate is only too low if more than one message is missing from what the minimum asks for, or more than one per publisher if the topic is silent and has several. Otherwise a low count is listed under "Not checked", with a `--window` to try. A longer one may still be needed if the rate is very close to the minimum. The extra message can also make a rate slightly below its minimum pass, so a pass alone doesn't prove that a [slow publisher's input is healthy](#causes-and-symptoms).
 - **Silence follows the same rule.** With a minimum of 0.1 Hz, a silent topic with one publisher isn't checked in a window of 10 s or less, and is a violation in a longer one.
 - `/parameter_events` can't be measured.
 
@@ -78,7 +78,8 @@ A topic's rate is the number of messages sent in the window, divided by its leng
 If a topic is too slow and another violation is upstream of it, the slow topic is a symptom. What is upstream comes from the manifest's `publishers` and `subscribers`, and from any other links in the live graph. `report.json` gives the reason for each symptom under `dismissed_symptoms`.
 
 - A fault that is downstream of another one is therefore not named until the first is fixed. Faults on separate branches are all named.
-- A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and meets it, and the node published throughout the window. Otherwise there could be another reason, and it is suspected.
+- A **slow publisher** is confirmed if every topic that the node subscribes to has a minimum rate and clearly meets it, and the node published throughout the window. Otherwise there could be another reason, and it is suspected.
+- An input **clearly meets** its minimum if it still would with one message fewer in the window, or one fewer per publisher if it has several. An input published exactly at its minimum passes its own check, but not clearly: the count can't tell it from one that is slightly too slow. So the node after it is only suspected, however long the window, unless uneven timing happens to fit an extra message in. To have it confirmed, set the minimum a little below the intended rate.
 - A running node that publishes nothing is a suspected slow publisher: it may also have stopped responding.
 - In a loop, two slow topics can each have slowed the other. Then neither is blamed.
 
