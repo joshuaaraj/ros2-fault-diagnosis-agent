@@ -5,9 +5,10 @@ import json
 from statistics import median
 
 from fault_diagnosis.blind_spots import seen_endpoints, why_unheard
-from fault_diagnosis.checks import hearing_problem, listed_nodes
+from fault_diagnosis.checks import frame_owners, hearing_problem, listed_nodes
 from fault_diagnosis.dataflow import CLOCK_TOPIC, ROS_TOPICS, TF_TOPICS, find_links, frame_topic
-from fault_diagnosis.frames import heard_frames, measure_age, received_parents, usual_stamp_gap_s
+from fault_diagnosis.frames import (
+    heard_frames, measure_age, received_parents, stamp_ages_s, update_intervals_s)
 from fault_diagnosis.names import UnknownName
 from fault_diagnosis.rates import longest_silence, measure_rates, unseen
 from fault_diagnosis.simulated_time import why_age_unknown
@@ -68,7 +69,7 @@ class Lookups:
         """Return the result of a tool call and a one-line summary of it, or raise LookupFailed."""
         (tool,) = (tool for tool in TOOLS if tool['name'] == name)
         wanted = tool['parameters']['required']
-        if not isinstance(arguments, dict) or set(arguments) != set(wanted):
+        if set(arguments) != set(wanted):
             raise LookupFailed(f'{name} takes ' + (
                 f'exactly one argument, {wanted[0]}' if wanted else 'no arguments'))
         try:
@@ -113,6 +114,10 @@ class Lookups:
         users = {kind: [_user(e, with_type=len(types) > 1)
                         for e in endpoints if e['kind'] == kind]
                  for kind in ('publisher', 'subscriber')}
+        there = {e['gid'] for e in endpoints}
+        left = [{'node': e['node'] or 'an undiscovered node', 'kind': e['kind'], 'at_s': c['t_s']}
+                for c in self._recording['changes'] if c['change'] == 'disappeared'
+                and (e := c.get('endpoint')) and e['topic'] == topic and e['gid'] not in there]
         unheard = self._why_unheard(topic)
         # Silence that this tool may have caused itself says nothing.
         gap_s = None if unheard else round(longest_silence(self._recording, topic), 3)
@@ -121,6 +126,7 @@ class Lookups:
             'types': types,
             'publishers': users['publisher'],
             'subscribers': users['subscriber'],
+            'left': left or None,
             'rate_hz': rate['rate_hz'],
             'messages_received': rate['received'],
             'messages_missed_by_this_tool': rate['lost'],
@@ -172,7 +178,7 @@ class Lookups:
             **({'may_have_been_missed_because': problem} if problem else {}),
         }
         worst_s = interval_s = None
-        if topic == '/tf_static':
+        if topic == '/tf_static' and 'max_age_s' not in expected:
             result['age'] = 'none: a static frame is sent once and does not age'
         elif heard_on:
             links = find_links({**recording, 'endpoints': seen_endpoints(recording)},
@@ -181,38 +187,31 @@ class Lookups:
             if unknown:
                 result['age'] = f'unknown: {unknown}'
             else:
-                worst_s = self._worst_age_s(child, expected)
+                # The limit decides only for how long the frame was too old, not how old it was.
+                age = measure_age(child, expected.get('max_age_s', 1), recording,
+                                  frame_owners(self._manifest))
+                worst_s = age['worst_age_s']
                 result['worst_age_s'] = worst_s
-                result['stamp_age_when_sent_s'] = round(usual_stamp_gap_s(child, recording), 3)
-            interval_s, longest_s = self._intervals_s(child)
-            result['median_update_interval_s'] = interval_s
-            result['longest_update_interval_s'] = longest_s
+                result['stamp_age_when_sent_s'] = round(median(stamp_ages_s(child, recording)), 3)
+                # Each of them may have made the frame younger.
+                result['transforms_missed_by_this_tool'] = (
+                    'unknown' if age['missed'] is None else age['missed'])
+            intervals_s = update_intervals_s(child, topic, recording)
+            if intervals_s:
+                interval_s = round(median(intervals_s), 3)
+                result['median_update_interval_s'] = interval_s
+                result['longest_update_interval_s'] = round(max(intervals_s), 3)
         return result, (
             f'{child}: parent: {" and ".join(p or "(no name)" for p in parents) or "none"}, '
             f'worst age: {_number(worst_s, "s")}, update interval: {_number(interval_s, "s")}')
 
-    def _worst_age_s(self, child, expected):
-        owners = {f['child']: f['publisher'] for f in self._manifest['frames']
-                  if 'child' in f and 'publisher' in f}
-        # The limit decides only for how long the frame was too old, which isn't used here.
-        return measure_age(
-            child, expected.get('max_age_s', 1), self._recording, owners)['worst_age_s']
-
-    def _intervals_s(self, child):
-        """Return the median and the longest time between two transforms of a frame."""
-        start_ns = self._recording['window_start_ns']
-        end_ns = start_ns + self._recording['window_s'] * 1e9
-        tf = self._recording['topics']['/tf']
-        arrived = sorted(
-            message[0] for message, held in zip(tf['messages'], tf['transforms'])
-            if start_ns <= message[0] < end_ns
-            and any(name.lstrip('/') == child for _, name, *_ in held))
-        gaps_s = [(b - a) / 1e9 for a, b in zip(arrived, arrived[1:])]
-        return (round(median(gaps_s), 3), round(max(gaps_s), 3)) if gaps_s else (None, None)
-
 
 def _user(endpoint, with_type):
-    """Describe a publisher or subscriber. Settings that ROS leaves at their default are omitted."""
+    """
+    Describe a publisher or subscriber, with the QoS settings that ROS compares.
+
+    Apart from reliability and durability, those at their default are left out.
+    """
     qos = endpoint['qos']
     user = {'node': endpoint['node'] or 'an undiscovered node',
             'reliability': qos['reliability'], 'durability': qos['durability']}

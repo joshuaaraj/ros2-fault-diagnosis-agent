@@ -158,6 +158,7 @@ def render(report):
     measurements = {m['id']: m for m in report['measurements']}
     causes = answer['root_causes']
     source = SOURCES[answer['source']]
+    by_llm = answer['source'] == 'llm'
 
     not_run = [m for m in report['measurements'] if m['status'] == 'not_run']
     # Silence doesn't matter if it kept no check from being run.
@@ -167,8 +168,8 @@ def render(report):
 
     sections = [["Couldn't check the system: no messages received." if deaf and not violated
                  and answer['outcome'] != 'no answer'
-                 else _verdict(answer, measurements) if report['variant'] == RULES_ONLY
-                 else _llm_verdict(report),
+                 else _llm_verdict(report) if by_llm
+                 else _verdict(answer, measurements),
                  f'Asked: {source}' if answer['outcome'] == 'no answer' else
                  f'{"Blamed" if causes else "Answered"} by: {source}']]
     sections[0] += [f'What to do: {advice}.'
@@ -179,8 +180,7 @@ def render(report):
         sections[0].append(SHARE_IPC)
         if notes['unanswered_nodes']:
             sections[0].append(UNANSWERED.format(nodes=', '.join(notes['unanswered_nodes'])))
-    sections += (_llm_sections if report['variant'] == LLM_ONLY else _rules_sections)(
-        report, measurements)
+    sections += (_llm_sections if by_llm else _rules_sections)(report, measurements)
     if not_run:
         sections.append(['Not checked', *_not_checked(not_run)])
 
@@ -396,8 +396,9 @@ def _finding(measurement):
 
 
 def _measurement(measurement):
-    return [
-        _finding(measurement),
-        f'     measured: {measurement["value"]}, expected: {measurement["limit"]}',
-        f'     manifest: {measurement["manifest_entry"] or "does not say which side is wrong"}',
-    ]
+    lines = [_finding(measurement),
+             f'     measured: {measurement["value"]}, expected: {measurement["limit"]}']
+    entry = measurement['manifest_entry']
+    if entry or measurement['status'] == 'failed':
+        lines.append(f'     manifest: {entry or "does not say which side is wrong"}')
+    return lines

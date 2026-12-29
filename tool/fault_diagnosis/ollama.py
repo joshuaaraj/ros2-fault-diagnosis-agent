@@ -131,11 +131,15 @@ def _to_ollama(message):
 
 
 def _from_ollama(message):
+    calls = [(c.get('id'), c['function']['name'], c['function'].get('arguments') or {})
+             for c in message.get('tool_calls') or []]
+    if not all(isinstance(name, str) for _, name, _ in calls):
+        raise TypeError('a tool has a name')
     return {
         'role': 'assistant',
         'content': message.get('content') or '',
-        'tool_calls': [
-            {'id': c.get('id'), 'name': c['function']['name'],
-             'arguments': c['function'].get('arguments') or {}}
-            for c in message.get('tool_calls') or []],
+        # Even if thinking is off, a model may do it.
+        **({'thinking': message['thinking']} if message.get('thinking') else {}),
+        'tool_calls': [{'id': id_, 'name': name, 'arguments': arguments}
+                       for id_, name, arguments in calls],
     }

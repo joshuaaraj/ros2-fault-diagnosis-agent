@@ -331,10 +331,45 @@ def test_get_frame(ask):
     assert base == {
         'frame': 'base', 'arrived': True, 'parents': ['world'], 'topic': '/tf',
         'nodes_publishing_on_topic': ['/tf_node'], 'worst_age_s': pytest.approx(0.3, abs=0.01),
-        'stamp_age_when_sent_s': 0.2, 'median_update_interval_s': 0.1,
+        'stamp_age_when_sent_s': 0.2, 'transforms_missed_by_this_tool': 0,
+        'median_update_interval_s': 0.1,
         'longest_update_interval_s': 0.1}
     assert lost['arrived'] is False and lost['parents'] == []
     assert mount['topic'] == '/tf_static' and mount['age'].startswith('none')
+
+
+def look_up_base(ask, probed, topic='/tf', manifest=FRAMES):
+    tf = endpoint('publisher', '/tf_node', topic, type='tf2_msgs/msg/TFMessage')
+    result = ask(recording(nodes=['/tf_node'], endpoints=[tf], topics={topic: probed}),
+                 [call('get_frame', child='base')], [submit()], manifest=manifest)
+    return result.report['evidence'][0]['result']
+
+
+def test_a_stamp_in_the_future_is_not_shown_as_old(ask):
+    assert look_up_base(ask, transforms(10, 'base', stamp_age_s=-2))['stamp_age_when_sent_s'] == -2
+
+
+def test_get_frame_says_how_many_transforms_the_tool_missed(ask):
+    found = look_up_base(ask, transforms(10, 'base', lost=lambda t_s: 4 < t_s < 12))
+
+    assert found['longest_update_interval_s'] > 8
+    assert found['transforms_missed_by_this_tool'] == 80
+
+
+def test_a_moving_frame_that_comes_as_a_static_one_has_an_age(ask):
+    found = look_up_base(ask, transforms(10, 'base', end_s=1), '/tf_static')
+
+    assert found['topic'] == '/tf_static' and found['worst_age_s'] > 13
+    assert found['median_update_interval_s'] == 0.1
+
+
+def test_get_topic_shows_a_publisher_that_left(ask):
+    left = {'t_s': 5.0, 'change': 'disappeared', 'endpoint': PUBLISHER}
+    result = ask(recording(endpoints=[SUBSCRIBER], changes=[left]),
+                 [call('get_topic', topic='/chatter')], [submit()])
+
+    assert result.report['evidence'][0]['result']['left'] == [
+        {'node': '/talker', 'kind': 'publisher', 'at_s': 5.0}]
 
 
 def test_long_results_are_trimmed_and_say_what_was_left_out(ask, ollama):
@@ -422,6 +457,20 @@ M4: /listener as a subscriber to /chatter: present (intended: present)
 M5: rate of /chatter: 0.00 Hz (intended: at least 5 Hz)"""
 
 
+def test_qos_is_worded_alike_whether_or_not_it_is_compatible(ask, ollama):
+    weak = endpoint('publisher', '/talker', reliability='best_effort')
+    ask(recording(endpoints=[weak, SUBSCRIBER], qos_pairs=[pair(weak, SUBSCRIBER, RELIABILITY)]),
+        [submit()])
+    broken_line = 'QoS of /talker and /listener on /chatter: incompatible (reliability)'
+    assert f'{broken_line} (intended: compatible)' in told(ollama)[1]
+
+    result = ask(recording(qos_pairs=[pair(PUBLISHER, SUBSCRIBER)]),
+                 [submit(unexplained=['M5'], unexplained_reason='x')])
+    assert ('QoS of /talker and /listener on /chatter: compatible (intended: compatible)'
+            in told(ollama)[1])
+    assert 'which side is wrong' not in result.out
+
+
 def test_checks_that_were_not_run_are_told_apart(ask, ollama):
     ask(recording(topics={'/chatter': {**heard(0), 'problem': 'its type is not installed'}}),
         [submit()])
@@ -477,14 +526,15 @@ def test_a_random_seed_is_saved(ask, ollama):
 
 
 def test_transcript_holds_the_whole_conversation(ask, ollama):
-    result = ask(DEAD, {'content': 'Let me think.'}, [call('list_nodes')], [submit()])
+    result = ask(DEAD, {'content': 'Let me see.', 'thinking': 'Hm.'}, [call('list_nodes')],
+                 [submit()])
 
     tools, *messages = result.transcript
     assert [t['name'] for t in tools['tools']] == [
         'list_nodes', 'get_node', 'get_topic', 'get_frame', 'submit_diagnosis']
     assert [m['role'] for m in messages] == [
         'system', 'user', 'assistant', 'user', 'assistant', 'tool', 'assistant', 'tool']
-    assert messages[2]['content'] == 'Let me think.'
+    assert messages[2]['content'] == 'Let me see.' and messages[2]['thinking'] == 'Hm.'
     assert messages[1]['content'] == told(ollama)[1]
     assert messages[6]['tool_calls'][0]['name'] == 'submit_diagnosis'
 
@@ -515,6 +565,8 @@ def test_it_gives_up_when_the_time_is_over(ask, ollama, monkeypatch):
 @pytest.mark.parametrize('reply, says', [
     ({'error': 'the input is too long'}, 'the input is too long'),
     ({'done_reason': 'length'}, 'the context is full'),
+    ({'tool_calls': [call(['x'])]}, 'not a chat message'),
+    ({'tool_calls': 'x'}, 'not a chat message'),
 ])
 def test_an_error_of_the_llm_gives_no_answer(ask, reply, says):
     result = ask(DEAD, [call('list_nodes')], reply)

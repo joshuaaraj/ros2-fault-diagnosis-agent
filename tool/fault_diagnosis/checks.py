@@ -300,7 +300,7 @@ def _min_rates(recording, manifest, rates, signs_of_life):
 def _frames(recording, manifest, signs_of_life):
     """Judge the age of every listed frame, or only its arrival if it has no maximum age."""
     listed = [f for f in manifest['frames'] if 'child' in f]
-    owners = _owners(manifest)
+    owners = frame_owners(manifest)
     heard, recent = heard_frames(recording), recently_heard(recording)
     # Simulated time can also come from a node that was there for only part of the window.
     links = find_links({**recording, 'endpoints': seen_endpoints(recording)}, manifest)
@@ -453,7 +453,8 @@ def _prove_faults(outputs, links, recording):
             m['proves'] = fault('stale_tf', m['node'], frame=m['frame'])
 
 
-def _owners(manifest):
+def frame_owners(manifest):
+    """Map each frame to the node that is meant to publish it, if the manifest says."""
     return {f['child']: f['publisher'] for f in manifest['frames']
             if 'child' in f and 'publisher' in f}
 
@@ -600,7 +601,7 @@ def _answers_reason(recording, topic, quiet):
 
 def _signs_of_life(recording, manifest, rates):
     """Return the nodes that sent a message in the window, as far as graph and manifest show."""
-    owners = _owners(manifest)
+    owners = frame_owners(manifest)
     alive = {owners[child] for child in recently_heard(recording) if child in owners}
     for topic, rate in rates.items():
         users = {e['node'] for e in publishers(recording, topic).values()}

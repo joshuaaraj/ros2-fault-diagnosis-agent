@@ -4,7 +4,7 @@ import yaml
 from fault_diagnosis.frames import ALLOWED_SHARE
 
 # From GLOSSARY.md, word for word.
-FAULTS = {
+DEFINITIONS = {
     'dead_node': (
         'An intended node that is not running, or is running but no longer responding: it neither '
         'publishes nor answers a read-only parameter call. A node running under another name is a '
@@ -23,24 +23,24 @@ FAULTS = {
 }
 
 SYSTEM = f"""\
-You diagnose a ROS 2 system from a recording of it. Find the root causes of what is wrong, if \
-anything is.
+You diagnose a ROS 2 system from a recording: what was observed of it in one window. Find the root \
+causes of what is wrong, if anything is.
 
 You get the manifest, which states how the system is intended to be, and measurements of how it \
 was. Compare them yourself: a measurement that departs from what is intended is a violation. What \
 the manifest leaves out is not a violation. A rate can seem one message per publisher too low or \
-too high, depending on when the recording started.
+too high, depending on when the window started.
 
 A fault is a departure of the running system from its intended behaviour. There are five types:
-{chr(10).join(f'- {name}: {definition}' for name, definition in FAULTS.items())}
+{chr(10).join(f'- {name}: {definition}' for name, definition in DEFINITIONS.items())}
 
 A root cause is a fault that is not itself the effect of another fault. A symptom is an observable \
 effect of a fault. Fixing a root cause makes its symptoms recover. Data flows from publishers \
 through topics to subscribers, so a node whose input is missing can fail to publish without being \
 at fault. Name root causes only, and list their symptoms under what they explain.
 
-There may be no fault, one fault or several separate ones. If the evidence doesn't show what caused \
-a violation, leave it unexplained. That is an acceptable answer, and better than a guess.
+There may be no fault, one fault or several separate ones. If the evidence doesn't show what \
+caused a violation, leave it unexplained. That is an acceptable answer, and better than a guess.
 
 Use the tools to look up more in the same recording. Measurements have IDs such as M1, and results \
 of lookups have IDs such as E1. Cite only IDs that you have been given.
@@ -54,8 +54,8 @@ intended topic. Leave it out if one slow publisher sends several topics too slow
 - evidence: the IDs of the measurements and lookups that show it
 - reason: one sentence
 
-List every other violation under unexplained, with an unexplained_reason. If there is no violation, \
-submit empty lists."""
+List every other violation under unexplained, with an unexplained_reason. If there is no \
+violation, submit empty lists."""
 
 PRESENCE = {'node_running': 'node {node}', 'publisher_exists': '{node} as a publisher of {topic}',
             'subscriber_exists': '{node} as a subscriber to {topic}'}
@@ -87,8 +87,7 @@ def _subject(m):
     if check == 'qos_compatible':
         pair = ' and '.join(m[side] or f'an undiscovered {side}'
                             for side in ('publisher', 'subscriber'))
-        setting = f'{m["setting"]} of' if m['setting'] else 'QoS of'
-        return f'{setting} {pair} on {m["topic"]}'
+        return f'QoS of {pair} on {m["topic"]}'
     if check == 'min_rate':
         return f'rate of {m["topic"]}'
     return {'frame_parent': 'parent of frame {}', 'max_age': 'age of frame {}',
@@ -99,12 +98,14 @@ def _value(m):
     # The report words this as a judgement.
     if m['check'] == 'max_age' and m['arrived']:
         return (f'{m["worst_age_s"]:.2f} s old at worst, and older than {m["max_age_s"]:g} s for '
-                f'{m["over_limit_share"]:.0%} of the recording')
+                f'{m["over_limit_share"]:.0%} of the window')
+    if m['check'] == 'qos_compatible' and m['setting']:
+        return f'{m["value"]} ({m["setting"]})'
     return m['value']
 
 
 def _limit(m):
     if m['check'] == 'max_age':
         return (f'at most {m["max_age_s"]:g} s old, except for up to '
-                f'{ALLOWED_SHARE:.0%} of the recording')
+                f'{ALLOWED_SHARE:.0%} of the window')
     return m['limit']

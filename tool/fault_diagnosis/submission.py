@@ -1,6 +1,6 @@
 """Checks the form of an LLM's diagnosis. Whether its reasoning is right is not checked."""
 from fault_diagnosis.names import UnknownName
-from fault_diagnosis.prompt import FAULTS
+from fault_diagnosis.prompt import DEFINITIONS
 
 # What a fault type is located by, besides its node. Anything else that the LLM gives is dropped.
 WHERE = {
@@ -27,7 +27,7 @@ TOOL = {
                 'items': {
                     'type': 'object',
                     'properties': {
-                        'fault_type': {'type': 'string', 'enum': list(FAULTS)},
+                        'fault_type': {'type': 'string', 'enum': list(DEFINITIONS)},
                         'node': {'type': 'string', 'description': 'The node at fault'},
                         'topic': {'type': 'string', 'description': 'If one applies'},
                         'frame': {'type': 'string', 'description': 'If one applies'},

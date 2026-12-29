@@ -46,14 +46,28 @@ def recently_heard(recording):
             if start_ns <= arrived < end_ns for child in held}
 
 
+def stamp_ages_s(child, recording):
+    """Return how old each stamp of a frame was when sent. One in the future is below zero."""
+    return [(sent - held[child]) / 1e9 for topic in TF_TOPICS
+            for (_, sent, *_), held in _messages(recording, topic) if child in held]
+
+
 def usual_stamp_gap_s(child, recording):
     """
     Return how far the stamps of a frame that arrived were from when they were sent.
 
     It is the median, so that a few bad stamps don't count.
     """
-    return median(abs(sent - held[child]) / 1e9 for topic in TF_TOPICS
-                  for (_, sent, *_), held in _messages(recording, topic) if child in held)
+    return median(abs(age_s) for age_s in stamp_ages_s(child, recording))
+
+
+def update_intervals_s(child, topic, recording):
+    """Return the time between each two transforms of a frame that came in the window."""
+    start_ns = recording['window_start_ns']
+    end_ns = start_ns + recording['window_s'] * 1e9
+    arrived = sorted(message[0] for message, held in _messages(recording, topic)
+                     if child in held and start_ns <= message[0] < end_ns)
+    return [(b - a) / 1e9 for a, b in zip(arrived, arrived[1:])]
 
 
 def measure_age(child, max_age_s, recording, owners):

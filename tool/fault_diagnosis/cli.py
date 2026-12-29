@@ -53,13 +53,15 @@ def _parser():
                          help=f'where Ollama runs (default: {DEFAULT_URL})')
 
     run = commands.add_parser(
-        'run', parents=[manifest, variant, window, out], help='record a running system and diagnose it')
+        'run', parents=[manifest, variant, window, out],
+        help='record a running system and diagnose it')
     run.set_defaults(command=_run)
     record = commands.add_parser(
         'record', parents=[window, out], help='only save a recording; needs ROS')
     record.set_defaults(command=_record)
     diagnose = commands.add_parser(
-        'diagnose', parents=[manifest, variant, out], help='diagnose a saved recording; needs no ROS')
+        'diagnose', parents=[manifest, variant, out],
+        help='diagnose a saved recording; needs no ROS')
     diagnose.add_argument('recording', type=Path)
     diagnose.set_defaults(command=lambda a: _diagnose(a.recording, a, _llm(a)))
     return parser

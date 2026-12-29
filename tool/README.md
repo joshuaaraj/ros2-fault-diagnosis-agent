@@ -170,7 +170,7 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
 
 `recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`. The rest reads only a recording and a manifest.
 
-For LLM-only, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. Only `ollama.py` knows Ollama; `llm.py` describes what another provider's adapter must do.
+For LLM-only, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. `ollama.py` is the only adapter to a model, which `cli.py` creates; `llm.py` describes what another provider's adapter must do.
 
 The tool never imports from `benchmark/`, and its image doesn't contain it.
 
