@@ -42,8 +42,8 @@ def test_rate_is_corrected_for_messages_that_the_tool_missed(run):
 
     assert result.report['answer']['outcome'] == 'no fault found'
     assert rate(result) == {
-        'topic': '/chatter', 'rate_hz': 10.0, 'received': 70, 'lost': 80, 'corrected': True,
-        'loss_unknown_because': None}
+        'topic': '/chatter', 'rate_hz': 10.0, 'received': 70, 'lost': 80, 'doubtful': 0,
+        'corrected': True, 'loss_unknown_because': None}
     assert rate_check(result)['reason'] == (
         '/chatter is published at 10.00 Hz, corrected for the 80 of 150 messages '
         'that this tool missed')
@@ -263,3 +263,87 @@ def test_one_message_too_few_is_not_a_violation_in_a_long_window_either(run):
 
     assert rate(result)['received'] == 6
     assert rate_check(result)['status'] == 'not_run'
+
+
+def numbered(*messages):
+    """Return a probed topic with these messages, each a time in seconds and a sequence number."""
+    chatter = heard(0)
+    chatter['messages'] = [
+        [WINDOW_START_NS + round(t_s * 1e9) + 10**6, WINDOW_START_NS + round(t_s * 1e9),
+         number, None] for t_s, number in messages]
+    return chatter
+
+
+@pytest.mark.parametrize('second_number', [103, 500])
+def test_gap_between_the_only_two_messages_does_not_count_as_missed(run, second_number):
+    # Two publishers at 0.09 Hz each, of which the graph shows one.
+    chatter = numbered((5, 100), (6, second_number))
+    result = run(*with_minimum(recording(topics={'/chatter': chatter}), 0.2))
+
+    assert rate_check(result)['status'] == 'not_run'
+    assert rate(result) == {
+        'topic': '/chatter', 'rate_hz': 0.133, 'received': 2, 'lost': 0,
+        'doubtful': second_number - 101, 'corrected': False, 'loss_unknown_because': None}
+    assert '26.73' not in result.out
+    assert (f'M5: /chatter is published at 0.13 Hz or more, not counting {second_number - 101} '
+            'that its sequence numbers skip: this tool may have missed them, or the gap lies '
+            'between two publishers') in result.out
+
+
+@pytest.mark.parametrize('messages', [
+    [(1, 100), (6, 101), (11, 102), (12, 500)],    # The second publisher comes last,
+    [(1, 100), (2, 500), (7, 501), (12, 502)],     # or first.
+    [(5, 100), (6, 500), (7, 900)],                # Three publishers, one message each.
+])
+def test_gap_that_does_not_fit_the_pace_of_one_publisher_does_not_count(run, messages):
+    result = run(*with_minimum(recording(topics={'/chatter': numbered(*messages)}), 0.5))
+
+    assert rate_check(result)['status'] == 'not_run'
+    assert rate(result)['lost'] == 0
+
+
+def test_enough_received_messages_pass_whatever_a_doubtful_gap_means(run):
+    chatter = heard(10)
+    for row in chatter['messages'][80:]:
+        row[2] += 1000
+    result = run(recording(topics={'/chatter': chatter}))
+
+    assert rate_check(result)['status'] == 'passed'
+    assert rate(result)['rate_hz'] == 10.0 and rate(result)['doubtful'] == 1000
+
+
+def test_rate_too_low_even_with_its_doubtful_messages_is_a_violation(run):
+    chatter = heard(2)
+    for row in chatter['messages'][16:]:
+        row[2] += 3
+    result = run(recording(topics={'/chatter': chatter}))
+
+    assert rate(result)['doubtful'] == 3
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'confirmed')]
+
+
+def test_window_missed_between_the_only_two_messages_is_not_silence(run):
+    result = run(recording(topics={'/chatter': numbered((-0.5, 100), (15.5, 260))}))
+
+    assert rate_check(result)['status'] == 'not_run'
+    assert '/chatter is silent' not in result.out
+
+
+@pytest.mark.parametrize('lost', [
+    lambda t: -0.8 < t < 15.3,          # All but a few, in one long gap.
+    lambda t: round(t * 10) % 2,        # Every second one, so that no two are consecutive.
+    lambda t: round(t * 10) % 10 > 1,   # Many short gaps.
+])
+def test_rate_of_one_publisher_is_corrected_however_its_messages_were_missed(run, lost):
+    result = run(recording(topics={'/chatter': heard(10, lost=lost)}))
+
+    assert rate(result)['rate_hz'] == pytest.approx(10, abs=0.1)
+    assert rate(result)['corrected'] and rate(result)['doubtful'] == 0
+
+
+def test_low_rate_is_corrected_with_only_a_few_messages_to_compare(run):
+    chatter = numbered((1, 100), (6, 101), (16, 103))
+    result = run(*with_minimum(recording(topics={'/chatter': chatter}), 0.2))
+
+    assert rate(result)['lost'] == 1
+    assert rate_check(result)['status'] == 'passed'

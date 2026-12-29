@@ -132,15 +132,17 @@ def test_input_with_a_hidden_second_publisher_does_not_confirm_a_slow_publisher(
     assert ('slow_publisher', '/filter', '/b', 'confirmed') not in causes(result)
 
 
-@pytest.mark.parametrize('first_s, second_s, second_number', [
-    (0, 2, 100),    # Four messages, whose numbers are out of order.
-    (5, 6, 103),    # Two messages, whose numbers look as if the tool missed two more.
+@pytest.mark.parametrize('first_s, second_s, second_number, status', [
+    # Four messages, whose numbers are out of order.
+    (0, 2, 100, 'passed'),
+    # Two messages, whose numbers look as if the tool missed two more.
+    (5, 6, 103, 'not_run'),
 ])
-def test_input_that_a_hidden_second_publisher_lets_pass_leaves_a_suspect(
-        run, first_s, second_s, second_number):
+def test_input_with_a_hidden_second_publisher_leaves_a_suspect(
+        run, first_s, second_s, second_number, status):
     result = run(*hidden_second_publisher(first_s, second_s, second_number))
 
-    assert rate_status(result, '/a') == 'passed'
+    assert rate_status(result, '/a') == status
     assert causes(result) == [('slow_publisher', '/filter', '/b', 'suspected')]
 
 

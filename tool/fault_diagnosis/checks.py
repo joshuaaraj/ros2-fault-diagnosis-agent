@@ -238,7 +238,7 @@ def _min_rates(recording, manifest):
             'status': status,
             'value': 'unknown' if rate['rate_hz'] is None else f'{rate["rate_hz"]:.2f} Hz',
             'limit': f'at least {expected["min_rate_hz"]:g} Hz',
-            'silent': rate['rate_hz'] == 0,
+            'silent': _is_silent(rate),
             'manifest_entry': f'topics.{topic}.min_rate_hz: {expected["min_rate_hz"]:g}',
             'reason': reason,
             'label': None,
@@ -260,16 +260,18 @@ def _judge_rate(rate, minimum, recording):
     Return the status of a rate, and the reason.
 
     Where the window starts decides whether it catches one message more or less of each
-    publisher, so a rate is only too low if more than that is missing.
+    publisher, so a rate is only too low if more than that is missing. Doubtful messages can
+    neither make a rate pass nor be ruled out, so it is only too low if it would be with them.
     """
     reason = _rate_reason(rate)
     if rate['rate_hz'] is None:
         return 'not_run', reason
     window_s = recording['window_s']
-    shortfall = _shortfall(rate['received'] + (rate['lost'] or 0), minimum, window_s)
-    if shortfall <= 0:
+    messages = rate['received'] + (rate['lost'] or 0)
+    if _shortfall(messages, minimum, window_s) <= 0:
         return 'passed', reason
-    if rate['loss_unknown_because']:
+    shortfall = _shortfall(messages + (rate['doubtful'] or 0), minimum, window_s)
+    if rate['loss_unknown_because'] or shortfall <= 0:
         return 'not_run', reason
     tolerance = _tolerance(rate, recording)
     if shortfall > tolerance:
@@ -306,6 +308,11 @@ def _tolerance(rate, recording):
     return max(1, len(publishers(recording, rate['topic'])))
 
 
+def _is_silent(rate):
+    # Doubtful messages may have been sent after all.
+    return rate['rate_hz'] == 0 and not rate['doubtful']
+
+
 def _rate_reason(rate):
     topic, hz, unknown = rate['topic'], rate['rate_hz'], rate['loss_unknown_because']
     if hz is None:
@@ -313,12 +320,17 @@ def _rate_reason(rate):
     if unknown:
         return (f'{topic} was received at {hz:.2f} Hz, but how many messages this tool missed '
                 f'is unknown: {unknown}')
-    if hz == 0:
+    if _is_silent(rate):
         return f'{topic} is silent'
     reason = f'{topic} is published at {hz:.2f} Hz'
+    if rate['doubtful']:
+        reason += ' or more'
     if rate['corrected']:
         reason += (f', corrected for the {rate["lost"]} of {rate["received"] + rate["lost"]} '
                    'messages that this tool missed')
+    if rate['doubtful']:
+        reason += (f', not counting {rate["doubtful"]} that its sequence numbers skip: this tool '
+                   'may have missed them, or the gap lies between two publishers')
     return reason
 
 
