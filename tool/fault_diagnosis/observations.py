@@ -4,7 +4,7 @@ What the tool saw of a system without a manifest that is worth knowing, but prov
 An observation is a fact, so it is confirmed, but it is no violation and names no cause.
 """
 from fault_diagnosis.dataflow import ROS_TOPICS
-from fault_diagnosis.orphans import unused_topics
+from fault_diagnosis.orphans import name_nodes, unused_topics
 from fault_diagnosis.rates import publishers, rate_reason
 
 
@@ -34,19 +34,26 @@ def _departures(recording):
 
 
 def _unanswered(recording):
-    return [
-        _observation('unanswered', f'{node} did not answer a parameter call; it may have hung, '
-                     'be busy or never spin', node=node)
-        for node, answered in sorted(recording['responding'].items()) if answered is False]
+    parameters = recording.get('parameters', {})
+    found = []
+    for node, answered in sorted(recording['responding'].items()):
+        if answered is False:
+            text = f'{node} did not answer a parameter call'
+        elif answered and node in parameters and parameters[node] is None:
+            text = f'{node} answered a parameter call, but did not give its parameters in time'
+        else:
+            continue
+        found.append(_observation('unanswered', text, node=node))
+    return found
 
 
 def _unused_topics(recording):
     found = []
     for topic, endpoints in unused_topics(recording).items():
-        nodes = sorted({e['node'] or 'an undiscovered node' for e in endpoints})
+        nodes = sorted({e['node'] for e in endpoints}, key=lambda name: name or '')
         found.append(_observation(
-            'unused_topic', f'nobody subscribes to {topic}, which {" and ".join(nodes)} '
-            f'{"publishes" if len(nodes) == 1 else "publish"}', topic=topic))
+            'unused_topic', f'nobody subscribes to {topic}, which '
+            f'{name_nodes(nodes, "publishes")}', topic=topic))
     return found
 
 

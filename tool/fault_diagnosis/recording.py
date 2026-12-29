@@ -46,7 +46,8 @@ def parse_recording(file):
             f'{file.path} has recording format {version!r}; this tool reads {SCHEMA_VERSION}')
     if not (_has_graph(recording) and _has_messages(recording)):
         raise InputError(f'{file.path} is not a complete recording: its nodes, answers, '
-                         'parameters, endpoints, QoS pairs, topics or changes are missing or malformed')
+                         'parameters, endpoints, QoS pairs, topics or changes are missing or '
+                         'malformed')
     return recording
 
 

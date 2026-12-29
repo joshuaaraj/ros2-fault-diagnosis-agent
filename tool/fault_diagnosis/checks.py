@@ -8,8 +8,8 @@ from fault_diagnosis.frames import (
 from fault_diagnosis.blind_spots import NAMELESS, names_hidden, seen_endpoints, why_unheard
 from fault_diagnosis.orphans import measure_publishers
 from fault_diagnosis.rates import (
-    OUT_OF_ORDER, is_silent, longest_silence, measure_rates, publishers, rate_reason,
-    steady_to_the_end, unseen)
+    OUT_OF_ORDER, is_silent, longest_silence, measure_rates, publisher_stayed, publishers,
+    rate_reason, steady_to_the_end, unseen)
 from fault_diagnosis.simulated_time import why_age_unknown
 
 ENDPOINTS = [
@@ -478,7 +478,7 @@ def _prove_faults(outputs, links, recording):
         if not responsive or not met.issuperset(inputs(links, m['node'])):
             continue
         if m['check'] == 'min_rate':
-            if _publisher_stayed(recording, m['topic']):
+            if publisher_stayed(recording, m['topic']):
                 m['proves'] = fault('slow_publisher', m['node'], m['topic'])
         # A stamp that is old when sent may come from the node's input, and so may a pause, even
         # if the input is fast enough on average. A missing static frame is not old.
@@ -486,7 +486,7 @@ def _prove_faults(outputs, links, recording):
                 and not (m['max_age_s'] and any(
                     longest_silence(recording, topic) > m['max_age_s']
                     for topic in inputs(links, m['node'])))
-                and _publisher_stayed(recording, m['topic'], m['node'])):
+                and publisher_stayed(recording, m['topic'], m['node'])):
             m['proves'] = fault('stale_tf', m['node'], frame=m['frame'])
 
 
@@ -618,13 +618,6 @@ def _signs_of_life(recording, manifest, rates):
         if rate['received'] and len(users) == 1:
             alive |= users
     return alive
-
-
-def _publisher_stayed(recording, topic, node=None):
-    """Whether the publishers of a topic, or a node's, were the same all through the window."""
-    changed = {c['endpoint']['gid'] for c in recording['changes'] if 'endpoint' in c}
-    return not any(gid in changed and node in (None, e['node'])
-                   for gid, e in publishers(recording, topic).items())
 
 
 def _ros_says(pair, publisher, subscriber):

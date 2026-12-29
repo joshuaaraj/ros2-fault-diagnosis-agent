@@ -224,7 +224,7 @@ def _fault(cause, measurements):
         fault = FAULTS['dead_node'].format(
             location=f'the unknown node that should publish {cause["topic"]}')
     elif isinstance(cause['location'], list):
-        fault = (f'{" and ".join(cause["location"])} have a QoS mismatch on {cause["topic"]}')
+        fault = f'{" and ".join(cause["location"])} have a QoS mismatch on {cause["topic"]}'
     else:
         fault = FAULTS[cause['fault_type']].format(**cause)
     return fault + (' (suspected)' if cause['label'] == 'suspected' else '')
@@ -234,7 +234,9 @@ def _faults(causes, measurements):
     """Name each fault, but the stale frames of one node together."""
     groups = {}
     for cause in causes:
-        key = (cause['fault_type'], str(cause['location']), cause['topic'], cause['label'])
+        key = (cause['fault_type'], str(cause['location']), cause['topic'], cause['label'],
+               # What to print instead of a topic, if it isn't clear which one.
+               str(measurements[cause['evidence'][0]].get('fits')))
         groups.setdefault(key, []).append(cause)
     return [_fault({**shared[0], 'frame': ', '.join(c['frame'] or '' for c in shared)},
                    measurements)

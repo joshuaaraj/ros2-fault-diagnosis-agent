@@ -51,9 +51,10 @@ Each suspected cause names the manifest entry that would settle it, in `settled_
 
 - **Wrong remap:** the evidence can't tell which end has the wrong name. The node that is alone on its side is suspected, or the subscriber if both are, and the advice names the other end. If several unused topics fit, all are named. If fewer fit than are missing, nobody is blamed.
 - **Dead node:** the name of the missing node is usually unknown, so the cause's `location` is null and its `topic` is the one that lacks a publisher. If a node that published it left during the window, that node is suspected by name. A subscriber may not need the topic, and then this is no fault.
-- **Subscriptions that come with ROS** are no sign of a missing node: `/rosout`, `/parameter_events`, and `/tf` or `/tf_static` if the other one is published.
+- **Subscriptions that come with ROS** are no sign of a missing node: `/rosout`, `/parameter_events`, and `/tf` or `/tf_static` if the other one is published. If neither is, that is one missing node.
+- **A target** is only used if the topic's publishers were there throughout the window.
 - **A deadline** counts as a minimum rate of one message per deadline. A publisher's own goes before a subscriber's.
-- **A rate parameter** is a number whose name ends in one such as `publish_rate`, `publish_frequency`, `frame_rate`, `fps` or `rate`; [`expectations.py`](fault_diagnosis/expectations.py) lists them all. It states an intended rate, so the minimum is 80% of it. It is held against the fastest topic that only this node publishes, leaving out `/tf` and topics stored for late subscribers. A node with several such parameters is not judged by any. With a manifest, parameter values are never used.
+- **A rate parameter** is a number whose name ends in one such as `publish_rate`, `publish_frequency`, `frame_rate` or `fps`; [`expectations.py`](fault_diagnosis/expectations.py) lists them all. It states an intended rate, so the minimum is 80% of it. It is held against the fastest topic that the node publishes, leaving out those stored for late subscribers. If that topic is `/tf` or has another publisher, or the node has several such parameters, its rate is not judged. With a manifest, parameter values are never used.
 - **Stale TF** blames nobody if several nodes publish on `/tf`, since ROS doesn't say which one sent a frame. The frame is then reported as unexplained.
 
 ## Record and diagnose separately

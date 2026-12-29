@@ -264,7 +264,8 @@ def test_topic_below_the_rate_parameter_of_its_node_is_a_suspected_slow_publishe
     # A loop that runs a little slower than it is set to is no fault.
     ({'publish_rate': 10.0}, 9.5),
     # These don't say how often the node publishes, or not clearly.
-    ({'baud_rate': 115200}, 4), ({'publish_rate': '10'}, 4), ({'publish_rate': True}, 4),
+    ({'baud_rate': 115200}, 4), ({'frequency': 2400}, 4),
+    ({'publish_rate': '10'}, 4), ({'publish_rate': True}, 4),
     ({'publish_rate': 0.0}, 4), ({'publish_rate': float('nan')}, 4),
     ({'left.fps': 30, 'right.fps': 60}, 4),
 ])
@@ -300,7 +301,7 @@ def test_node_that_did_not_answer_is_an_observation(run):
 
     assert result.report['answer']['outcome'] == 'no fault found'
     assert observed(result, 'unanswered') == [
-        '/listener did not answer a parameter call; it may have hung, be busy or never spin']
+        '/listener did not answer a parameter call']
 
 
 BROADCASTER = endpoint('publisher', '/talker', '/tf', type='tf2_msgs/msg/TFMessage')
@@ -403,3 +404,69 @@ def test_malformed_parameters_give_a_clear_error(run, parameters):
     result = run({**recording(), 'parameters': parameters}, manifest=None)
 
     assert result.code == 2 and 'not a complete recording' in result.err
+
+
+@pytest.mark.parametrize('fast', [
+    {'/tf': transforms(50, 'object')}, {'/shared': heard(50)}], ids=['frames', 'shared topic'])
+def test_rate_parameter_is_not_used_if_it_may_be_about_a_topic_that_cannot_be_judged(run, fast):
+    (topic,) = fast
+    type_ = 'tf2_msgs/msg/TFMessage' if topic == '/tf' else 'std_msgs/msg/String'
+    fast_publisher = endpoint('publisher', '/talker', topic, type=type_)
+    others = [endpoint('publisher', '/listener', topic)] if topic == '/shared' else []
+    system = with_parameters(
+        {'publish_rate': 50.0}, endpoints=[PUBLISHER, SUBSCRIBER, fast_publisher, *others])
+    system['topics'] |= {'/chatter': heard(1), **fast}
+
+    assert run(system, manifest=None).report['answer']['outcome'] == 'no fault found'
+
+
+@pytest.mark.parametrize('change', ['appeared', 'disappeared'])
+def test_rate_is_not_judged_if_the_publisher_was_there_for_only_part_of_the_window(run, change):
+    promise = endpoint('publisher', '/talker', deadline_ns=100_000_000)
+    here = change == 'appeared'
+    result = run(recording(
+        endpoints=[promise] if here else [], nodes=['/talker'] if here else [],
+        topics={'/chatter': heard(10, **({'start_s': 8} if here else {'end_s': 5}))},
+        changes=[{'t_s': 5.2, 'change': change, 'endpoint': promise}]), manifest=None)
+
+    assert causes(result) == []
+    assert result.report['answer']['unexplained_violations'] == []
+
+
+def test_tf_listener_without_any_transforms_misses_one_node_not_two(run):
+    result = run(recording(endpoints=[
+        endpoint('subscriber', '/listener', topic, type='tf2_msgs/msg/TFMessage')
+        for topic in ('/tf', '/tf_static')], topics={}), manifest=None)
+
+    assert causes(result) == [('dead_node', None, '/tf', 'suspected')]
+
+
+def test_frames_of_a_node_that_left_should_recover_with_it(run):
+    listener = endpoint('subscriber', '/listener', '/tf', type='tf2_msgs/msg/TFMessage')
+    result = run(recording(
+        nodes=['/listener'], endpoints=[listener],
+        topics={'/tf': transforms(10, 'object', end_s=5)},
+        changes=left('/talker', BROADCASTER)), manifest=None)
+
+    assert result.report['answer']['outcome'] == 'diagnosed'
+    assert causes(result) == [('dead_node', '/talker', None, 'suspected')]
+    assert len(result.report['answer']['root_causes'][0]['should_recover']) == 1
+
+
+def test_every_ambiguous_remap_of_one_node_is_printed(run):
+    number = 'std_msgs/msg/Int32'
+    result = run(recording(endpoints=[
+        ELSEWHERE, endpoint('subscriber', '/listener', '/count', type=number),
+        PUBLISHER, endpoint('publisher', '/talker', '/chatter2'),
+        endpoint('publisher', '/talker', '/n1', type=number),
+        endpoint('publisher', '/talker', '/n2', type=number)]), manifest=None)
+
+    verdict = result.out.splitlines()[0]
+    assert '/chatter or /chatter2' in verdict and '/n1 or /n2' in verdict
+
+
+def test_node_that_answered_without_giving_its_parameters_is_an_observation(run):
+    system = {**recording(), 'parameters': {'/listener': {}, '/talker': None}}
+
+    assert observed(run(system, manifest=None), 'unanswered') == [
+        '/talker answered a parameter call, but did not give its parameters in time']
