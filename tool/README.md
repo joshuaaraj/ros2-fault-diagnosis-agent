@@ -78,7 +78,7 @@ A topic's rate is the number of messages sent in the window, divided by its leng
 
 A frame's age is the time since the stamp of its newest transform. A moving frame is a violation if it is older than its `max_age_s` for more than 10% of the window, so a shorter hiccup is no fault. A listed frame that never arrives is a violation too. `report.json` gives each frame's worst age and the share of the window for which it was too old.
 
-- **Stale TF** names the publishing node and the frame. The node is the frame's `publisher` in the manifest, or else the only publisher on `/tf`. The printed report puts frames from one publisher that fail in the same way on one line; `report.json` has a cause for each.
+- **Stale TF** names the publishing node and the frame. The node is the frame's `publisher` in the manifest, or else the only node that publishes on `/tf`. The printed report puts frames from one publisher that fail in the same way on one line; `report.json` has a cause for each.
 - It is confirmed by the same rule as a [slow publisher](#causes-and-symptoms), as long as the node has a publisher on `/tf`. It is only suspected if the transforms are sent often enough but their stamps are already old, since those may come from the node's input, or if an input paused for longer than the maximum age. The tool doesn't look into other messages, so a node whose input arrives but lacks what it needs for a frame is blamed itself.
 - **A static frame** has no maximum age and only has to arrive. If it doesn't, although its publisher runs, that is reported as unexplained.
 - **The tool can miss transforms** if it is overloaded. ROS doesn't say which publisher sent a message, so the tool counts them for each child frame on its own, from the sequence numbers. Each missed one may have kept the frame fresh for its maximum age. If that decides the result, the frame is listed under "Not checked".
@@ -98,10 +98,11 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
   - A node that answers is a slow publisher, confirmed by the same rule as above.
   - A node that doesn't answer, and from which no message was heard on any topic, is a dead node. This is always suspected: a node that is only busy, or that never spins, doesn't answer either.
   - A node that couldn't be asked is a suspected slow publisher. Usually it has no parameter services, or shares its name with another node.
+- **A silent topic that several nodes publish** blames one of them only if it is a suspected dead node by the rule above, and all the others answer. Those aren't blamed: one may be a standby that is meant to be silent. If two didn't answer, or it is unclear what another one is doing, nobody is blamed. The report names every node that didn't answer either way. One node with several publishers on the topic is judged like a node with one.
 - A node that publishes too slowly and doesn't answer is a suspected slow publisher: it may have hung during the window. Not answering is never a fault by itself.
 - A node whose whole process is stopped also leaves the ROS graph after about 20 s, and never appears in it if the tool starts later. It is then absent, which confirms the dead node.
 - In a **closed loop**, each violation can have caused the others. If something outside the loop and upstream of it is failing, the whole loop is a symptom. Otherwise nobody is blamed, and its violations are listed as unexplained. `report.json` lists the loops under `loops`.
-- One exception: if exactly one node in the loop doesn't answer, and it publishes nothing either, it is a suspected dead node. Silent input doesn't keep a node from answering, so the loop doesn't explain that.
+- One exception: if exactly one of the nodes that publish what fails in the loop doesn't answer, and it publishes nothing either, it is a suspected dead node. Silent input doesn't keep a node from answering, so the loop doesn't explain that.
 - Whatever is left unexplained is printed with the reason why. `report.json` has it under `unexplained_reasons`.
 
 ## Layout

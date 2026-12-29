@@ -109,8 +109,8 @@ def _hung_in_loops(loops, failed):
     """
     found = set()
     for loop in loops:
-        quiet = [m for m in failed if m['id'] in loop and m['responding'] is False]
-        if len({m['node'] for m in quiet}) == 1:
+        quiet = [m for m in failed if m['id'] in loop and m['unanswered']]
+        if len({node for m in quiet for node in m['unanswered']}) == 1:
             found |= {m['id'] for m in quiet if m['unresponsive']}
     return found
 

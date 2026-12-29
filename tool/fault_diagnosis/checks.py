@@ -235,17 +235,17 @@ def _min_rates(recording, manifest, rates, signs_of_life):
         if 'min_rate_hz' not in expected:
             continue
         rate = rates.get(topic) or silent(topic)
-        node = _only_publisher(recording, topic)
         status, reason = _judge_rate(rate, expected['min_rate_hz'], recording)
         quiet = _is_silent(rate)
+        node = _only_publisher(recording, topic) or (
+            _only_hung_publisher(recording, topic, signs_of_life) if quiet else None)
         responding = recording['responding'].get(node)
-        if status == 'failed' and responding is False:
-            reason += f', and {node} does not answer parameter calls'
-        elif status == 'failed' and responding and quiet:
-            reason += f', although {node} answers parameter calls'
+        if status == 'failed':
+            reason += _who_answered(recording, topic, quiet)
         measurements.append({
             'check': 'min_rate',
-            # The node that publishes the topic, if there is exactly one.
+            # The node that publishes the topic, if there is exactly one, or else the one of
+            # them that has hung.
             'node': node,
             'topic': topic,
             'status': status,
@@ -254,6 +254,8 @@ def _min_rates(recording, manifest, rates, signs_of_life):
             'silent': quiet,
             # Whether the node answered a parameter call, or None if it couldn't be asked.
             'responding': responding,
+            # Every publisher of the topic that did not answer, also if nobody can be blamed.
+            'unanswered': _by_answer(recording, _publishing_nodes(recording, topic), False),
             # Whether the node neither published anything nor answered. It may only be busy.
             'unresponsive': (quiet and responding is False
                              and node not in signs_of_life),
@@ -301,6 +303,9 @@ def _frames(recording, manifest, signs_of_life):
                 for e in recording['endpoints']),
             'silent': silent,
             'responding': responding,
+            # Without a known publisher, it could be any of them.
+            'unanswered': _by_answer(
+                recording, {node} if node else _publishing_nodes(recording, topic), False),
             'unresponsive': silent and responding is False and node not in signs_of_life,
             'clearly_met': status == 'passed' and (
                 not (age['over_limit_share'] or age['missed_share'] or age['unseen_share'])
@@ -463,9 +468,51 @@ def _rate_reason(rate):
 
 
 def _only_publisher(recording, topic):
+    """Return the node that publishes a topic, if there is exactly one, however often it does."""
     found = [e['node'] for e in recording['endpoints']
              if (e['kind'], e['topic']) == ('publisher', topic)]
-    return found[0] if len(found) == 1 else None
+    # Two nodes can share a name, and then nobody knows whose publishers these are.
+    shared = len(found) > 1 and recording['nodes'].count(found[0]) > 1
+    return found[0] if len(set(found)) == 1 and not shared else None
+
+
+def _only_hung_publisher(recording, topic, signs_of_life):
+    """
+    Return the one node among a silent topic's publishers that may have hung, or None.
+
+    All the others must answer. They may be silent on purpose, such as a standby.
+    """
+    nodes = _publishing_nodes(recording, topic)
+    quiet = [node for node in nodes if not recording['responding'].get(node)]
+    if (len(quiet) == 1 and recording['responding'].get(quiet[0]) is False
+            and quiet[0] not in signs_of_life):
+        return quiet[0]
+    return None
+
+
+def _publishing_nodes(recording, topic):
+    """Return the nodes that publish a topic. One that was never discovered is None."""
+    return {e['node'] for e in recording['endpoints']
+            if (e['kind'], e['topic']) == ('publisher', topic)}
+
+
+def _by_answer(recording, nodes, answered):
+    """Return which nodes answered a parameter call, or which didn't."""
+    return sorted(node for node in nodes if recording['responding'].get(node) is answered)
+
+
+def _who_answered(recording, topic, quiet):
+    """Return the end of a reason: which of a topic's publishers answered a parameter call."""
+    nodes = _publishing_nodes(recording, topic)
+    hung, well = _by_answer(recording, nodes, False), _by_answer(recording, nodes, True)
+    hung_do = f'{" and ".join(hung)} {"does" if len(hung) == 1 else "do"}'
+    well_answer = f'{" and ".join(well)} {"answers" if len(well) == 1 else "answer"}'
+    if hung:
+        return f', and {hung_do} not answer parameter calls' + (
+            f'; {well_answer}, but sent nothing on it either' if quiet and well else '')
+    if quiet and well:
+        return f', although {well_answer} parameter calls'
+    return ''
 
 
 def _signs_of_life(recording, manifest, rates):

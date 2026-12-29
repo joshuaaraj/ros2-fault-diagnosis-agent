@@ -195,6 +195,93 @@ def test_silence_with_several_publishers_is_a_violation_but_blames_nobody(run):
     assert result.report['answer']['unexplained_violations'] == ['M5']
 
 
+@pytest.mark.parametrize('answered, cause', [
+    (True, ('slow_publisher', '/talker', '/chatter', 'confirmed')),
+    (False, ('dead_node', '/talker', None, 'suspected')),
+    (None, ('slow_publisher', '/talker', '/chatter', 'suspected')),
+])
+def test_silent_node_with_two_publishers_on_the_topic_is_judged_like_one_with_one(
+        run, answered, cause):
+    result = run(recording(endpoints=[PUBLISHER, dict(PUBLISHER, gid='ff'), SUBSCRIBER],
+                           topics={}, responding={'/talker': answered}))
+
+    assert causes(result) == [cause]
+
+
+def test_two_silent_nodes_that_share_a_name_are_not_one_node(run):
+    result = run(recording(nodes=['/listener', '/talker', '/talker'], topics={},
+                           endpoints=[PUBLISHER, dict(PUBLISHER, gid='ff'), SUBSCRIBER],
+                           responding={'/talker': None}))
+
+    assert causes(result) == []
+
+
+def shared_silence(*more, nodes=('/listener', '/talker', '/talker_2'), topics=None, **answers):
+    """/talker and /talker_2 both publish /chatter, which is silent."""
+    return recording(
+        nodes=nodes, endpoints=[PUBLISHER, SECOND, SUBSCRIBER, *more], topics=topics or {},
+        responding={f'/{node}': answered for node, answered in answers.items()})
+
+
+def test_only_hung_node_of_several_on_a_silent_topic_is_a_suspected_dead_node(run):
+    result = run(shared_silence(talker=False))
+
+    # /talker_2 may be a standby that is meant to be silent.
+    assert causes(result) == [('dead_node', '/talker', None, 'suspected')]
+    assert result.report['answer']['outcome'] == 'diagnosed'
+    assert ('/chatter is silent, and /talker does not answer parameter calls; '
+            '/talker_2 answers, but sent nothing on it either') in result.out
+
+
+def test_silent_topic_whose_several_nodes_all_answer_blames_nobody(run):
+    result = run(shared_silence())
+
+    assert causes(result) == []
+    assert ('/chatter is silent, although /talker and /talker_2 answer parameter calls'
+            in result.out)
+
+
+def test_two_hung_nodes_on_a_silent_topic_are_named_but_not_blamed(run):
+    result = run(shared_silence(talker=False, talker_2=False))
+
+    assert causes(result) == []
+    assert ('/chatter is silent, and /talker and /talker_2 do not answer parameter calls'
+            in result.out)
+
+
+OTHER = endpoint('publisher', '/talker_2', '/other')
+
+
+@pytest.mark.parametrize('unclear', [
+    # An undiscovered publisher, one that couldn't be asked, and one that was heard elsewhere.
+    shared_silence(endpoint('publisher', None), talker=False),
+    shared_silence(talker=False, talker_2=None),
+    shared_silence(OTHER, topics={'/other': heard(10)}, talker=False, talker_2=False),
+])
+def test_hung_node_is_named_but_not_blamed_if_another_publisher_is_unclear(run, unclear):
+    result = run(unclear)
+
+    assert causes(result) == []
+    assert '/chatter is silent, and /talker' in result.out
+    assert 'not answer parameter calls' in result.out
+
+
+def test_node_that_was_heard_elsewhere_is_not_the_hung_one(run):
+    result = run(shared_silence(OTHER, topics={'/other': heard(10)}, talker_2=False))
+
+    assert causes(result) == []
+    assert '/talker_2 does not answer parameter calls' in result.out
+
+
+def test_hung_node_is_one_cause_of_a_shared_silent_topic_and_its_own(run):
+    own = endpoint('publisher', '/talker', '/own')
+    result = run(shared_silence(own, talker=False),
+                 MANIFEST + '  /own: {publishers: [/talker], min_rate_hz: 5}\n')
+
+    assert causes(result) == [('dead_node', '/talker', None, 'suspected')]
+    assert len(result.report['answer']['root_causes'][0]['evidence']) == 2
+
+
 def test_sequence_numbers_that_do_not_fit_one_publisher_are_not_used(run):
     restarted = heard(4)
     for row in restarted['messages'][30:]:

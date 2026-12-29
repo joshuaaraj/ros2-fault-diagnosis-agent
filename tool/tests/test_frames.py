@@ -420,3 +420,28 @@ def test_loop_with_a_second_node_that_does_not_answer_blames_nobody(run):
                        responding={'/arm': False, '/planner': False}))
 
     assert result.report['answer']['outcome'] == "I don't know"
+
+
+SHARED_GRASP = [*ENDPOINTS, endpoint('publisher', '/arm', '/grasp')]
+SILENT_LOOP = dict(grasp=0, joints=0, tf=(links(0), found()))
+
+
+def test_hung_node_on_a_shared_topic_breaks_its_loop(run):
+    # /standby publishes nothing else, so only the shared topic shows that it has hung.
+    more = [*ENDPOINTS, endpoint('publisher', '/standby', '/grasp')]
+    hung = robot(**SILENT_LOOP, endpoints=more)
+    hung['nodes'].append('/standby')
+    hung['responding']['/standby'] = False
+    result = run(hung)
+
+    assert causes(result) == [('dead_node', '/standby', None, 'suspected')]
+    assert result.report['answer']['outcome'] == 'diagnosed'
+
+
+def test_loop_whose_shared_topic_has_a_second_hung_node_blames_nobody(run):
+    # /planner is known to have hung only from /grasp, which /arm publishes too.
+    result = run(robot(**SILENT_LOOP, endpoints=SHARED_GRASP,
+                       responding={'/arm': False, '/planner': False}))
+
+    assert result.report['answer']['outcome'] == "I don't know"
+    assert causes(result) == []
