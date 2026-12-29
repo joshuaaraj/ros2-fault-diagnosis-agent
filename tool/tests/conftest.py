@@ -133,6 +133,12 @@ def causes(result):
             for c in result.report['answer']['root_causes']]
 
 
+def errors(result):
+    """What the LLM was told about the calls that failed."""
+    return [c['result']['error'] for c in result.report['llm']['other_calls']
+            if 'error' in c['result']]
+
+
 @pytest.fixture
 def run(tmp_path, capsys):
     """

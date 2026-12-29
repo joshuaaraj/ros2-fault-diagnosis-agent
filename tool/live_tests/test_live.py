@@ -6,6 +6,7 @@ others.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,10 +20,36 @@ PIPELINE_IMAGE = os.environ.get('PIPELINE_IMAGE', 'demo-pipeline')
 TOOL_IMAGE = os.environ.get('TOOL_IMAGE', 'fault-diagnosis')
 ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / 'pipeline' / 'manifest.yaml'
+OBSERVER = ROOT / 'pipeline' / 'tests' / 'observe.py'
 NODES = ['/arm_controller', '/camera_driver', '/grasp_planner', '/object_detector',
          '/robot_state_publisher']
 LAUNCH = ['ros2', 'launch', 'demo_pipeline', 'pipeline.launch.py']
 RECORDER = '/fault_diagnosis_recorder'
+
+# Offers more services than a node does by itself, and says so if one is called that changes it.
+LOGGING_NODE = """
+import rclpy
+from rcl_interfaces.msg import SetParametersResult
+from std_srvs.srv import Trigger
+rclpy.init()
+node = rclpy.create_node('logging', namespace='extra')
+node.declare_parameter('label', 'x' * 500)
+node.declare_parameter('gains', [1.0, 2.5])
+
+def called(what, answer):
+    print('CALLED', what, flush=True)
+    return answer
+
+node.add_on_set_parameters_callback(
+    lambda _: called('set_parameters', SetParametersResult(successful=True)))
+node.create_service(Trigger, 'trigger', lambda _, answer: called('trigger', answer))
+for i in range(300):
+    node.get_logger().info(f'Starting {i}')
+node.create_timer(1.0, lambda: node.get_logger().warning('Too hot'))
+node.create_timer(5.0, lambda: node.get_logger().get_child('driver').error('No reply'))
+print('READY', flush=True)
+rclpy.spin(node)
+"""
 
 EXTRA_NODES = """
 import rclpy
@@ -158,6 +185,65 @@ def test_healthy_pipeline_has_no_fault(target):
     assert {parent for parent, child, *_ in links if child == 'object'} == {'camera_optical_frame'}
     assert (camera['qos']['reliability'], camera['qos']['durability']) == (
         'best_effort', 'volatile')
+
+
+def test_parameters_and_logs_are_recorded_in_full_without_source_locations(target):
+    tool = target.start_tool('run', '--manifest', 'manifest.yaml')
+    tool.wait_until_it_says('Recording')
+    extra = subprocess.Popen(
+        ['docker', 'exec', '-i', target.name, '/ros_entrypoint.sh', 'python3', '-c', LOGGING_NODE],
+        stdout=subprocess.PIPE, text=True)
+    code, out, err = tool.finish()
+    target.exec('pkill', '-f', 'create_node', check=True)
+    printed, _ = extra.communicate(timeout=10)
+    assert code == 0, err
+    assert printed == 'READY\n'
+
+    path, recording = target.latest('recordings/*.json')
+    parameters = recording['parameters']
+    assert set(parameters) == {*NODES, '/extra/logging'}
+    assert all(parameters.values())
+    assert parameters['/extra/logging']['label']['value'] == 'x' * 500
+    assert parameters['/extra/logging']['gains']['value'] == [1.0, 2.5]
+
+    log = recording['topics']['/rosout']
+    logs = [entry for entry in log['logs'] if entry[0].startswith('extra.')]
+    assert len(log['logs']) == len(log['messages'])
+    # None of the entries that were stored before the tool listened is lost.
+    assert [text for _, _, text in logs if text.startswith('Starting')] == [
+        f'Starting {i}' for i in range(300)]
+    assert logs.count(['extra.logging', 30, 'Too hot']) >= 15
+    assert logs.count(['extra.logging.driver', 40, 'No reply']) >= 3
+    # Python nodes log the file `<string>` here, and the function `<lambda>` or `<module>`.
+    assert not re.search(r'<string>|<lambda>|<module>|\.cpp|\.py"', path.read_text())
+
+
+def seen_from_outside(target):
+    """Return the rate of each topic, and all publishers, as another node sees them."""
+    look = target.exec('python3', '-', '12', input=OBSERVER.read_text())
+    assert look.returncode == 0, look.stderr
+    seen = json.loads(look.stdout)
+    # By the stamps, since what waits while the observer starts comes to it in a burst.
+    stamps = {topic: [message['stamp'] for message in seen[key]] for topic, key in (
+        ('/camera/image', 'images'), ('/detections', 'detections'), ('/grasp_pose', 'targets'),
+        ('/joint_states', 'joint_states'))}
+    return (
+        {topic: (len(sent) - 1) * 1e9 / (sent[-1] - sent[0]) for topic, sent in stamps.items()},
+        {(topic, publisher['node']) for topic, users in seen['topics'].items()
+         for publisher in users['publishers'] if publisher['node'] != RECORDER})
+
+
+def test_healthy_pipeline_behaves_the_same_while_it_is_recorded(target):
+    rates_before, publishers_before = seen_from_outside(target)
+    tool = target.start_tool('run', '--manifest', 'manifest.yaml', '--window', '25')
+    tool.wait_until_it_says('Observing')
+    rates_during, publishers_during = seen_from_outside(target)
+    code, out, err = tool.finish()
+    assert code == 0, err
+    assert rates_before == HEALTHY_RATES
+    assert rates_during == HEALTHY_RATES
+    assert publishers_during == publishers_before
+    assert out.startswith('No fault found.')
 
 
 def test_healthy_pipeline_without_shared_ipc_could_not_be_checked(target):
