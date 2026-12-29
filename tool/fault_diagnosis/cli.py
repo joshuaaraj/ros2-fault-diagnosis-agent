@@ -77,7 +77,9 @@ def _record(arguments, intended_types=None):
     print(f'Recording for {arguments.window:g} s, once discovery settles...',
           file=sys.stderr)
     path = arguments.out / 'recordings' / f'{new_id()}.json'
-    write_json(path, record(arguments.window, intended_types or {}), indent=None)
+    recording = record(arguments.window, intended_types or {},
+                       on_window_open=lambda: print('Observing...', file=sys.stderr))
+    write_json(path, recording, indent=None)
     print(f'Saved {path}', file=sys.stderr)
     return path
 

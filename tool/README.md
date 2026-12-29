@@ -14,7 +14,7 @@ docker run --rm --init --network container:demo-pipeline --ipc container:demo-pi
   fault-diagnosis run --manifest manifest.yaml
 ```
 
-It waits 3 to 10 s for discovery, observes for 15 s (`--window` changes this), prints the report and saves:
+It waits 3 to 10 s for discovery, says `Observing...` on stderr, observes for 15 s (`--window` changes this), prints the report and saves:
 
 ```text
 runs/recordings/<id>.json              # everything it observed

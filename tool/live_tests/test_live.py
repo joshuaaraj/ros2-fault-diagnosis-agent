@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -38,6 +39,39 @@ def docker(*command, **options):
     return subprocess.run(['docker', *command], capture_output=True, text=True, **options)
 
 
+class Tool:
+    """The running tool. Its output goes to files, so it never waits for the test to read it."""
+
+    def __init__(self, *command):
+        self.stdout, self.stderr = tempfile.TemporaryFile(), tempfile.TemporaryFile()
+        self.process = subprocess.Popen(command, stdout=self.stdout, stderr=self.stderr)
+
+    def output(self):
+        # Read without moving the position at which the tool writes.
+        return tuple(os.pread(file.fileno(), os.fstat(file.fileno()).st_size, 0).decode()
+                     for file in (self.stdout, self.stderr))
+
+    def wait_until_it_says(self, text, timeout_s=60):
+        deadline = time.monotonic() + timeout_s
+        while True:
+            code = self.process.poll()
+            _, err = self.output()
+            if text in err:
+                return
+            assert code is None, f'the tool exited with {code} before it said {text!r}:\n{err}'
+            assert time.monotonic() < deadline, (
+                f'the tool did not say {text!r} in {timeout_s} s, only:\n{err}')
+            time.sleep(0.1)
+
+    def finish(self, timeout_s=90):
+        try:
+            code = self.process.wait(timeout_s)
+        except subprocess.TimeoutExpired:
+            _, err = self.output()
+            pytest.fail(f'the tool did not finish in {timeout_s} s:\n{err}')
+        return code, *self.output()
+
+
 class Target:
     """A running pipeline, and the tool pointed at it."""
 
@@ -58,17 +92,14 @@ class Target:
             assert time.monotonic() < deadline, 'the pipeline did not start'
 
     def start_tool(self, *arguments, manifest=MANIFEST):
-        return subprocess.Popen(
-            ['docker', 'run', '--rm', '--init', '--name', f'{self.name}-tool',
-             '--network', f'container:{self.name}', '--ipc', f'container:{self.name}',
-             '-v', f'{manifest}:/work/manifest.yaml:ro', '-v', f'{self.out}:/work/runs',
-             TOOL_IMAGE, *arguments],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        return Tool(
+            'docker', 'run', '--rm', '--init', '--name', f'{self.name}-tool',
+            '--network', f'container:{self.name}', '--ipc', f'container:{self.name}',
+            '-v', f'{manifest}:/work/manifest.yaml:ro', '-v', f'{self.out}:/work/runs',
+            TOOL_IMAGE, *arguments)
 
     def run_tool(self, *arguments, **options):
-        process = self.start_tool(*arguments, **options)
-        out, err = process.communicate(timeout=90)
-        return process.returncode, out, err
+        return self.start_tool(*arguments, **options).finish()
 
     def latest(self, pattern):
         path = max(self.out.glob(pattern), key=lambda path: path.stat().st_mtime_ns)
@@ -157,13 +188,13 @@ def test_paused_camera_is_a_suspected_dead_node(target):
     # is another fault, so then resume it and try again.
     for _ in range(3):
         # A process paused for 20 s leaves the graph, so the window must be shorter.
-        process = target.start_tool('run', '--manifest', 'manifest.yaml', '--window', '5')
-        assert 'Recording' in process.stderr.readline()
+        tool = target.start_tool('run', '--manifest', 'manifest.yaml', '--window', '5')
+        tool.wait_until_it_says('Recording')
         # Discovery takes at least 3 s from here, and the window starts 1 s later.
         time.sleep(2)
         target.exec('pkill', '-STOP', 'camera_driver', check=True)
-        out, err = process.communicate(timeout=90)
-        assert process.returncode == 0, err
+        code, out, err = tool.finish()
+        assert code == 0, err
         _, recording = target.latest('recordings/*.json')
         if '/camera_driver' in recording['nodes']:
             break
@@ -218,14 +249,14 @@ def test_static_frame_first_published_during_the_window_is_recorded(target):
     # With its only publisher gone, nobody listens to /tf_static when the window starts.
     target.exec('pkill', '-INT', 'robot_state_pub', check=True)
     time.sleep(3)
-    process = target.start_tool('run', '--manifest', 'manifest.yaml')
+    tool = target.start_tool('run', '--manifest', 'manifest.yaml')
     time.sleep(10)
     late = subprocess.Popen(
         ['docker', 'exec', target.name, '/ros_entrypoint.sh', 'ros2', 'run', 'tf2_ros',
          'static_transform_publisher', '--frame-id', 'panda_link0', '--child-frame-id', 'late'])
-    out, err = process.communicate(timeout=90)
+    code, out, err = tool.finish()
     late.kill()
-    assert process.returncode == 0, err
+    assert code == 0, err
 
     _, recording = target.latest('recordings/*.json')
     appeared = [c['t_s'] for c in recording['changes'] if c['change'] == 'appeared'
@@ -237,14 +268,14 @@ def test_static_frame_first_published_during_the_window_is_recorded(target):
 
 
 def test_rates_are_right_even_if_the_tool_misses_messages(target):
-    process = target.start_tool('run', '--manifest', 'manifest.yaml')
+    tool = target.start_tool('run', '--manifest', 'manifest.yaml')
     time.sleep(10)
     # The recorder is now inside its window. Freeze it, so that its queues overflow.
     docker('pause', f'{target.name}-tool', check=True)
     time.sleep(5)
     docker('unpause', f'{target.name}-tool', check=True)
-    out, err = process.communicate(timeout=90)
-    assert process.returncode == 0, err
+    code, out, err = tool.finish()
+    assert code == 0, err
 
     _, report = target.latest('diagnoses/*/report.json')
     assert rates(target) == HEALTHY_RATES
@@ -291,23 +322,37 @@ def test_detector_on_a_wrong_topic_is_a_wrong_remap(target):
         '/object_detector does not subscribe to /camera/image, but subscribes to /other/image')
 
 
+def recorder_info(target):
+    """Return what `ros2 node info` says about the recorder, once it shows its subscriptions."""
+    deadline = time.monotonic() + 15
+    while True:
+        # Each look discovers the system anew, and may not find all of it in its 2 s. One that takes
+        # too long is interrupted, not killed, so that its own node doesn't stay in the graph.
+        try:
+            look = target.exec('timeout', '-s', 'INT', '-k', '2', '10', 'ros2', 'node', 'info',
+                               '--no-daemon', '--spin-time', '2', RECORDER, timeout=15)
+        except subprocess.TimeoutExpired as error:
+            pytest.fail(f'`ros2 node info` hung:\n{error.stderr}')
+        seen = look.stdout
+        if look.returncode == 0 and '/camera/image: ' in seen.split('Publishers:')[0]:
+            return seen
+        assert time.monotonic() < deadline, (
+            f'the recorder did not become visible; `ros2 node info` exited with '
+            f'{look.returncode}\nstdout:\n{seen}\nstderr:\n{look.stderr}')
+
+
 def test_recorder_leaves_no_trace_and_hides_nobody_else(target):
-    process = target.start_tool('run', '--manifest', 'manifest.yaml')
-    time.sleep(8)
-    # The recorder is now inside its window.
-    look = 'ros2', 'node', 'info', '--no-daemon', '--spin-time', '2', RECORDER
-    seen = target.exec(*look).stdout
+    # Finding the recorder can take almost 30 s, and the extra nodes must still appear after that.
+    tool = target.start_tool('run', '--manifest', 'manifest.yaml', '--window', '40')
+    tool.wait_until_it_says('Observing')
+    seen = recorder_info(target)
     extra = subprocess.Popen(
         ['docker', 'exec', '-i', target.name, '/ros_entrypoint.sh', 'python3', '-c', EXTRA_NODES])
-    # Each look discovers the system anew, and may not find all of it in its 2 s.
-    while '/camera/image: ' not in seen and process.poll() is None:
-        seen = target.exec(*look).stdout
-    out, err = process.communicate(timeout=90)
-    assert process.returncode == 0, err
+    code, out, err = tool.finish()
+    assert code == 0, err
     extra.kill()
 
     assert RECORDER in seen
-    assert '/camera/image: ' in seen.split('Publishers:')[0]
     names = [line.split(':')[0].strip()
              for line in seen.split('Publishers:')[1].splitlines() if ': ' in line]
     assert all(name.startswith(RECORDER + '/') for name in names), seen

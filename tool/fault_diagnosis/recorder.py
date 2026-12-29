@@ -47,11 +47,12 @@ ANSWER_S = 2.0
 UNAVAILABLE = {'/parameter_events': 'this tool cannot listen to it'}
 
 
-def record(window_s, intended_types):
+def record(window_s, intended_types, on_window_open):
     """
     Wait for discovery to settle, observe for `window_s` seconds and return the recording.
 
     `intended_types` maps topics to listen to, even if they aren't in the graph, to their types.
+    `on_window_open` is called once, when anything that appears from then on counts as a change.
     """
     context = Context()
     # Leave Ctrl+C to Python.
@@ -64,7 +65,7 @@ def record(window_s, intended_types):
             probe.follow(_graph(node)[0]['endpoints'])
             probe.listen(time.monotonic() + MARGIN_S)
             window_start_ns = time.time_ns()
-            graph, qos_pairs, changes = _observe(node, probe, window_s)
+            graph, qos_pairs, changes = _observe(node, probe, window_s, on_window_open)
             probe.listen(time.monotonic() + MARGIN_S)
             responding = _who_answers(node, graph['nodes'])
         finally:
@@ -113,10 +114,11 @@ def _discover(node):
             return {'duration_s': round(now - start, 3), 'settled': settled}
 
 
-def _observe(node, probe, window_s):
+def _observe(node, probe, window_s, on_window_open):
     """Return the graph and QoS pairs at the end of the window, and the changes during it."""
     start = time.monotonic()
     graph, profiles = _graph(node)
+    on_window_open()
     changes = []
     end = start + window_s
     while (now := time.monotonic()) < end:
