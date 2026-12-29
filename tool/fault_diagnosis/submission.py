@@ -1,4 +1,6 @@
 """Checks the form of an LLM's diagnosis. Whether its reasoning is right is not checked."""
+import copy
+
 from fault_diagnosis.names import UnknownName
 from fault_diagnosis.prompt import DEFINITIONS
 
@@ -15,8 +17,10 @@ def _ids(meaning):
     return {'type': 'array', 'items': {'type': 'string'}, 'description': meaning}
 
 
-TOOL = {
-    'name': 'submit_diagnosis',
+SUBMIT = 'submit_diagnosis'
+
+_TOOL = {
+    'name': SUBMIT,
     'description': 'Submit the diagnosis. This ends the work.',
     'parameters': {
         'type': 'object',
@@ -48,23 +52,37 @@ TOOL = {
 }
 
 
+def submit_tool(given):
+    """Return the tool. Without a manifest, a dead node may have a name that nobody knows."""
+    if given:
+        return _TOOL
+    tool = copy.deepcopy(_TOOL)
+    cause = tool['parameters']['properties']['root_causes']['items']
+    cause['required'].remove('node')
+    cause['properties']['node']['description'] += (
+        '. Leave it out only for a dead_node whose name is unknown, and give the topic')
+    return tool
+
+
 class InvalidSubmission(Exception):
     """A diagnosis in the wrong form. The message is shown to the LLM."""
 
 
-def check_submission(arguments, names, measurements, evidence):
+def check_submission(arguments, names, measurements, evidence, given):
     """
     Return a submission in its final form, or raise InvalidSubmission with all that is wrong.
 
     `evidence` holds the IDs of the lookups that the LLM has seen. A violation is what the LLM
-    says is one, whatever the checks found: to correct it would give their result away.
+    says is one, whatever the checks found: to correct it would give their result away. `given`
+    says whether there is a manifest.
     """
-    return _Checker(names, measurements, evidence).check(arguments)
+    return _Checker(names, measurements, evidence, given).check(arguments)
 
 
 class _Checker:
-    def __init__(self, names, measurements, evidence):
+    def __init__(self, names, measurements, evidence, given):
         self._names = names
+        self._given = given
         self._measured = {m['id'] for m in measurements}
         self._not_run = {m['id'] for m in measurements if m['status'] == 'not_run'}
         self._citable = self._measured | set(evidence)
@@ -84,7 +102,8 @@ class _Checker:
             if any(c and i in c['explains'] for c in causes):
                 self._problems.append(f'{i} is both explained by a root cause and unexplained')
         located = [tuple(c[key] for key in ('fault_type', 'node', 'topic', 'frame'))
-                   for c in causes if c and c['node']]
+                   for c in causes
+                   if c and (c['node'] or c['fault_type'] == 'dead_node' and c['topic'])]
         if len(set(located)) < len(located):
             self._problems.append('the same root cause is listed twice; combine the two')
         if self._problems:
@@ -100,8 +119,15 @@ class _Checker:
         if not isinstance(fault_type, str) or fault_type not in WHERE:
             self._problems.append(f'{where}: fault_type must be one of {", ".join(WHERE)}')
             fault_type = None
-        checked = {'fault_type': fault_type, 'topic': None, 'frame': None,
-                   'node': self._name('node', cause.get('node'), where)}
+        checked = {'fault_type': fault_type, 'node': None, 'topic': None, 'frame': None}
+        if not self._given and fault_type == 'dead_node' and not _text(cause.get('node')):
+            if _text(cause.get('topic')):
+                checked['topic'] = self._name('topic', cause.get('topic'), where)
+            else:
+                self._problems.append(f'{where}: a node is required, or if its name is unknown, '
+                                      'the topic that it should publish')
+        else:
+            checked['node'] = self._name('node', cause.get('node'), where)
         for kind in WHERE.get(fault_type, ()):
             if _text(cause.get(kind)) or fault_type in REQUIRED:
                 checked[kind] = self._name(kind, cause.get(kind), where)

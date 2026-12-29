@@ -81,13 +81,19 @@ def test_compatible_difference_from_the_manifest_is_no_fault(run):
     assert result.out.endswith('Checks: 0 failed, 6 passed\n')
 
 
-def test_no_side_is_blamed_if_the_manifest_does_not_say_which_is_wrong(run):
+def test_both_sides_are_named_if_the_manifest_does_not_say_which_is_wrong(run):
     result = run(mismatch(WEAK_PUBLISHER, SUBSCRIBER, RELIABILITY),
                  manifest='nodes: [/talker, /listener]')
 
-    assert causes(result) == []
-    assert result.report['answer']['unexplained_violations'] == ['M3']
+    assert causes(result) == [('qos_mismatch', ['/talker', '/listener'], '/chatter', 'confirmed')]
+    assert result.report['answer']['unexplained_violations'] == []
     assert 'manifest: does not say which side is wrong' in result.out
+
+
+def test_incompatible_deadline_alone_names_both_sides_as_a_manifest_cannot_state_one(run):
+    result = run(mismatch(PUBLISHER, SUBSCRIBER, DEADLINE))
+
+    assert causes(result) == [('qos_mismatch', ['/talker', '/listener'], '/chatter', 'confirmed')]
 
 
 def test_incompatibility_beyond_reliability_and_durability_is_left_unexplained(run):

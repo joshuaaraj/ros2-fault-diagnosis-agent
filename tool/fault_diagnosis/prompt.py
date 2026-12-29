@@ -2,6 +2,7 @@
 import yaml
 
 from fault_diagnosis.frames import ALLOWED_SHARE
+from fault_diagnosis.orphans import name_nodes
 
 # From GLOSSARY.md, word for word.
 DEFINITIONS = {
@@ -22,17 +23,41 @@ DEFINITIONS = {
     'wrong_remap': 'A node or topic running under a name other than the intended one.',
 }
 
-SYSTEM = f"""\
+WITH_MANIFEST = """\
+You get the manifest, which states how the system is intended to be, and measurements of how it \
+was. Compare them yourself: a measurement that departs from what is intended is a violation. What \
+the manifest leaves out is not a violation."""
+
+WITHOUT_MANIFEST = """\
+There is no manifest, so nobody has stated how the system is intended to be. You get measurements \
+of how it was, each with what was expected: what the system itself seems to intend, or a default \
+of this tool. Compare them yourself: a measurement that departs from what was expected is a \
+violation, but the expectation can be wrong. You also get observations: facts that nothing says \
+are intended or not. They are not violations, but can help to explain one."""
+
+UNKNOWN_NAME = """
+If a dead node was never seen, nobody knows its name. Then leave out node, and give the topic that \
+it should publish.
+"""
+
+
+def system_message(given):
+    """Return how to diagnose. `given` says whether there is a manifest."""
+    return _SYSTEM.format(
+        intent=WITH_MANIFEST if given else WITHOUT_MANIFEST,
+        faults='\n'.join(f'- {name}: {definition}' for name, definition in DEFINITIONS.items()),
+        unknown_name='' if given else UNKNOWN_NAME)
+
+
+_SYSTEM = """\
 You diagnose a ROS 2 system from a recording: what was observed of it in one window. Find the root \
 causes of what is wrong, if anything is.
 
-You get the manifest, which states how the system is intended to be, and measurements of how it \
-was. Compare them yourself: a measurement that departs from what is intended is a violation. What \
-the manifest leaves out is not a violation. A rate can seem one message per publisher too low or \
+{intent} A rate can seem one message per publisher too low or \
 too high, depending on when the window started.
 
 A fault is a departure of the running system from its intended behaviour. There are five types:
-{chr(10).join(f'- {name}: {definition}' for name, definition in DEFINITIONS.items())}
+{faults}
 
 A root cause is a fault that is not itself the effect of another fault. A symptom is an observable \
 effect of a fault. Fixing a root cause makes its symptoms recover. Data flows from publishers \
@@ -53,7 +78,7 @@ intended topic. Leave it out if one slow publisher sends several topics too slow
 - explains: the IDs of all the violations that it explains, both its own and its symptoms
 - evidence: the IDs of the measurements and lookups that show it
 - reason: one sentence
-
+{unknown_name}
 List every other violation under unexplained, with an unexplained_reason. If there is no \
 violation, submit empty lists."""
 
@@ -61,18 +86,30 @@ PRESENCE = {'node_running': 'node {node}', 'publisher_exists': '{node} as a publ
             'subscriber_exists': '{node} as a subscriber to {topic}'}
 
 
-def starting_message(manifest, measurements):
-    """Return the manifest and the measurements as text, without saying which are violations."""
-    intended = {key: value for key, value in manifest.items() if value}
+def starting_message(manifest, measurements, observations):
+    """
+    Return the manifest and the measurements as text, without saying which are violations.
+
+    Without a manifest, return the observations instead of it.
+    """
+    given = manifest['given']
     checked = [m for m in measurements if m['status'] != 'not_run']
     not_run = [m for m in measurements if m['status'] == 'not_run']
-    sections = [
-        'Manifest:\n' + yaml.safe_dump(intended, sort_keys=False, width=1000).strip(),
-        'Measurements:\n' + _lines(
-            f'{m["id"]}: {_subject(m)}: {_value(m)} (intended: {_limit(m)})' for m in checked)]
+    sections = []
+    if given:
+        intended = {key: value for key, value in manifest.items() if value and key != 'given'}
+        sections.append('Manifest:\n' + yaml.safe_dump(
+            intended, sort_keys=False, width=1000).strip())
+    limit = 'intended' if given else 'expected'
+    sections.append('Measurements:\n' + _lines(
+        f'{m["id"]}: {_subject(m)}: {_value(m)} ({limit}: {_limit(m)})' for m in checked))
     if not_run:
         sections.append('Checks that could not be run, so nothing is known about them:\n' + _lines(
             f'{m["id"]}: {_subject(m)}: {m["reason"]}' for m in not_run))
+    if not given:
+        sections.append('Observations:\n' + _lines(
+            # The ages of frames are among the measurements, and are worded as a judgement here.
+            o['text'] for o in observations if o['kind'] != 'frame_age'))
     return '\n\n'.join(sections)
 
 
@@ -84,6 +121,9 @@ def _subject(m):
     check = m['check']
     if check in PRESENCE:
         return PRESENCE[check].format(**m)
+    if check == 'topic_published':
+        return (f'publisher of {m["topic"]}, to which '
+                f'{name_nodes(m["subscribers"], "subscribes")}')
     if check == 'qos_compatible':
         pair = ' and '.join(m[side] or f'an undiscovered {side}'
                             for side in ('publisher', 'subscriber'))
@@ -107,5 +147,6 @@ def _value(m):
 def _limit(m):
     if m['check'] == 'max_age':
         return (f'at most {m["max_age_s"]:g} s old, except for up to '
-                f'{ALLOWED_SHARE:.0%} of the window')
+                f'{ALLOWED_SHARE:.0%} of the window'
+                + (", which is this tool's default" if m['default_limit'] else ''))
     return m['limit']

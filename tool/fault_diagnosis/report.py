@@ -1,14 +1,17 @@
 """Builds report.json, and renders the printed report from nothing else."""
 from fault_diagnosis.checks import fault, measure
 from fault_diagnosis.dataflow import ROS_TOPICS, TF_TOPICS, find_links
+from fault_diagnosis.expectations import expect
 from fault_diagnosis.files import new_id
 from fault_diagnosis.frames import alike, describe
-from fault_diagnosis.blind_spots import NAMELESS, NOTHING_RECEIVED, nothing_received
+from fault_diagnosis.blind_spots import (
+    NAMELESS, NOTHING_RECEIVED, nothing_received, why_unheard)
 from fault_diagnosis.investigation import MAX_S, MAX_TURNS, investigate
 from fault_diagnosis.manifest import parse_manifest
+from fault_diagnosis.observations import observe
 from fault_diagnosis.rates import measure_rates
 from fault_diagnosis.recording import parse_recording
-from fault_diagnosis.rules import FRAME_CHECKS, apply_rules, label_claim, outcome
+from fault_diagnosis.rules import FRAME_CHECKS, apply_rules, label_claim, outcome, settled_by
 
 SCHEMA_VERSION = 1
 
@@ -33,6 +36,7 @@ KINDS = {
     'node_running': 'nodes',
     'publisher_exists': 'publishers',
     'subscriber_exists': 'subscribers',
+    'topic_published': 'publishers',
     'qos_compatible': 'QoS',
     'min_rate': 'rates',
     'frame_arrives': 'frames',
@@ -48,22 +52,30 @@ UNANSWERED = (
     'may have hung, be busy or never spin, or the call may have been lost like the messages.')
 
 
-def build_report(recording_file, manifest_file, llm=None):
+def build_report(recording_file, manifest_file=None, llm=None):
     """
     Diagnose a recording, with an LLM alone if there is one, or else with the rules.
 
-    Both files are InputFiles. Return the report, and the conversation with the LLM or None.
+    Both files are InputFiles, and the manifest is optional. Return the report, and the
+    conversation with the LLM or None.
     """
-    manifest = parse_manifest(manifest_file)
+    manifest = parse_manifest(manifest_file) if manifest_file else None
     recording = parse_recording(recording_file)
+    manifest = manifest or expect(recording)
     links = find_links(recording, manifest)
     measurements = measure(recording, manifest, links)
+    rates = measure_rates(recording)
+    # What was seen without a manifest to compare it with. None of it is a violation.
+    observations = [] if manifest['given'] else observe(recording, rates, measurements)
+    # Without a manifest, there may be no check that shows how little could be observed.
+    unobserved = not manifest['given'] and bool(
+        not recording['nodes'] or why_unheard(recording))
     rules_answer = found = None
     if llm:
-        found = investigate(llm, recording, manifest, measurements)
-        answer = _llm_answer(found['submission'], measurements, links)
+        found = investigate(llm, recording, manifest, measurements, observations)
+        answer = _llm_answer(found['submission'], measurements, links, unobserved)
     else:
-        rules_answer = apply_rules(measurements, links)
+        rules_answer = apply_rules(measurements, links, unobserved)
         answer = {
             'outcome': rules_answer['outcome'],
             'root_causes': rules_answer['root_causes'],
@@ -76,13 +88,14 @@ def build_report(recording_file, manifest_file, llm=None):
         'report_id': new_id(),
         'variant': LLM_ONLY if llm else RULES_ONLY,
         'recording': recording_file.identity,
-        'manifest': manifest_file.identity,
+        'manifest': manifest_file.identity if manifest_file else None,
         'answer': answer,
         # Null if the rules were not asked.
         'rules_answer': rules_answer,
         'measurements': measurements,
         # Every topic's rate, also of those without a minimum.
-        'rates': list(measure_rates(recording).values()),
+        'rates': list(rates.values()),
+        'observations': observations,
         'notes': _notes(recording, manifest),
         # What the LLM looked up in the recording.
         'evidence': found['evidence'] if found else [],
@@ -91,14 +104,14 @@ def build_report(recording_file, manifest_file, llm=None):
     return report, found and found['transcript']
 
 
-def _llm_answer(submission, measurements, links):
+def _llm_answer(submission, measurements, links, unobserved):
     """Turn a submission into an answer. The labels come from the checks, never from the LLM."""
     if submission is None:
         outcome_, causes, unexplained = 'no answer', [], []
     else:
         unexplained = submission['unexplained']
         causes = [_claimed_cause(c, measurements, links) for c in submission['root_causes']]
-        outcome_ = outcome(causes, unexplained, measurements)
+        outcome_ = outcome(causes, unexplained, measurements, unobserved)
     return {
         'outcome': outcome_,
         'root_causes': causes,
@@ -117,6 +130,8 @@ def _claimed_cause(cause, measurements, links):
         'advice': None,
         'evidence': cause['evidence'],
         'label': label_claim(claim, cited, measurements, links),
+        # The missing manifest entries that would show whether this is the cause.
+        'settled_by': settled_by(cited, measurements),
         'explains': cause['explains'],
         'should_recover': [i for i in cause['explains'] if i not in cause['evidence']],
         'reason': cause['reason'],
@@ -134,8 +149,12 @@ def _notes(recording, manifest):
         # A node that couldn't be asked is not among them.
         'unanswered_nodes': sorted(
             node for node, answered in recording['responding'].items() if answered is False),
-        'unlisted_nodes': sorted(set(recording['nodes']) - set(manifest['nodes'])),
-        'unlisted_topics': sorted({e['topic'] for e in recording['endpoints']} - known_topics),
+        # Without a manifest, there is no list for anything to be missing from.
+        'unlisted_nodes': sorted(
+            set(recording['nodes']) - set(manifest['nodes'])) if manifest['given'] else [],
+        'unlisted_topics': sorted(
+            {e['topic'] for e in recording['endpoints']} - known_topics
+            ) if manifest['given'] else [],
         'type_differences': _type_differences(recording, manifest),
     }
 
@@ -160,10 +179,11 @@ def render(report):
     source = SOURCES[answer['source']]
     by_llm = answer['source'] == 'llm'
 
+    given = report['manifest'] is not None
     not_run = [m for m in report['measurements'] if m['status'] == 'not_run']
     # Silence doesn't matter if it kept no check from being run.
-    deaf = notes['no_messages_received'] and any(
-        m['problem'] in (NOTHING_RECEIVED, NAMELESS) for m in not_run)
+    deaf = notes['no_messages_received'] and (not given or any(
+        m['problem'] in (NOTHING_RECEIVED, NAMELESS) for m in not_run))
     violated = causes or answer['unexplained_violations']
 
     sections = [["Couldn't check the system: no messages received." if deaf and not violated
@@ -183,6 +203,9 @@ def render(report):
     sections += (_llm_sections if by_llm else _rules_sections)(report, measurements)
     if not_run:
         sections.append(['Not checked', *_not_checked(not_run)])
+    if report['observations']:
+        sections.append(['Observed, and not a fault by itself']
+                        + [f'  {o["text"]}' for o in report['observations']])
 
     lines = []
     if notes['no_nodes_seen'] and not notes['no_messages_received']:
@@ -208,13 +231,13 @@ def render(report):
 
 def _rules_sections(report, measurements):
     """Return what the rules' answer rests on, and what they leave unexplained."""
-    answer = report['answer']
+    answer, given = report['answer'], report['manifest'] is not None
     causes = answer['root_causes']
     sections = []
     if causes:
         evidence = [measurements[i] for cause in causes for i in cause['evidence']]
         sections.append(['Evidence'] + [
-            line for m, _ in _share_lines(evidence) for line in _measurement(m)])
+            line for m, _ in _share_lines(evidence) for line in _measurement(m, given)])
     # Two causes can share a symptom.
     recovering = dict.fromkeys(i for cause in causes for i in cause['should_recover'])
     if recovering:
@@ -228,7 +251,7 @@ def _rules_sections(report, measurements):
         unexplained = [measurements[i] for i in answer['unexplained_violations']]
         sections.append(['Unexplained'] + [
             line for m, why in _share_lines(unexplained, reasons)
-            for line in (*_measurement(m), *([f'     why: {why}'] if why else []))])
+            for line in (*_measurement(m, given), *([f'     why: {why}'] if why else []))])
         symptoms = [d for d in report['rules_answer']['dismissed_symptoms']
                     if d['measurement'] not in recovering]
         if symptoms:
@@ -242,7 +265,7 @@ def _rules_sections(report, measurements):
 
 def _llm_sections(report, measurements):
     """Return what was measured, what the LLM looked up, and what it made of both."""
-    answer = report['answer']
+    answer, given = report['answer'], report['manifest'] is not None
     causes, unexplained = answer['root_causes'], answer['unexplained_violations']
     violated = {*unexplained, *(i for cause in causes for i in cause['explains'])}
     cited = violated.union(*(cause['evidence'] for cause in causes))
@@ -253,7 +276,7 @@ def _llm_sections(report, measurements):
                 m for i, m in measurements.items() if m['status'] == 'failed' and i not in cited])):
         if found:
             sections.append([title] + [
-                line for m, _ in _share_lines(found) for line in _measurement(m)])
+                line for m, _ in _share_lines(found) for line in _measurement(m, given)])
     if report['evidence']:
         sections.append(['Looked up by the LLM in the same recording'] + [
             f'  {e["id"]}: {e["summary"]}' for e in report['evidence']])
@@ -292,7 +315,9 @@ def _llm_verdict(report):
 
 
 def _llm_fault(cause):
-    if cause['topic'] or cause['frame'] or cause['fault_type'] == 'dead_node':
+    if cause['location'] is None:
+        fault_ = _unknown_dead_node(cause)
+    elif cause['topic'] or cause['frame'] or cause['fault_type'] == 'dead_node':
         fault_ = FAULTS[cause['fault_type']].format(**cause)
     elif cause['fault_type'] == 'wrong_remap':
         fault_ = f'{cause["location"]} is running under a wrong name'
@@ -313,7 +338,8 @@ def _verdict(answer, measurements):
 
 
 def _fault(cause, measurements):
-    if cause['fault_type'] == 'wrong_remap' and not cause['topic']:
+    first = measurements[cause['evidence'][0]]
+    if first['check'] == 'node_running' and cause['fault_type'] == 'wrong_remap':
         fault = f'{cause["location"]} is running under a wrong name'
     elif cause['fault_type'] == 'slow_publisher':
         # One slow node can be blamed for several topics, and for frames as well.
@@ -323,16 +349,30 @@ def _fault(cause, measurements):
         fault = FAULTS['slow_publisher'].format(location=cause['location'], topic=topics)
         if frames:
             fault += f' with stale TF for {frames}'
+    elif cause['fault_type'] == 'wrong_remap' and not cause['topic']:
+        fault = FAULTS['wrong_remap'].format(
+            location=cause['location'], topic=' or '.join(first['fits']))
+    elif cause['location'] is None:
+        fault = _unknown_dead_node(cause)
+    elif isinstance(cause['location'], list):
+        fault = f'{" and ".join(cause["location"])} have a QoS mismatch on {cause["topic"]}'
     else:
         fault = FAULTS[cause['fault_type']].format(**cause)
     return fault + (' (suspected)' if cause['label'] == 'suspected' else '')
+
+
+def _unknown_dead_node(cause):
+    return FAULTS['dead_node'].format(
+        location=f'the unknown node that should publish {cause["topic"]}')
 
 
 def _faults(causes, measurements):
     """Name each fault, but the stale frames of one node together."""
     groups = {}
     for cause in causes:
-        key = (cause['fault_type'], cause['location'], cause['topic'], cause['label'])
+        key = (cause['fault_type'], str(cause['location']), cause['topic'], cause['label'],
+               # What to print instead of a topic, if it isn't clear which one.
+               str(measurements[cause['evidence'][0]].get('fits')))
         groups.setdefault(key, []).append(cause)
     return [_fault({**shared[0], 'frame': ', '.join(c['frame'] or '' for c in shared)},
                    measurements)
@@ -395,10 +435,13 @@ def _finding(measurement):
     return f'  {measurement["id"]} ({label}): {measurement["reason"]}'
 
 
-def _measurement(measurement):
+def _measurement(measurement, given):
+    entry, missing = measurement['manifest_entry'], measurement.get('settled_by')
+    failed = measurement['status'] == 'failed'
+    if not given and failed:
+        entry = 'none given' + (f'; {" and ".join(missing)} would settle this' if missing else '')
     lines = [_finding(measurement),
              f'     measured: {measurement["value"]}, expected: {measurement["limit"]}']
-    entry = measurement['manifest_entry']
-    if entry or measurement['status'] == 'failed':
+    if entry or failed:
         lines.append(f'     manifest: {entry or "does not say which side is wrong"}')
     return lines

@@ -36,6 +36,28 @@ The exit code is 0 when a diagnosis was made, whatever it found, 2 for an error 
 
 The report also lists nodes and topics that the manifest leaves out, and topic types that differ from it; they are never faults. It skips `/rosout` and `/parameter_events`, which every node has, and `/tf` and `/tf_static` if the manifest has frames.
 
+## Without a manifest
+
+Leave out `--manifest`, and the volume that mounts it, to diagnose a system that has none. `run` and `diagnose` both accept this. The tool then says less, and mostly only suspects:
+
+| Fault | What it can say |
+|---|---|
+| QoS mismatch | Confirmed, but it names both sides, as nothing says which is wrong |
+| Wrong remap | Suspected, if one topic has only publishers and another of the same type only subscribers |
+| Dead node | Suspected, if a topic has subscribers but no publisher |
+| Slow publisher | Suspected, if a deadline or a rate parameter states a target. Otherwise the rate is an observation |
+| Stale TF | Suspected, if a frame on `/tf` is older than 1 s, which is this tool's default, for more than 10% of the window |
+
+Each suspected cause names the manifest entry that would settle it, in `settled_by` in `report.json`. What is only observed is listed apart and is never a violation: nodes that left during the window or didn't answer, topics that nobody subscribes to, rates and frame ages. `report.json` has it under `observations`, and its `manifest` is null.
+
+- **Wrong remap:** the evidence can't tell which end has the wrong name. The node that is alone on its side is suspected, or the subscriber if both are, and the advice names the other end. If several unused topics fit, all are named. If fewer fit than are missing, nobody is blamed.
+- **Dead node:** the name of the missing node is usually unknown, so the cause's `location` is null and its `topic` is the one that lacks a publisher. If a node that published it left during the window, that node is suspected by name. A subscriber may not need the topic, and then this is no fault.
+- **Subscriptions that come with ROS** are no sign of a missing node: `/rosout`, `/parameter_events`, and `/tf` or `/tf_static` if the other one is published. If neither is, that is one missing node.
+- **A target** is only used if the topic's publishers were there throughout the window.
+- **A deadline** counts as a minimum rate of one message per deadline. A publisher's own goes before a subscriber's.
+- **A rate parameter** is a number whose name ends in one such as `publish_rate`, `publish_frequency`, `frame_rate` or `fps`; [`expectations.py`](fault_diagnosis/expectations.py) lists them all. It states an intended rate, so the minimum is 80% of it. It is held against the fastest topic that the node publishes, leaving out those stored for late subscribers. If that topic is `/tf` or has another publisher, or the node has several such parameters, its rate is not judged. With a manifest, parameter values are never used.
+- **Stale TF** blames nobody if several nodes publish on `/tf`, since ROS doesn't say which one sent a frame. The frame is then reported as unexplained.
+
 ## Record and diagnose separately
 
 `record` takes the place of `run --manifest manifest.yaml` above and only saves the recording. `diagnose` needs Python 3.10 or newer, but not ROS or Docker. `record` doesn't see the manifest, so it listens only to topics that are in the live graph:
@@ -62,6 +84,8 @@ fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.
 
 **What the model gets:** the manifest, every measurement with its ID, and the checks that couldn't be run. It isn't told which measurements are violations, nor what the rules make of them. It can look up nodes, topics and frames in the same recording, and nothing else: it has no shell, files or web access. A long result is cut to about 1,000 tokens and says what was left out.
 
+**Without a manifest** it works too. The model is then told that nobody stated the intent, gets what the tool [expects instead](#without-a-manifest), and gets the observations, apart from the frame ages, which are among the measurements anyway. It names one side of a QoS mismatch, which is only suspected, as nothing says which side is wrong; the mismatch itself is still printed as confirmed. For a dead node that was never seen, it can give the topic that lacks a publisher instead of a name.
+
 **What is checked:** only the form of its answer. The fault type must be a known one, the names must exist, the cited evidence must have been shown to it, and each cause must explain at least one violation. Otherwise it is told what is wrong and can try again. Whether its reasoning is right is not checked, so the report quotes it as "not checked". If it calls something a violation that passed its check, or leaves out one that failed, it isn't corrected, as that would give the checks' result away. The report lists the failed checks that it didn't mention.
 
 **Confirmed or suspected** is decided by the tool, not the model. A cause is confirmed only if a measurement that the model cites proves that very fault, by the same standard as for the rules.
@@ -82,7 +106,7 @@ If `nodes` is given, every publisher and subscriber must be in it; one that isn'
 
 ## What it can and can't blame
 
-- **QoS mismatch:** ROS itself judges every pair, on every topic, and the recording stores its result. The manifest's `reliability` and `durability` only decide which side is wrong. If they are left out, or one side is a node that isn't in the manifest, the pair is reported as unexplained and nobody is blamed. A compatible difference from the manifest is not a fault.
+- **QoS mismatch:** ROS itself judges every pair, on every topic, and the recording stores its result. The manifest's `reliability` and `durability` only decide which side is wrong. If it leaves them out, or the pair differs in something a manifest can't state, such as a deadline, one cause names both sides: its `location` is a list of the two nodes. If the manifest does state the setting but doesn't list both nodes, or a node was never discovered, the pair is reported as unexplained and nobody is blamed. A compatible difference from the manifest is not a fault.
 - **Wrong remap of a topic:** a node lacks an intended topic and uses one that isn't intended for it, or has a second endpoint on one that is. This is always suspected, never confirmed: a node that always publishes an unlisted `/chatter_debug`, and lacks its `/chatter` publisher for another reason, looks exactly like one whose `/chatter` was remapped. That the endpoint is missing is still confirmed, unless an endpoint on the topic belongs to an undiscovered node. If the manifest gives a `type`, only topics of that type count, and if several fit, all are named. If exactly one unintended topic fits, a QoS mismatch that the node has there is expected to recover with the remap. If fewer topics are found than are missing, nothing is blamed.
 - **Node under a wrong name:** recognised only if the node took the name of another node in the manifest, and has an endpoint that the other shouldn't have. A node running under an unlisted name is reported as a dead node, with the unlisted name in the notes.
 
@@ -108,7 +132,7 @@ A check that couldn't be run is neither passed nor failed. The printed report li
 
 ## Recordings
 
-Recordings in an older format, made before QoS pairs (1), messages (2), nodes' answers (3) or transforms (4) were stored, can't be diagnosed; record again.
+Recordings in an older format, made before QoS pairs (1), messages (2), nodes' answers (3) or transforms (4) were stored, can't be diagnosed; record again. One made before parameters were stored can, but without rate parameters.
 
 ## Rates
 
@@ -150,7 +174,7 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
   - None of these checks is a symptom of another one, even if the node listens to its own output, such as `/tf`.
 - An input **clearly meets** its minimum if it still would with one message fewer in the window, or one fewer per publisher if it has several. An input published exactly at its minimum passes its own check, but not clearly: the count can't tell it from one that is slightly too slow. So the node after it is only suspected, however long the window, unless uneven timing happens to fit an extra message in. To have it confirmed, set the minimum a little below the intended rate.
 - The graph may not show every publisher of an input. So only messages that the tool received count towards clearly meeting the minimum, not those it seems to have missed: the gap could lie between two publishers. An input with one known publisher, whose sequence numbers are out of order, never clearly meets it.
-- **A running node that publishes nothing** may have hung. Just after the window, the tool asks every node for the names of its parameters, and gives it 2 s to answer:
+- **A running node that publishes nothing** may have hung. Just after the window, the tool asks every node for its parameters, with list, get and describe calls only, and gives it 2 s to answer:
   - A node that answers is a slow publisher, confirmed by the same rule as above.
   - A node that doesn't answer, and from which no message was heard on any topic, is a dead node. This is always suspected: a node that is only busy, or that never spins, doesn't answer either.
   - A node that couldn't be asked is a suspected slow publisher. Usually it has no parameter services, or shares its name with another node.
@@ -168,7 +192,7 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
 
 ## Layout
 
-`recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`. The rest reads only a recording and a manifest.
+`recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`. It also holds the value and description of every node's parameters, so look through it before you share it. The rest reads only a recording and a manifest.
 
 For LLM-only, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. `ollama.py` is the only adapter to a model, which `cli.py` creates; `llm.py` describes what another provider's adapter must do.
 

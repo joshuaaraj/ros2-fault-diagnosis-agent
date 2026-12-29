@@ -606,3 +606,93 @@ def test_rules_only_is_the_default_and_never_contacts_a_model(run, ollama):
     assert result.report['variant'] == 'rules-only'
     assert result.report['llm'] is None and result.transcript is None
     assert ollama.requests == []
+
+
+# Without a manifest.
+
+ORPHAN = recording(nodes=['/listener'], endpoints=[SUBSCRIBER])
+
+
+def test_without_a_manifest_the_llm_gets_what_was_expected_and_observed(ask, ollama):
+    dropout = {'t_s': 5.2, 'change': 'disappeared', 'node': '/talker'}
+    tf = endpoint('publisher', '/listener', '/tf', type='tf2_msgs/msg/TFMessage')
+    result = ask(
+        recording(nodes=['/listener'], endpoints=[SUBSCRIBER, tf], changes=[dropout],
+                  topics={'/tf': transforms(10, 'object', stamp_age_s=2)}),
+        [call('list_nodes')], [submit()], manifest=None)
+
+    system, user = (m['content'] for m in ollama.requests[0]['messages'])
+    assert 'There is no manifest' in system and 'You get the manifest' not in system
+    assert user.startswith('Measurements:\n')
+    assert ('publisher of /chatter, to which /listener subscribes: no publisher '
+            '(expected: a publisher)') in user
+    assert "which is this tool's default)" in user
+    assert '/talker left the ROS graph 5.2 s into the window' in user
+    # Its age is a measurement; the observation of it would show whether it passed.
+    observed = user.partition('Observations:\n')[2]
+    assert '/tf' in observed and 'object' not in observed
+    assert not re.search('fail|pass|violat|suspect|confirm|settle|given', user)
+    assert result.report['evidence'][0]['result']['nodes'] == [{'node': '/listener'}]
+    assert 'manifest' not in result.report['evidence'][0]['summary']
+
+
+def test_without_a_manifest_frame_ages_are_worded_alike_whether_or_not_they_pass(ask, ollama):
+    tf = endpoint('publisher', '/talker', '/tf', type='tf2_msgs/msg/TFMessage')
+    told = []
+    for age_s in (0, 2):
+        ask(recording(nodes=['/talker'], endpoints=[tf],
+                      topics={'/tf': transforms(10, 'object', stamp_age_s=age_s)}),
+            [submit()], manifest=None)
+        text = ollama.requests[0]['messages'][1]['content']
+        told.append(re.sub(r'\d+\.\d+ s old|\d+% of the window \(', '', text))
+
+    assert told[0] == told[1]
+
+
+def test_without_a_manifest_a_dead_node_can_be_nameless(ask):
+    result = ask(
+        ORPHAN, [submit(cause('dead_node', None, topic='chatter', explains=['M1']))],
+        manifest=None)
+
+    assert causes(result) == [('dead_node', None, '/chatter', 'suspected')]
+    (found,) = result.report['answer']['root_causes']
+    assert found['settled_by'] == ['nodes', 'topics./chatter.publishers']
+    assert result.out.startswith('Diagnosed: the unknown node that should publish /chatter '
+                                 'is a dead node (suspected).\nBlamed by: the LLM\n')
+    assert ('manifest: none given; nodes and topics./chatter.publishers would settle this'
+            in result.out)
+
+
+def test_a_nameless_dead_node_needs_a_topic_and_no_manifest(ask, ollama):
+    nameless = cause('dead_node', None, explains=['M1'])
+    without = ask(ORPHAN, [submit(nameless)], [submit()], manifest=None)
+    assert 'the topic that it should publish' in errors(without)[0]
+
+    given = ask(DEAD, [submit({**nameless, 'topic': '/chatter'})], [submit()])
+    assert 'a node is required' in errors(given)[0]
+
+
+def test_without_a_manifest_only_the_pair_is_proven_not_which_side_is_wrong(ask):
+    weak = endpoint('publisher', '/talker', reliability='best_effort')
+    result = ask(
+        recording(endpoints=[weak, SUBSCRIBER], qos_pairs=[pair(weak, SUBSCRIBER, RELIABILITY)]),
+        [submit(cause('qos_mismatch', '/talker', topic='/chatter', explains=['M2']))],
+        manifest=None)
+
+    assert causes(result) == [('qos_mismatch', '/talker', '/chatter', 'suspected')]
+    assert 'M2 (confirmed): /talker offers best_effort' in result.out
+    assert 'topics./chatter.reliability would settle this' in result.out
+
+
+def test_without_a_manifest_a_healthy_system_has_no_fault(ask):
+    result = ask(recording(qos_pairs=[pair(PUBLISHER, SUBSCRIBER)]), [submit()], manifest=None)
+
+    assert result.report['answer']['outcome'] == 'no fault found'
+    assert result.report['manifest'] is None
+    assert 'Observed, and not a fault by itself' in result.out
+
+
+def test_without_a_manifest_or_anything_heard_the_checks_are_incomplete(ask):
+    result = ask(recording(nodes=[], endpoints=[], rosout=False), [submit()], manifest=None)
+
+    assert result.report['answer']['outcome'] == 'no fault found, but checks incomplete'

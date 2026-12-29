@@ -1,8 +1,46 @@
 # Benchmark
 
-Scores the tool on 22 scenarios. So far it has the scenario files and the scorer; the harness and the faulty executables come later. The faulty executables derive from the node classes in `pipeline/`, which has no fault-specific switches of its own.
+Scores the tool on 22 scenarios. So far it can run single trials of B5 and N1; the other scenarios and the faulty executables come later. The faulty executables derive from the node classes in `pipeline/`, which has no fault-specific switches of its own.
 
 **This folder contains the benchmark's answers. No diagnoser may be able to read it.** The scenarios and scoring rules are in [`docs/benchmark/`](../docs/benchmark/).
+
+## Run one trial
+
+Needs Docker and Python 3.10 or newer. From the repo root:
+
+```sh
+docker build -t demo-pipeline pipeline
+docker build -t fault-diagnosis tool
+pip install -r benchmark/requirements.txt
+python benchmark/run_trial.py B5
+```
+
+It takes about two minutes, and prints the score of the rules:
+
+```text
+B5 trial 1, rules-only: correct
+  Answer: diagnosed, dead_node at /camera_driver
+  Truth:  fault, dead_node at /camera_driver
+```
+
+1. **Healthy launch:** a fresh pipeline must meet every limit in the manifest, and `/cycle_count` must rise. These are two of the [pipeline's own tests](../pipeline/README.md#test-it).
+2. **Scenario launch:** a second fresh pipeline gets the scenario's change, if it has one. 30 s after the kill, or after all nodes are up if nothing is killed, it is recorded for 15 s and then stopped.
+3. **Check:** the recording must show the injected change, and every process that wasn't killed must still run. Symptoms are never checked, because dropping trials with unusual ones would select convenient trials. So a healthy scenario that dips below a limit is kept.
+4. **Diagnosis:** the diagnoser's container has no network, and sees only copies of the manifest and the recording, and an output folder.
+
+If the launch or the check fails, the trial is discarded, the reason is logged, and it starts again from step 1. After three failures the scenario is reported as broken. It isn't added to `excluded_scenarios`: that is a decision for a person.
+
+Everything is saved in `runs/benchmark/`, or the folder given by `--out`:
+
+```text
+trials.json                     # the trial log: the only file that links a recording to its scenario
+recordings/<random id>.json
+diagnoses/<random id>/          # the reports
+```
+
+Running a scenario again with the same folder adds its next trial, up to `trials_per_scenario`. If the last diagnosis failed, it is repeated on the same recording instead. Don't run two at once with the same folder.
+
+The exit code is 0 if a trial was scored, right or wrong, 1 if the scenario is broken, 2 for an error such as a missing image, and 130 after Ctrl+C. `PIPELINE_IMAGE` and `TOOL_IMAGE` can name other images.
 
 ## Score saved reports
 
@@ -26,14 +64,14 @@ The exit code is 0 if the reports were scored, even if some are missing, and 2 i
   ```json
   {
     "trials_per_scenario": 5,
-    "recordings": [{"sha256": "...", "scenario": "B1", "trial": 1}],
+    "recordings": [{"id": "...", "sha256": "...", "scenario": "B1", "trial": 1}],
     "excluded_scenarios": [{"scenario": "H5", "reason": "..."}],
     "discarded_trials": [{"scenario": "B1", "reason": "..."}],
     "setup_reruns": [{"run": "local", "variant": "hybrid"}]
   }
   ```
 
-  `trials_per_scenario` is 5 or 3. A scenario that was cut or broke after the freeze goes in `excluded_scenarios`: it is left out for every variant, and doesn't count as missing. Trial 1 is the scenario's first valid recording, the only one used by the other two runs. `run` is `local`, `reference` or `no-manifest`.
+  `id` is the name of the recording's file, and the scorer ignores it. `trials_per_scenario` is 5 or 3. A scenario that was cut or broke after the freeze goes in `excluded_scenarios`: it is left out for every variant, and doesn't count as missing. Trial 1 is the scenario's first valid recording, the only one used by the other two runs. `run` is `local`, `reference` or `no-manifest`.
 
 From a report it uses `variant` (`rules-only`, `hybrid` or `LLM-only`), `recording.sha256`, `manifest` (null without one) and, in `answer`, `outcome`, `root_causes` and `fallback_reason`. If `llm` isn't null, it also needs `time_s`, `tokens` and `tool_calls`, and `dollars` in the reference run. The tool doesn't write these four yet.
 
@@ -43,8 +81,14 @@ Each root cause has one node as its `location`. A QoS mismatch may instead have 
 
 `scenarios/<ID>.yaml` holds the group, the true root causes and the predictions. `also_accept` lists other names for the same node. `other_endpoint` is the far side of a QoS mismatch, accepted only without a manifest. The scorer ignores any other field.
 
+A scenario that can be run also has:
+
+- `injection`: `kill` names a process that gets a SIGKILL once all nodes are up. It is empty if nothing is changed.
+- `recording_check`: a list of what the recording must show, empty if nothing is changed. `node_absent` names a node that must be missing.
+
 ## Test it
 
 ```sh
-pytest benchmark/tests
+pytest benchmark/tests        # without Docker
+pytest benchmark/live_tests   # one real trial of B5; needs both images
 ```

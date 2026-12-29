@@ -4,37 +4,38 @@ import time
 from fault_diagnosis.llm import LLMError, LLMTimeout
 from fault_diagnosis.lookups import TOOLS, LookupFailed, Lookups, dump
 from fault_diagnosis.names import Names
-from fault_diagnosis.prompt import SYSTEM, starting_message
-from fault_diagnosis.submission import TOOL as SUBMIT
-from fault_diagnosis.submission import InvalidSubmission, check_submission
+from fault_diagnosis.prompt import starting_message, system_message
+from fault_diagnosis.submission import SUBMIT, InvalidSubmission, check_submission, submit_tool
 
 # A turn is one reply of the LLM, with any number of tool calls.
 MAX_TURNS = 12
 MAX_S = 300
 
-ALL_TOOLS = [*TOOLS, SUBMIT]
 NO_CALL = 'Call a tool. To finish, call submit_diagnosis.'
 
 
-def investigate(llm, recording, manifest, measurements):
+def investigate(llm, recording, manifest, measurements, observations):
     """
     Let the LLM diagnose a recording.
 
     Return its `submission`, or None if it made none, the `evidence` it looked up, the `llm`
     section of report.json, and the `transcript`, which starts with the tools it was given.
     """
-    return _Investigation(llm, recording, manifest, measurements).run()
+    return _Investigation(llm, recording, manifest, measurements, observations).run()
 
 
 class _Investigation:
-    def __init__(self, llm, recording, manifest, measurements):
+    def __init__(self, llm, recording, manifest, measurements, observations):
         self._llm = llm
         self._measurements = measurements
         self._names = Names(recording, manifest)
         self._lookups = Lookups(recording, manifest, self._names)
+        self._given = manifest['given']
+        self._tools = [*TOOLS, submit_tool(self._given)]
         self._messages = [
-            {'role': 'system', 'content': SYSTEM},
-            {'role': 'user', 'content': starting_message(manifest, measurements)}]
+            {'role': 'system', 'content': system_message(self._given)},
+            {'role': 'user',
+             'content': starting_message(manifest, measurements, observations)}]
         self._evidence = []
         self._other_calls = []
         self._submission = None
@@ -60,7 +61,7 @@ class _Investigation:
                 # The calls that gave no evidence: those that failed, and submissions.
                 'other_calls': self._other_calls,
             },
-            'transcript': [{'tools': ALL_TOOLS}, *self._messages],
+            'transcript': [{'tools': self._tools}, *self._messages],
         }
 
     def _converse(self, end):
@@ -70,7 +71,7 @@ class _Investigation:
             if left_s <= 0:
                 return 'time limit', None
             try:
-                reply = self._llm.chat(self._messages, ALL_TOOLS, left_s)
+                reply = self._llm.chat(self._messages, self._tools, left_s)
             except LLMTimeout:
                 return 'time limit', None
             except LLMError as error:
@@ -96,9 +97,9 @@ class _Investigation:
         try:
             if not isinstance(arguments, dict):
                 raise LookupFailed('the arguments must be an object')
-            if name == SUBMIT['name']:
+            if name == SUBMIT:
                 self._submission = check_submission(
-                    arguments, self._names, self._measurements, seen)
+                    arguments, self._names, self._measurements, seen, self._given)
                 result = {'accepted': True}
             elif name in {tool['name'] for tool in TOOLS}:
                 result, summary = self._lookups.call(name, arguments)
@@ -109,7 +110,7 @@ class _Investigation:
                 return {'id': evidence_id, **result}
             else:
                 raise LookupFailed(f'there is no tool {name!r}; the tools are '
-                                   + ', '.join(tool['name'] for tool in ALL_TOOLS))
+                                   + ', '.join(tool['name'] for tool in self._tools))
         except (LookupFailed, InvalidSubmission) as error:
             result = {'error': str(error)}
         self._other_calls.append({'tool': name, 'arguments': arguments, 'result': result})

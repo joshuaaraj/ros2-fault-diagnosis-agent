@@ -35,8 +35,8 @@ def _tool(name, description, argument=None, meaning=None):
 
 TOOLS = [
     _tool('list_nodes',
-          'List every live node, whether the manifest lists it, and any node that joined or left '
-          'during the recording.'),
+          'List every live node, whether the manifest lists it if there is one, and any node that '
+          'joined or left during the recording.'),
     _tool('get_node',
           'Get the topics that a node publishes and subscribes to, except /rosout and '
           '/parameter_events, which every node has, and whether it answered a parameter call '
@@ -84,11 +84,14 @@ class Lookups:
             key: [{'node': c['node'], 'at_s': c['t_s']} for c in self._recording['changes']
                   if 'node' in c and c['change'] == change]
             for key, change in (('joined', 'appeared'), ('left', 'disappeared'))}
+        given = self._manifest['given']
         unlisted = sum(node not in listed for node in nodes)
         return (
-            {'nodes': [{'node': node, 'in_manifest': node in listed} for node in nodes],
+            {'nodes': [{'node': node, **({'in_manifest': node in listed} if given else {})}
+                       for node in nodes],
              **changes},
-            f'live nodes: {len(nodes)}, not in the manifest: {unlisted}, '
+            f'live nodes: {len(nodes)}, '
+            + (f'not in the manifest: {unlisted}, ' if given else '') +
             f'joined: {len(changes["joined"])}, left: {len(changes["left"])}')
 
     def _get_node(self, name):
