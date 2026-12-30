@@ -90,9 +90,9 @@ class _Investigation:
                 'cache_write_tokens': self._cache_write_tokens,
                 # The LLM reads the whole conversation again in each turn, and each time counts.
                 'tokens': self._input_tokens + self._output_tokens,
-                # Null for a local model.
-                'dollars': (None if self._llm.dollars is None
-                            else round(self._llm.dollars, 6)),
+                # Both are null for a local model.
+                'dollars': _rounded(self._llm.dollars),
+                'dollars_at_risk': _rounded(self._llm.dollars_at_risk),
                 'time_s': round(time.monotonic() - start, 3),
                 'stopped_because': stopped,
                 # Whether the LLM, its server or the user's cap is why there is no answer.
@@ -209,3 +209,7 @@ class _Investigation:
             result = {'error': str(error)}
         self._other_calls.append({'tool': name, 'arguments': arguments, 'result': result})
         return result
+
+
+def _rounded(dollars):
+    return None if dollars is None else round(dollars, 6)

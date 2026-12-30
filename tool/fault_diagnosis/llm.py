@@ -68,6 +68,8 @@ class LLM(Protocol):
     max_output_tokens: int
     # What the replies so far cost, or None if the model has no price.
     dollars: Optional[float]
+    # What requests that got no reply may have cost besides, at most. None if there is no price.
+    dollars_at_risk: Optional[float]
 
     def chat(self, messages, tools, timeout_s) -> Reply:
         """
@@ -75,6 +77,10 @@ class LLM(Protocol):
 
         It never shortens the conversation, and leaves it to the caller to try again.
         """
+
+
+def timed_out(server, timeout_s):
+    return LLMTimeout(f'{server} did not answer within {timeout_s:.0f} s')
 
 
 def within(timeout_s, server, work):
@@ -93,7 +99,7 @@ def within(timeout_s, server, work):
     try:
         answer, error = done.get(timeout=timeout_s)
     except queue.Empty:
-        raise LLMTimeout(f'{server} did not answer within {timeout_s:.0f} s') from None
+        raise timed_out(server, timeout_s) from None
     if error:
         raise error
     return answer

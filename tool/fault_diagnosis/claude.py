@@ -5,10 +5,10 @@ import os
 from fault_diagnosis.files import InputError
 from fault_diagnosis.llm import (
     CONTEXT_LIMIT, CONTEXT_TOKENS, OUTPUT_LIMIT, REFUSAL, LLMError, LLMServerError,
-    LLMSpendingCap, LLMTimeout, Reply, within)
+    LLMSpendingCap, Reply, timed_out, within)
 
-PREFIX = 'claude-'
-KEY = 'ANTHROPIC_API_KEY'
+NAME_PREFIX = 'claude-'
+KEY_VARIABLE = 'ANTHROPIC_API_KEY'
 # Fixed here, so that an update of the SDK can't change it.
 API_VERSION = '2026-10-21'
 EFFORTS = ('high', 'medium')
@@ -62,17 +62,18 @@ class Claude:
         self._prices = PRICES[model]
         self._max_dollars = max_dollars
         self.dollars = 0.0
-        # What requests whose cost is unknown may have cost at most.
-        self._at_risk = 0.0
+        self.dollars_at_risk = 0.0
         # How many messages the last reply ended, and the tokens they have, with all thinking.
         self._counted = (0, 0)
         self._thinking_tokens = 0
-        self._key = os.environ.get(KEY, '').strip()
+        self._key = os.environ.get(KEY_VARIABLE, '').strip()
         self.key_problem = None
         if not self._key:
-            self.key_problem = f'{model} needs an API key in the environment variable {KEY}'
+            self.key_problem = (
+                f'{model} needs an API key in the environment variable {KEY_VARIABLE}')
         elif not (self._key.isascii() and self._key.isprintable()):
-            self.key_problem = f'the environment variable {KEY} does not hold an API key'
+            self.key_problem = (
+                f'the environment variable {KEY_VARIABLE} does not hold an API key')
         self._client = None if self.key_problem else anthropic.Anthropic(
             api_key=self._key, max_retries=0,
             default_headers={'anthropic-version': API_VERSION})
@@ -92,7 +93,7 @@ class Claude:
             raise LLMError(self.key_problem)
         cost = self._highest_cost(messages, tools)
         self._check_cap(cost)
-        self._at_risk += cost
+        self.dollars_at_risk += cost
         message = self._send(messages, tools, timeout_s, cost)
         try:
             usage = message.usage
@@ -109,7 +110,7 @@ class Claude:
             cut_off = CUT_OFF.get(message.stop_reason)
         except (AttributeError, TypeError) as error:
             raise LLMServerError('Anthropic sent a reply that is not a message') from error
-        self._at_risk -= cost
+        self.dollars_at_risk -= cost
         self.dollars += dollars
         self._counted = (len(messages) + 1, input_tokens + output_tokens)
         self._thinking_tokens += thinking_tokens
@@ -128,7 +129,7 @@ class Claude:
                 + MAX_OUTPUT_TOKENS * self._prices['output']) / 1e6
 
     def _check_cap(self, cost):
-        spent = self.dollars + self._at_risk
+        spent = self.dollars + self.dollars_at_risk
         if self._max_dollars is not None and spent + cost > self._max_dollars:
             raise LLMSpendingCap(
                 f'the next request to the LLM could pass the spending cap of '
@@ -144,7 +145,8 @@ class Claude:
                 model=self._model,
                 max_tokens=MAX_OUTPUT_TOKENS,
                 # One mark for what every diagnosis starts with, and one for this conversation.
-                system=[{'type': 'text', 'text': system['content'], 'cache_control': CACHED}],
+                system=[{'type': 'text', 'text': _valid(system['content']),
+                         'cache_control': CACHED}],
                 cache_control=CACHED,
                 messages=_to_anthropic(rest),
                 tools=[{'name': tool['name'], 'description': tool['description'],
@@ -153,7 +155,7 @@ class Claude:
                 output_config={'effort': self._effort},
                 timeout=sdk.Timeout(timeout_s, connect=min(CONNECT_TIMEOUT_S, timeout_s))))
         except sdk.APIStatusError as error:
-            self._at_risk -= cost
+            self.dollars_at_risk -= cost
             text = f'Anthropic answered with an error: {self._hide_key(_error_text(error))}'
             if error.status_code == 429 or error.status_code >= 500:
                 raise LLMServerError(text, _retry_after_s(error)) from None
@@ -161,12 +163,12 @@ class Claude:
         except sdk.APIConnectionError as error:
             # Its name is the only thing that the SDK leaves of the HTTP library.
             cause = type(error.__cause__).__name__
-            if cause in ('ConnectError', 'ConnectTimeout'):
-                self._at_risk -= cost
+            if cause in ('ConnectError', 'ConnectTimeout', 'UnsupportedProtocol'):
+                self.dollars_at_risk -= cost
                 raise LLMError(
                     f'cannot reach Anthropic: {self._hide_key(str(error))}') from None
             if isinstance(error, sdk.APITimeoutError):
-                raise LLMTimeout(f'Anthropic did not answer within {timeout_s:.0f} s') from None
+                raise timed_out('Anthropic', timeout_s) from None
             raise LLMServerError(
                 f'the connection to Anthropic broke: {self._hide_key(str(error))}') from None
         except (sdk.APIError, ValueError) as error:
@@ -199,16 +201,21 @@ def _to_anthropic(messages):
             if message['blocks']:
                 translated.append({'role': 'assistant', 'content': message['blocks']})
             continue
-        block = {'type': 'text', 'text': message['content']}
+        block = {'type': 'text', 'text': _valid(message['content'])}
         if message['role'] == 'tool':
             block = {'type': 'tool_result', 'tool_use_id': message['call_id'],
-                     'content': message['content']}
+                     'content': _valid(message['content'])}
         # All results of one turn have to be in one message.
         if translated and translated[-1]['role'] == 'user':
             translated[-1]['content'].append(block)
         else:
             translated.append({'role': 'user', 'content': [block]})
     return translated
+
+
+def _valid(text):
+    """Replace what is no valid Unicode, such as in a name of a broken node. The SDK rejects it."""
+    return text.encode(errors='replace').decode()
 
 
 def _from_anthropic(content):

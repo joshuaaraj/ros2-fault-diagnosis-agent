@@ -151,16 +151,17 @@ fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.
   --variant LLM-only --model claude-opus-5-6 --max-dollars 2
 ```
 
+- Like Ollama, it can't be used from the tool's image, which lacks the `anthropic` package. Record in the container and diagnose outside it.
 - `--model` is `claude-opus-5-6` or `claude-sonnet-5-6`, which costs half as much.
 - `--effort` is `high` by default, or `medium`.
 - `--max-dollars` caps the cost of one diagnosis. There is no cap by default.
 - Claude Opus 5.6 needs an Anthropic organization that keeps data for 30 days, so it rejects one with zero data retention.
 
-**What differs from a local model:** its thinking can't be turned off and counts as output, so it can write 16,000 tokens per turn. The prompts, tools and other limits are the same. That includes the context of 32k tokens, which its thinking doesn't count towards, as a local model doesn't think. It accepts no temperature or seed, so both are null in `report.json`, and `--seed` is an error. If it refuses to go on, that is a failure like any other, and no other model takes over.
+**What differs from a local model:** its thinking can't be turned off and counts as output, so it can write 16,000 tokens per turn. `max_output_tokens` in `report.json` has the limit that applied. The prompts, tools and other limits are the same. That includes the context of 32k tokens, which its thinking doesn't count towards, as a local model doesn't think. It accepts no temperature or seed, so both are null in `report.json`, and `--seed` is an error. If it refuses to go on, that is a failure like any other, and no other model takes over.
 
 **The key** is read only from `ANTHROPIC_API_KEY`, and is never printed or saved. Without one, LLM-only is an error with exit code 2 before anything is recorded, and the hybrid returns the rules' answer as a [fallback](#let-a-local-llm-review-the-rules), with `failed_by` set to `server`.
 
-**The cost** is printed, and is `dollars` under `llm` in `report.json`, which is null for a local model. It is worked out from the tokens and the prices in `claude.py`, so update those if Anthropic changes them. `input_tokens` counts all input, of which `cached_tokens` were read from the prompt cache and `cache_write_tokens` written to it. A request that broke off or ran out of time may be billed, but its tokens are unknown, so `dollars` leaves it out.
+**The cost** is printed, and is `dollars` under `llm` in `report.json`, which is null for a local model. It is worked out from the tokens and the prices in `claude.py`, so update those if Anthropic changes them. `input_tokens` counts all input, of which `cached_tokens` were read from the prompt cache and `cache_write_tokens` written to it. A request that broke off or ran out of time may be billed, but its tokens are unknown. So `dollars` leaves it out, `dollars_at_risk` says what such requests cost at most, and the report prints the cost as a range.
 
 **The cap** is checked before each request, against the most that the request could cost: a full output of 16,000 tokens, and one token for each byte of new input. So a diagnosis stops before it reaches the cap, never after. Requests that may have been billed count towards it in full. As the output alone can cost $0.32 with Claude Opus 5.6, a cap below about $0.50 can allow no request at all.
 

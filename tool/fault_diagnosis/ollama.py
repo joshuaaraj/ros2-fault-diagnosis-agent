@@ -9,7 +9,7 @@ import urllib.request
 from fault_diagnosis.files import InputError
 from fault_diagnosis.llm import (
     CONTEXT_LIMIT, CONTEXT_TOKENS, OUTPUT_LIMIT, LLMContextFull, LLMError, LLMServerError,
-    LLMTimeout, Reply, within)
+    LLMTimeout, Reply, timed_out, within)
 
 DEFAULT_MODEL = 'qwen3.5:9b'
 DEFAULT_URL = 'http://localhost:11434'
@@ -38,7 +38,7 @@ class Ollama:
     """An LLM, as llm.py describes it."""
 
     max_output_tokens = MAX_OUTPUT_TOKENS
-    dollars = None
+    dollars = dollars_at_risk = None
 
     def __init__(self, model, seed, url=DEFAULT_URL):
         """
@@ -155,17 +155,13 @@ class Ollama:
         except (OSError, http.client.HTTPException, ValueError, RecursionError) as error:
             reason = getattr(error, 'reason', error)
             if isinstance(reason, TimeoutError):
-                raise _timeout(timeout_s) from error
+                raise timed_out('Ollama', timeout_s) from error
             # A URLError means that the request was never sent. Trying again won't help then,
             # unless the connection was there but broke.
             unreachable = (isinstance(error, urllib.error.URLError)
                            and not isinstance(reason, (ConnectionResetError, BrokenPipeError)))
             kind = LLMError if unreachable else LLMServerError
             raise kind(f'cannot use Ollama at {self._url}: {error}') from error
-
-
-def _timeout(timeout_s):
-    return LLMTimeout(f'Ollama did not answer within {timeout_s:.0f} s')
 
 
 def _count(response, key):
