@@ -1,6 +1,6 @@
 # Benchmark
 
-Scores the tool on 22 scenarios. So far it can run single trials of 16 of them; B9, H1-H4 and H8 need faulty executables, which come later. The faulty executables derive from the node classes in `pipeline/`, which has no fault-specific switches of its own.
+Scores the tool on 22 scenarios. So far it runs single trials. Some use [faulty executables](#faulty-executables), because `pipeline/` has no fault-specific switches of its own.
 
 **This folder contains the benchmark's answers. No diagnoser may be able to read it.** The scenarios and scoring rules are in [`docs/benchmark/`](../docs/benchmark/).
 
@@ -24,7 +24,7 @@ B5 trial 1, rules-only: correct
 ```
 
 1. **Healthy launch:** a fresh pipeline must meet every limit in the manifest, and `/cycle_count` must rise. These are two of the [pipeline's own tests](../pipeline/README.md#test-it).
-2. **Scenario launch:** a second fresh pipeline gets the scenario's change, if it has one. The change is there from the launch, except for a kill. 30 s after the kill, or after all nodes are up if nothing is killed, it is recorded for 15 s and then stopped.
+2. **Scenario launch:** a second fresh pipeline gets the scenario's change, if it has one. The change is there from the launch, except for a kill or a hang. 30 s after that, or else after all nodes are up, it is recorded for 15 s and then stopped.
 3. **Check:** the recording must show the injected change, and every process that wasn't killed must still run. Symptoms are never checked, because dropping trials with unusual ones would select convenient trials. So a healthy scenario that dips below a limit is kept.
 4. **Diagnosis:** the diagnoser's container has no network, and sees only copies of the manifest and the recording, and an output folder.
 
@@ -83,18 +83,38 @@ Each root cause has one node as its `location`. A QoS mismatch may instead have 
 
 `scenarios/<ID>.yaml` holds the group, the true root causes and the predictions. `also_accept` lists other names for the same node. `other_endpoint` is the far side of a QoS mismatch, accepted only without a manifest. The scorer ignores any other field.
 
-A scenario that can be run also has:
+Each also has:
 
 - `injection`: what is changed, empty if nothing is.
   - `ros_arguments`: ordinary ROS arguments by executable, passed through the pipeline's [launch options](../pipeline/README.md#launch-options).
   - `rename`: another node name for an executable.
   - `extra_node`: a script in [`nodes/`](nodes/) that runs beside the pipeline. Its node and process have the script's name.
   - `kill`: a process that gets a SIGKILL once all nodes are up.
+  - `faulty_executable`: one of the [faulty executables](#faulty-executables), as `<executable>/<fault>`.
+  - `wait_for_file`: a file in the pipeline's container that appears when the fault begins. The 30 s start then.
 - `recording_check`: a list of what the recording must show, empty if nothing is changed. It names the injected change, never a symptom. [`checks.py`](harness/checks.py) has every kind of check. Each must fail on a healthy recording.
+
+## Faulty executables
+
+Each source file in [`faulty/`](faulty/) derives from a normal node class and overrides one method. It has no parameters, log messages or node name of its own.
+
+| Executable | Fault | Scenarios |
+|---|---|---|
+| `camera_driver/late_stamps` | Stamps images 2 s late | H2 |
+| `camera_driver/hangs` | Blocks forever after 10 s, but stays listed | H8 |
+| `arm_controller/late_stamps` | Stamps joint states 2 s late | H1 |
+| `object_detector/late_transforms` | Stamps the object's transform 2 s late, but not the detections | B9, H4 |
+| `object_detector/skips_frames` | Uses every third image: 5 Hz from a 15 Hz camera | H3 |
+
+`run_trial.py` builds the pipeline's image with the normal executable replaced. To build one by hand:
+
+```sh
+docker build -t faulty-pipeline --build-arg FAULTY=camera_driver/hangs benchmark/faulty
+```
 
 ## Test it
 
 ```sh
 pytest benchmark/tests        # without Docker
-pytest benchmark/live_tests   # one real trial of B5; needs both images
+pytest benchmark/live_tests   # real trials of B5 and H8; needs both images
 ```

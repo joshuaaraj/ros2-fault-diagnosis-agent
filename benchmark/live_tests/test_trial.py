@@ -1,5 +1,5 @@
 """
-One real trial of an injected fault, in Docker. It takes about two minutes.
+Real trials of injected faults, in Docker. Each takes about two minutes.
 
 Needs the images `demo-pipeline` and `fault-diagnosis`. PIPELINE_IMAGE and TOOL_IMAGE can name
 others.
@@ -57,3 +57,14 @@ def test_a_killed_camera_is_injected_recorded_and_scored_without_a_leak(
     assert '/work/recording.json' in seen and 'camera_optical_frame' in seen
     assert re.findall(r'\b[BHN]\d+\b|scenario|benchmark|root_causes:', seen) == []
     assert entry['id'] not in seen
+
+
+def test_a_hung_camera_is_still_listed_when_it_is_recorded(tmp_path, capsys):
+    """Also covers what only a faulty executable needs: its image, and the wait for the fault."""
+    code = main(['H8', '--out', str(tmp_path), '--no-diagnosis'])
+    assert code == 0, capsys.readouterr().err
+    (saved,) = (tmp_path / 'recordings').iterdir()
+    recording = json.loads(saved.read_text())
+    assert '/camera_driver' in recording['nodes']
+    assert recording['responding']['/camera_driver'] is False
+    assert recording['topics']['/camera/image']['messages'] == []

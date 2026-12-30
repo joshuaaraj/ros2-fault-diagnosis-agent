@@ -6,3 +6,7 @@ root_causes:
 predicted:
   rules-only: wrong
   hybrid: right
+injection:
+  faulty_executable: camera_driver/late_stamps
+recording_check:
+  - stamp_age: {topic: /camera/image, seconds: 2}
