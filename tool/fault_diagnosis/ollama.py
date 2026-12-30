@@ -1,8 +1,6 @@
 """Reaches a local model through Ollama's native API."""
 import http.client
 import json
-import queue
-import threading
 import time
 import urllib.error
 import urllib.parse
@@ -10,11 +8,12 @@ import urllib.request
 
 from fault_diagnosis.files import InputError
 from fault_diagnosis.llm import (
-    CONTEXT_LIMIT, CONTEXT_TOKENS, MAX_OUTPUT_TOKENS, OUTPUT_LIMIT, LLMContextFull, LLMError,
-    LLMServerError, LLMTimeout, Reply)
+    CONTEXT_LIMIT, CONTEXT_TOKENS, OUTPUT_LIMIT, LLMContextFull, LLMError, LLMServerError,
+    LLMTimeout, Reply, timed_out, within)
 
 DEFAULT_MODEL = 'qwen3.5:9b'
 DEFAULT_URL = 'http://localhost:11434'
+MAX_OUTPUT_TOKENS = 4096
 
 # A name such as qwen3.5:9b can later stand for other weights, so results made with it are only
 # comparable if the build is the same.
@@ -37,6 +36,9 @@ TOO_LONG = ('exceed_context_size_error', 'exceeds the context length')
 
 class Ollama:
     """An LLM, as llm.py describes it."""
+
+    max_output_tokens = MAX_OUTPUT_TOKENS
+    dollars = dollars_at_risk = None
 
     def __init__(self, model, seed, url=DEFAULT_URL):
         """
@@ -132,24 +134,7 @@ class Ollama:
 
     def _send(self, path, body, timeout_s):
         """Return the server's answer, or raise LLMError, at the latest after `timeout_s`."""
-        # The timeout of a socket starts again with every byte, so a slow answer could take for
-        # ever. A thread can be left behind instead.
-        done = queue.SimpleQueue()
-
-        def work():
-            try:
-                done.put((self._request(path, body, timeout_s), None))
-            except Exception as error:  # Raised again below.
-                done.put((None, error))
-
-        threading.Thread(target=work, daemon=True).start()
-        try:
-            answer, error = done.get(timeout=timeout_s)
-        except queue.Empty:
-            raise _timeout(timeout_s) from None
-        if error:
-            raise error
-        return answer
+        return within(timeout_s, 'Ollama', lambda: self._request(path, body, timeout_s))
 
     def _request(self, path, body, timeout_s):
         data = None if body is None else json.dumps(body).encode()
@@ -170,17 +155,13 @@ class Ollama:
         except (OSError, http.client.HTTPException, ValueError, RecursionError) as error:
             reason = getattr(error, 'reason', error)
             if isinstance(reason, TimeoutError):
-                raise _timeout(timeout_s) from error
+                raise timed_out('Ollama', timeout_s) from error
             # A URLError means that the request was never sent. Trying again won't help then,
             # unless the connection was there but broke.
             unreachable = (isinstance(error, urllib.error.URLError)
                            and not isinstance(reason, (ConnectionResetError, BrokenPipeError)))
             kind = LLMError if unreachable else LLMServerError
             raise kind(f'cannot use Ollama at {self._url}: {error}') from error
-
-
-def _timeout(timeout_s):
-    return LLMTimeout(f'Ollama did not answer within {timeout_s:.0f} s')
 
 
 def _count(response, key):

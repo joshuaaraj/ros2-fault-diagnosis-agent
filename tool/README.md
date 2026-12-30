@@ -101,7 +101,7 @@ The rules use no logs, and with a manifest no parameter values either.
 |---|---|
 | Turns | 12 |
 | Tool calls | 30, several allowed per turn |
-| Output per turn | 4,096 tokens |
+| Output per turn | 4,096 tokens, or 16,000 for [Claude](#use-claude-instead-of-a-local-model) |
 | Time | 5 minutes, including loading the model but not recording |
 | Context | 32k tokens |
 
@@ -114,7 +114,7 @@ The rules use no logs, and with a manifest no parameter values either.
 
 **No answer:** if the run ends without a diagnosis, the outcome is "no answer", which is not the same as "I don't know". The report and transcript are saved all the same, and the exit code is 0. That includes Ollama not running. An Ollama that runs but can't use the model, for example because it isn't pulled, is an error with exit code 2, before anything is recorded.
 
-In `report.json`, `stopped_because` under `llm` is `submitted`, `turn limit`, `tool call limit`, `output limit`, `time limit`, `context limit`, `no tool call`, `invalid answer` or `server error`. `failed_by` is `server` for the last of them, `model` for the other failures, and null if there is an answer. Once the model has been asked, a server that hangs can't be told from a slow model, so that is a `time limit`. `server_errors` lists the errors that were retried.
+In `report.json`, `stopped_because` under `llm` is `submitted`, `turn limit`, `tool call limit`, `output limit`, `time limit`, `context limit`, `refusal`, `no tool call`, `invalid answer`, `server error` or `spending cap`. `failed_by` is `server` for a server error, `cap` for the spending cap, `model` for the other failures, and null if there is an answer. Once the model has been asked, a server that hangs can't be told from a slow model, so that is a `time limit`. `server_errors` lists the errors that were retried.
 
 `report.json` has the lookups under `evidence`, and the model, build, seed, settings, turns, tokens, time and reason for stopping under `llm`, with the calls that failed and the submissions under `other_calls`. `rules_answer` is null. `transcript.jsonl` beside it holds the whole conversation, one message on each line, after a first line with the tools that the model was given.
 
@@ -139,6 +139,33 @@ The report says of each cause whether the rules, the LLM or both blamed it, and 
 - One of them gives a single topic that a slow publisher sends too slowly, and the other gives none, which means several.
 
 In `report.json`, each cause has `blamed_by`, a list of `rules` and `llm`. `source` under `answer` is `llm`, or `rules` if the LLM failed or wasn't asked, and `fallback_reason` says why it failed. `rules_answer` always has the rules' whole answer, and `rejected` what the LLM changed in it: a `cause`, whether that `cause_kept` is still one of the LLM's, and the `violations` that it no longer explains. A symptom of something unexplained, which the LLM gives a cause of its own, has a null `cause` there.
+
+## Use Claude instead of a local model
+
+LLM-only and the hybrid can use Claude, a stronger model that Anthropic hosts. **It costs money, and what was recorded leaves your machine:** the manifest, the measurements and whatever the model looks up, including parameter values and log messages. This only happens if you choose such a model.
+
+```sh
+pip install './tool[claude]'
+export ANTHROPIC_API_KEY=...
+fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.yaml \
+  --variant LLM-only --model claude-opus-5-6 --max-dollars 2
+```
+
+- Like Ollama, it can't be used from the tool's image, which lacks the `anthropic` package. Record in the container and diagnose outside it.
+- `--model` is `claude-opus-5-6` or `claude-sonnet-5-6`, which costs half as much.
+- `--effort` is `high` by default, or `medium`.
+- `--max-dollars` caps the cost of one diagnosis. There is no cap by default.
+- Claude Opus 5.6 needs an Anthropic organization that keeps data for 30 days, so it rejects one with zero data retention.
+
+**What differs from a local model:** its thinking can't be turned off and counts as output, so it can write 16,000 tokens per turn. `max_output_tokens` in `report.json` has the limit that applied. The prompts, tools and other limits are the same. That includes the context of 32k tokens, which its thinking doesn't count towards, as a local model doesn't think. It accepts no temperature or seed, so both are null in `report.json`, and `--seed` is an error. If it refuses to go on, that is a failure like any other, and no other model takes over.
+
+**The key** is read only from `ANTHROPIC_API_KEY`, and is never printed or saved. Without one, LLM-only is an error with exit code 2 before anything is recorded, and the hybrid returns the rules' answer as a [fallback](#let-a-local-llm-review-the-rules), with `failed_by` set to `server`.
+
+**The cost** is printed, and is `dollars` under `llm` in `report.json`, which is null for a local model. It is worked out from the tokens and the prices in `claude.py`, so update those if Anthropic changes them. `input_tokens` counts all input, of which `cached_tokens` were read from the prompt cache and `cache_write_tokens` written to it. A request that broke off or ran out of time may be billed, but its tokens are unknown. So `dollars` leaves it out, `dollars_at_risk` says what such requests cost at most, and the report prints the cost as a range.
+
+**The cap** is checked before each request, against the most that the request could cost: a full output of 16,000 tokens, and one token for each byte of new input. So a diagnosis stops before it reaches the cap, never after. Requests that may have been billed count towards it in full. As the output alone can cost $0.32 with Claude Opus 5.6, a cap below about $0.50 can allow no request at all.
+
+**Rate limits** are retried as for a local model, but after the wait that Anthropic asks for, if that is longer and still within the 5 minutes.
 
 ## Manifest
 
@@ -240,7 +267,7 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
 
 `recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`, and the logger, level and text of each entry on `/rosout`. Entries from before the tool listened are included if their node still stores them: with Fast DDS, its last 400 from the last 10 s. The source file, function and line of an entry are never stored. The recording also holds the value and description of every node's parameters, so look through it before you share it. The rest reads only a recording and a manifest.
 
-For LLM-only and the hybrid, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. For the hybrid, `review.py` compares that with the rules' answer. `ollama.py` is the only adapter to a model, which `cli.py` creates; `llm.py` describes what another provider's adapter must do.
+For LLM-only and the hybrid, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. For the hybrid, `review.py` compares that with the rules' answer. `ollama.py` and `claude.py` are the adapters to a model, one of which `cli.py` creates; `llm.py` describes what an adapter must do. Only `claude.py` needs the `anthropic` package, and only once a Claude model is chosen.
 
 The tool never imports from `benchmark/`, and its image doesn't contain it.
 

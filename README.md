@@ -1,6 +1,6 @@
 # ROS 2 fault-diagnosis agent
 
-A tool that inspects a running ROS 2 Jazzy system, names the root cause of a failure, and shows its evidence. It is being built; so far it can name a dead node, a QoS mismatch, a wrong remap, a slow publisher and stale TF in the demo pipeline. Rules do this by default; a [local LLM](tool/README.md#diagnose-with-a-local-llm) can do it instead, or [review their answer](tool/README.md#let-a-local-llm-review-the-rules).
+A tool that inspects a running ROS 2 Jazzy system, names the root cause of a failure, and shows its evidence. It is being built; so far it can name a dead node, a QoS mismatch, a wrong remap, a slow publisher and stale TF in the demo pipeline. Rules do this by default; a [local LLM](tool/README.md#diagnose-with-a-local-llm) can do it instead, or [review their answer](tool/README.md#let-a-local-llm-review-the-rules). Both can also use [Claude](tool/README.md#use-claude-instead-of-a-local-model), a hosted model.
 
 The repo has three separate parts:
 

@@ -9,7 +9,7 @@ from fault_diagnosis.blind_spots import (
 from fault_diagnosis.investigation import (
     CALL_LIMIT, INVALID_ANSWER, MAX_CALLS, MAX_S, MAX_TURNS, NO_TOOL_CALL, TIME_LIMIT, TURN_LIMIT,
     investigate)
-from fault_diagnosis.llm import CONTEXT_LIMIT, CONTEXT_TOKENS, MAX_OUTPUT_TOKENS, OUTPUT_LIMIT
+from fault_diagnosis.llm import CONTEXT_LIMIT, CONTEXT_TOKENS, OUTPUT_LIMIT, REFUSAL
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.observations import observe
 from fault_diagnosis.rates import measure_rates
@@ -32,14 +32,15 @@ FAULTS = {
     'wrong_remap': '{location} has a wrong remap of {topic}',
 }
 SOURCES = {'rules': 'the rules', 'llm': 'the LLM'}
-# A server error is printed as it is instead.
+# A server error or a spending cap is printed as it is instead.
 WHY_NO_ANSWER = {
     TURN_LIMIT: f'the LLM submitted no diagnosis within {MAX_TURNS} turns',
     CALL_LIMIT: f'the LLM submitted no diagnosis within {MAX_CALLS} tool calls',
     TIME_LIMIT: f'the LLM submitted no diagnosis within {MAX_S // 60} minutes',
-    OUTPUT_LIMIT: f'a reply of the LLM was cut off after {MAX_OUTPUT_TOKENS} tokens',
+    OUTPUT_LIMIT: 'a reply of the LLM was cut off after {max_output_tokens} tokens',
     CONTEXT_LIMIT: 'the conversation with the LLM filled its context of '
                    f'{CONTEXT_TOKENS} tokens',
+    REFUSAL: 'the LLM refused to go on',
     NO_TOOL_CALL: 'the LLM replied twice without calling a tool',
     INVALID_ANSWER: 'the LLM twice submitted an invalid diagnosis',
 }
@@ -103,7 +104,7 @@ def build_report(recording_file, manifest_file=None, variant=RULES_ONLY, llm=Non
         if rules_answer:
             rejected = _attribute(answer['root_causes'], rules_answer, measurements)
     else:
-        answer = _rules_answer(rules_answer, found and _why_fallback(found['llm']))
+        answer = _rules_answer(rules_answer, found and _why(WHY_FALLBACK, found['llm']))
     report = {
         'schema_version': SCHEMA_VERSION,
         'report_id': new_id(),
@@ -137,8 +138,9 @@ def _rules_answer(rules_answer, fallback_reason):
     }
 
 
-def _why_fallback(llm):
-    return WHY_FALLBACK.get(llm['stopped_because']) or _clean(llm['error'])
+def _why(reasons, llm):
+    reason = reasons.get(llm['stopped_because'])
+    return reason.format(**llm) if reason else _clean(llm['error'])
 
 
 def _attribute(causes, rules_answer, measurements):
@@ -395,8 +397,11 @@ def _llm_sections(report, measurements):
 
 
 def _llm_use(llm):
+    cost = '' if llm['dollars'] is None else f', cost: ${llm["dollars"]:.4f}'
+    if llm['dollars_at_risk']:
+        cost += f' to ${llm["dollars"] + llm["dollars_at_risk"]:.4f}'
     return [f'LLM: {llm["model"]}, turns: {llm["turns"]}, tool calls: {llm["tool_calls"]}, '
-            f'tokens: {llm["tokens"]}, time: {llm["time_s"]:.0f} s']
+            f'tokens: {llm["tokens"]}, time: {llm["time_s"]:.0f} s{cost}']
 
 
 def _quote(text):
@@ -412,7 +417,7 @@ def _llm_verdict(report):
     answer, llm = report['answer'], report['llm']
     outcome_ = answer['outcome'][0].upper() + answer['outcome'][1:]
     if answer['outcome'] == 'no answer':
-        return f'{outcome_}: {WHY_NO_ANSWER.get(llm["stopped_because"]) or _clean(llm["error"])}.'
+        return f'{outcome_}: {_why(WHY_NO_ANSWER, llm)}.'
     if answer['root_causes']:
         return f'{outcome_}: {", ".join(_llm_fault(cause) for cause in answer["root_causes"])}.'
     return f'{outcome_}.'

@@ -10,7 +10,8 @@ requires-python = ">=3.10"
 dependencies = ["PyYAML>=6,<7"]
 
 [project.optional-dependencies]
-test = ["pytest>=8,<9", "pytest-xdist>=3,<4"]
+claude = ["anthropic>=2,<3"]
+test = ["fault-diagnosis[claude]", "pytest>=8,<9", "pytest-xdist>=3,<4"]
 
 [project.scripts]
 fault-diagnosis = "fault_diagnosis.cli:main"
