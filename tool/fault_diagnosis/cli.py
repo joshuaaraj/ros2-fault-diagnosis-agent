@@ -11,7 +11,7 @@ from fault_diagnosis.files import (
     InputError, new_id, read_input, write_json, write_json_lines)
 from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.ollama import DEFAULT_MODEL, DEFAULT_URL, Ollama
-from fault_diagnosis.report import LLM_ONLY, RULES_ONLY, build_report, render
+from fault_diagnosis.report import HYBRID, LLM_ONLY, RULES_ONLY, build_report, render
 
 
 def main(argv=None):
@@ -44,10 +44,12 @@ def _parser():
                         help='how long to observe after discovery (default: 15)')
 
     variant = argparse.ArgumentParser(add_help=False)
-    variant.add_argument('--variant', choices=[RULES_ONLY, LLM_ONLY], default=RULES_ONLY,
-                         help=f'what diagnoses the recording (default: {RULES_ONLY})')
+    variant.add_argument('--variant', choices=[RULES_ONLY, LLM_ONLY, HYBRID], default=RULES_ONLY,
+                         help='what diagnoses the recording; in the hybrid, an LLM reviews '
+                              f"the rules' answer (default: {RULES_ONLY})")
     variant.add_argument('--model', default=DEFAULT_MODEL, metavar='NAME',
-                         help=f'the local model that {LLM_ONLY} uses (default: {DEFAULT_MODEL})')
+                         help=f'the local model that {LLM_ONLY} and {HYBRID} use '
+                              f'(default: {DEFAULT_MODEL})')
     variant.add_argument('--seed', type=int, metavar='NUMBER',
                          help="the model's seed (default: a random one, which is saved)")
     variant.add_argument('--ollama-url', default=DEFAULT_URL, metavar='URL',
@@ -114,9 +116,9 @@ def _record(arguments, intended_types=None):
 def _diagnose(recording_path, arguments, llm):
     recording = read_input(recording_path)
     manifest = read_input(arguments.manifest) if arguments.manifest else None
-    if llm:
-        print(f'Asking {llm.identity["model"]}...', file=sys.stderr)
-    report, transcript = build_report(recording, manifest, llm)
+    report, transcript = build_report(
+        recording, manifest, arguments.variant, llm,
+        on_ask=lambda: print(f'Asking {llm.identity["model"]}...', file=sys.stderr))
     path = arguments.out / 'diagnoses' / report['report_id'] / 'report.json'
     if transcript:
         write_json_lines(path.with_name('transcript.jsonl'), transcript)

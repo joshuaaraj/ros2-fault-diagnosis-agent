@@ -2,6 +2,7 @@
 import json
 import threading
 import time
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -292,10 +293,16 @@ def ask(run, ollama, monkeypatch):
     """Diagnose with a scripted LLM. Each turn is a list of tool calls, or a whole reply."""
     monkeypatch.setattr(investigation, 'RETRY_WAITS_S', (0, 0))
 
-    def ask(recording, *turns, manifest=MANIFEST, options=()):
+    def ask(recording, *turns, manifest=MANIFEST, options=(), variant='LLM-only'):
         ollama.requests.clear()
         ollama.script = [{'tool_calls': turn} if isinstance(turn, list) else turn
                          for turn in turns]
-        return run(recording, manifest, '--variant', 'LLM-only', '--ollama-url', ollama.url,
+        return run(recording, manifest, '--variant', variant, '--ollama-url', ollama.url,
                    *options)
     return ask
+
+
+@pytest.fixture
+def review(ask):
+    """Let the rules diagnose, and a scripted LLM review their answer."""
+    return partial(ask, variant='hybrid')

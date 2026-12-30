@@ -14,12 +14,15 @@ from fault_diagnosis.manifest import parse_manifest
 from fault_diagnosis.observations import observe
 from fault_diagnosis.rates import measure_rates
 from fault_diagnosis.recording import parse_recording
-from fault_diagnosis.rules import FRAME_CHECKS, apply_rules, label_claim, outcome, settled_by
+from fault_diagnosis.review import compare
+from fault_diagnosis.rules import (
+    FRAME_CHECKS, apply_rules, label_claim, outcome, possible_topics, settled_by)
 
 SCHEMA_VERSION = 1
 
 RULES_ONLY = 'rules-only'
 LLM_ONLY = 'LLM-only'
+HYBRID = 'hybrid'
 
 FAULTS = {
     'dead_node': '{location} is a dead node',
@@ -38,7 +41,13 @@ WHY_NO_ANSWER = {
     CONTEXT_LIMIT: 'the conversation with the LLM filled its context of '
                    f'{CONTEXT_TOKENS} tokens',
     NO_TOOL_CALL: 'the LLM replied twice without calling a tool',
-    INVALID_ANSWER: 'the LLM twice submitted a diagnosis in the wrong form',
+    INVALID_ANSWER: 'the LLM twice submitted an invalid diagnosis',
+}
+WHY_FALLBACK = {
+    **WHY_NO_ANSWER,
+    TURN_LIMIT: f'the LLM hit its {MAX_TURNS}-turn limit',
+    CALL_LIMIT: f'the LLM hit its limit of {MAX_CALLS} tool calls',
+    TIME_LIMIT: f'the LLM hit its {MAX_S // 60}-minute limit',
 }
 
 # What to call the checks that could not be run.
@@ -62,12 +71,13 @@ UNANSWERED = (
     'may have hung, be busy or never spin, or the call may have been lost like the messages.')
 
 
-def build_report(recording_file, manifest_file=None, llm=None):
+def build_report(recording_file, manifest_file=None, variant=RULES_ONLY, llm=None,
+                 on_ask=lambda: None):
     """
-    Diagnose a recording, with an LLM alone if there is one, or else with the rules.
+    Diagnose a recording with the rules, an LLM, or an LLM that reviews the rules' answer.
 
-    Both files are InputFiles, and the manifest is optional. Return the report, and the
-    conversation with the LLM or None.
+    Both files are InputFiles, and the manifest is optional. `on_ask` is called before the LLM is
+    asked. Return the report, and the conversation with the LLM or None.
     """
     manifest = parse_manifest(manifest_file) if manifest_file else None
     recording = parse_recording(recording_file)
@@ -81,27 +91,30 @@ def build_report(recording_file, manifest_file=None, llm=None):
     unobserved = not manifest['given'] and bool(
         not recording['nodes'] or why_unheard(recording))
     rules_answer = found = None
-    if llm:
-        found = investigate(llm, recording, manifest, measurements, observations)
-        answer = _llm_answer(found['submission'], measurements, links, unobserved)
-    else:
+    rejected = []
+    if variant != LLM_ONLY:
         rules_answer = apply_rules(measurements, links, unobserved)
-        answer = {
-            'outcome': rules_answer['outcome'],
-            'root_causes': rules_answer['root_causes'],
-            'unexplained_violations': rules_answer['unexplained_violations'],
-            'source': 'rules',
-            'fallback_reason': None,
-        }
+    if variant == LLM_ONLY or (
+            variant == HYBRID and any(m['status'] == 'failed' for m in measurements)):
+        on_ask()
+        found = investigate(llm, recording, manifest, measurements, observations, rules_answer)
+    if found and (found['submission'] or variant == LLM_ONLY):
+        answer = _llm_answer(found['submission'], measurements, links, unobserved)
+        if rules_answer:
+            rejected = _attribute(answer['root_causes'], rules_answer, measurements)
+    else:
+        answer = _rules_answer(rules_answer, found and _why_fallback(found['llm']))
     report = {
         'schema_version': SCHEMA_VERSION,
         'report_id': new_id(),
-        'variant': LLM_ONLY if llm else RULES_ONLY,
+        'variant': variant,
         'recording': recording_file.identity,
         'manifest': manifest_file.identity if manifest_file else None,
         'answer': answer,
         # Null if the rules were not asked.
         'rules_answer': rules_answer,
+        # What the LLM changed in the rules' answer, if it reviewed that.
+        'rejected': rejected,
         'measurements': measurements,
         # Every topic's rate, also of those without a minimum.
         'rates': list(rates.values()),
@@ -112,6 +125,33 @@ def build_report(recording_file, manifest_file=None, llm=None):
         'llm': found['llm'] if found else None,
     }
     return report, found and found['transcript']
+
+
+def _rules_answer(rules_answer, fallback_reason):
+    return {
+        'outcome': rules_answer['outcome'],
+        'root_causes': [{**c, 'blamed_by': ['rules']} for c in rules_answer['root_causes']],
+        'unexplained_violations': rules_answer['unexplained_violations'],
+        'source': 'rules',
+        'fallback_reason': fallback_reason,
+    }
+
+
+def _why_fallback(llm):
+    return WHY_FALLBACK.get(llm['stopped_because']) or _clean(llm['error'])
+
+
+def _attribute(causes, rules_answer, measurements):
+    """Mark, in the LLM's causes, those that the rules blamed too. Return what it rejected."""
+    matches, rejected = compare(rules_answer, causes, measurements)
+    for cause, found in zip(causes, matches):
+        if found:
+            cause['blamed_by'] = ['rules', 'llm']
+            # Advice for a pair would still leave open which side is wrong.
+            advice = [c['advice'] for c in found
+                      if c['advice'] and c['location'] == cause['location']]
+            cause['advice'] = '; '.join(dict.fromkeys(advice)) or None
+    return rejected
 
 
 def _llm_answer(submission, measurements, links, unobserved):
@@ -145,6 +185,7 @@ def _claimed_cause(cause, measurements, links):
         'explains': cause['explains'],
         'should_recover': [i for i in cause['explains'] if i not in cause['evidence']],
         'reason': cause['reason'],
+        'blamed_by': ['llm'],
     }
 
 
@@ -186,7 +227,6 @@ def render(report):
     notes = report['notes']
     measurements = {m['id']: m for m in report['measurements']}
     causes = answer['root_causes']
-    source = SOURCES[answer['source']]
     by_llm = answer['source'] == 'llm'
 
     given = report['manifest'] is not None
@@ -200,8 +240,7 @@ def render(report):
                  and answer['outcome'] != 'no answer'
                  else _llm_verdict(report) if by_llm
                  else _verdict(answer, measurements),
-                 f'Asked: {source}' if answer['outcome'] == 'no answer' else
-                 f'{"Blamed" if causes else "Answered"} by: {source}']]
+                 *_sources(report)]]
     sections[0] += [f'What to do: {advice}.'
                     for advice in dict.fromkeys(cause['advice'] for cause in causes) if advice]
     if deaf and (violated or answer['outcome'] == 'no answer'):
@@ -239,6 +278,53 @@ def render(report):
     return '\n\n'.join('\n'.join(section) for section in sections) + '\n'
 
 
+def _sources(report):
+    """Return the lines that say who gave the answer, or blamed each cause."""
+    answer = report['answer']
+    causes, source = answer['root_causes'], SOURCES[answer['source']]
+    if answer['outcome'] == 'no answer':
+        return [f'Asked: {source}']
+    done = 'Blamed' if causes else 'Answered'
+    if answer['fallback_reason']:
+        return [f'{done} by the rules only; {answer["fallback_reason"]}']
+    if report['variant'] != HYBRID:
+        return [f'{done} by: {source}']
+    if report['llm'] is None:
+        return [f'{done} by: {source}; the LLM was not asked, as there is no violation']
+    groups = {}
+    for cause in causes:
+        groups.setdefault(tuple(cause['blamed_by']), []).append(_llm_fault(cause))
+    lines = []
+    for blamed_by, faults in groups.items():
+        who = ' and '.join(SOURCES[s] for s in blamed_by) + (
+            ' only' if len(blamed_by) == 1 else '')
+        lines.append(f'Blamed by: {who}' + (f' ({", ".join(faults)})' if len(groups) > 1 else ''))
+    if not causes:
+        lines.append(f'{done} by: {source}')
+    if not report['rules_answer']['root_causes']:
+        lines.append('The rules named no cause.')
+    return lines
+
+
+def _rejected(report, measurements):
+    """Return what the rules concluded and the LLM didn't."""
+    lines = []
+    for r in report['rejected']:
+        cause, violations = r['cause'], r['violations']
+        fault_ = cause and _fault(cause, measurements)
+        if not cause:
+            some = 'is a symptom' if len(violations) == 1 else 'are symptoms'
+            lines.append(f'  {", ".join(violations)} {some} of what is unexplained')
+        elif r['cause_kept']:
+            lines.append(f'  {fault_}: accepted, but not as the cause of {", ".join(violations)}')
+        else:
+            recover = cause['should_recover']
+            lines += [f'  {fault_}', f'     evidence: {", ".join(cause["evidence"])}'
+                      + (f'; should recover: {", ".join(recover)}' if recover else '')]
+        lines += [f'     {d["measurement"]}: {d["reason"]}' for d in r['dismissed']]
+    return [["The rules' reasoning, rejected by the LLM", *lines]] if lines else []
+
+
 def _rules_sections(report, measurements):
     """Return what the rules' answer rests on, and what they leave unexplained."""
     answer, given = report['answer'], report['manifest'] is not None
@@ -270,6 +356,8 @@ def _rules_sections(report, measurements):
                     [measurements[d['measurement']] for d in symptoms],
                     {d['measurement']: d['reason'] for d in symptoms})
                 for line in (_finding(m), f'     {why}')])
+    if report['llm']:
+        sections.append(_llm_use(report['llm']))
     return sections
 
 
@@ -290,6 +378,8 @@ def _llm_sections(report, measurements):
     if report['evidence']:
         sections.append(['Looked up by the LLM in the same recording'] + [
             f'  {e["id"]}: {e["summary"]}' for e in report['evidence']])
+    elif answer['outcome'] == "I don't know":
+        sections.append(['Looked up by the LLM in the same recording', '  nothing'])
     reasoning = []
     for cause in causes:
         reasoning += [
@@ -301,11 +391,12 @@ def _llm_sections(report, measurements):
                          f'{_quote(answer["unexplained_reason"])}')
     if reasoning:
         sections.append(["The LLM's reasoning, not checked", *reasoning])
-    llm = report['llm']
-    sections.append([
-        f'LLM: {llm["model"]}, turns: {llm["turns"]}, tool calls: {llm["tool_calls"]}, '
-        f'tokens: {llm["tokens"]}, time: {llm["time_s"]:.0f} s'])
-    return sections
+    return [*sections, *_rejected(report, measurements), _llm_use(report['llm'])]
+
+
+def _llm_use(llm):
+    return [f'LLM: {llm["model"]}, turns: {llm["turns"]}, tool calls: {llm["tool_calls"]}, '
+            f'tokens: {llm["tokens"]}, time: {llm["time_s"]:.0f} s']
 
 
 def _quote(text):
@@ -364,7 +455,7 @@ def _fault(cause, measurements):
             fault += f' with stale TF for {frames}'
     elif cause['fault_type'] == 'wrong_remap' and not cause['topic']:
         fault = FAULTS['wrong_remap'].format(
-            location=cause['location'], topic=' or '.join(first['fits']))
+            location=cause['location'], topic=' or '.join(possible_topics(cause, measurements)))
     elif cause['location'] is None:
         fault = _unknown_dead_node(cause)
     elif isinstance(cause['location'], list):

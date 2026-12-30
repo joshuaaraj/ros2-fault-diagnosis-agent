@@ -1,8 +1,13 @@
-"""What the LLM is told: how to diagnose, and what was measured. It never gets a verdict."""
+"""
+What the LLM is told: how to diagnose, and what was measured.
+
+It only gets a verdict on the measurements if it reviews the rules' answer.
+"""
 import yaml
 
 from fault_diagnosis.frames import ALLOWED_SHARE
 from fault_diagnosis.orphans import name_nodes
+from fault_diagnosis.rules import possible_topics
 
 # From GLOSSARY.md, word for word.
 DEFINITIONS = {
@@ -86,11 +91,12 @@ PRESENCE = {'node_running': 'node {node}', 'publisher_exists': '{node} as a publ
             'subscriber_exists': '{node} as a subscriber to {topic}'}
 
 
-def starting_message(manifest, measurements, observations):
+def starting_message(manifest, measurements, observations, rules_answer=None):
     """
     Return the manifest and the measurements as text, without saying which are violations.
 
-    Without a manifest, return the observations instead of it.
+    Without a manifest, return the observations instead of it. If there is an answer of the rules
+    to review, add it with the violations, and leave out the observations, which no rule checks.
     """
     given = manifest['given']
     checked = [m for m in measurements if m['status'] != 'not_run']
@@ -107,10 +113,54 @@ def starting_message(manifest, measurements, observations):
         sections.append('Checks that could not be run, so nothing is known about them:\n' + _lines(
             f'{m["id"]}: {_subject(m)}: {m["reason"]}' for m in not_run))
     if not given:
-        sections.append('Observations:\n' + _lines(
-            # The ages of frames are among the measurements, and are worded as a judgement here.
-            o['text'] for o in observations if o['kind'] != 'frame_age'))
+        sections.append('Observations:\n' + (
+            _lines(
+                # The ages of frames are among the measurements, and are worded as a judgement here.
+                o['text'] for o in observations if o['kind'] != 'frame_age')
+            if rules_answer is None else 'not listed here; look them up with the tools'))
+    if rules_answer is not None:
+        sections += _review(measurements, rules_answer)
     return '\n\n'.join(sections)
+
+
+def _review(measurements, rules_answer):
+    """Return the violations, and what the rules make of them."""
+    by_id = {m['id']: m for m in measurements}
+    sections = [
+        'The rules of this tool compared these measurements with their limits, and found these '
+        'violations:\n' + _lines(f'{m["id"]} ({m["label"]}): {m["reason"]}'
+                                 for m in measurements if m['status'] == 'failed'),
+        'The measurements are reliable, and so is this list: you cannot remove a violation from '
+        'it, change one or add one. The rules then explained the violations. Their explanation '
+        'may be wrong, so check it.']
+    causes = rules_answer['root_causes']
+    sections.append(
+        'Root causes, according to the rules:\n' + _lines(_cause(c, by_id) for c in causes)
+        if causes else 'The rules named no root cause.')
+    if rules_answer['dismissed_symptoms']:
+        sections.append('Dismissed as symptoms by the rules:\n' + _lines(
+            f'{d["measurement"]}: {d["reason"]}' for d in rules_answer['dismissed_symptoms']))
+    sections += [f'The rules left {u["measurement"]} unexplained: {u["reason"]}'
+                 for u in rules_answer['unexplained_reasons']]
+    sections.append(
+        'Submit your own diagnosis, even if you agree with the rules. You can change which '
+        'violations are causes or symptoms, and the fault type and location of each root cause. '
+        'Each violation must be under explains of a root cause or under unexplained.')
+    return sections
+
+
+def _cause(cause, by_id):
+    location = cause['location']
+    topic = cause['topic'] or ' or '.join(possible_topics(cause, by_id))
+    if isinstance(location, list):
+        location = ' or '.join(location)
+    where = [f'node: {location or "unknown"}']
+    where += [f'topic: {topic}'] if topic else []
+    where += [f'frame: {cause["frame"]}'] if cause['frame'] else []
+    symptoms = cause['should_recover']
+    return (f'- {cause["fault_type"]}, {", ".join(where)} ({cause["label"]}). '
+            f'Evidence: {", ".join(cause["evidence"])}.'
+            + (f' Symptoms: {", ".join(symptoms)}' if symptoms else ''))
 
 
 def _lines(lines):

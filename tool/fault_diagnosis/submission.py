@@ -1,4 +1,4 @@
-"""Checks the form of an LLM's diagnosis. Whether its reasoning is right is not checked."""
+"""Checks an LLM's diagnosis, but not whether its reasoning is right."""
 import copy
 
 from fault_diagnosis.names import UnknownName
@@ -65,26 +65,31 @@ def submit_tool(given):
 
 
 class InvalidSubmission(Exception):
-    """A diagnosis in the wrong form. The message is shown to the LLM."""
+    """A diagnosis that can't be accepted. The message is shown to the LLM."""
 
 
-def check_submission(arguments, names, measurements, evidence, given):
+def check_submission(arguments, names, measurements, evidence, given, reviewing=False):
     """
     Return a submission in its final form, or raise InvalidSubmission with all that is wrong.
 
-    `evidence` holds the IDs of the lookups that the LLM has seen. A violation is what the LLM
-    says is one, whatever the checks found: to correct it would give their result away. `given`
-    says whether there is a manifest.
+    `evidence` holds the IDs of the lookups that the LLM has seen. `given` says whether there is a
+    manifest. If the LLM is `reviewing` the rules' answer, it must account for exactly the
+    violations that the checks found. Otherwise, a violation is what the LLM says is one: to
+    correct it would give the checks' result away.
     """
-    return _Checker(names, measurements, evidence, given).check(arguments)
+    return _Checker(names, measurements, evidence, given, reviewing).check(arguments)
 
 
 class _Checker:
-    def __init__(self, names, measurements, evidence, given):
+    def __init__(self, names, measurements, evidence, given, reviewing):
         self._names = names
         self._given = given
         self._measured = {m['id'] for m in measurements}
         self._not_run = {m['id'] for m in measurements if m['status'] == 'not_run'}
+        self._passed = {
+            m['id'] for m in measurements if reviewing and m['status'] == 'passed'}
+        self._required = [
+            m['id'] for m in measurements if reviewing and m['status'] == 'failed']
         self._citable = self._measured | set(evidence)
         self._problems = []
 
@@ -101,6 +106,13 @@ class _Checker:
         for i in unexplained:
             if any(c and i in c['explains'] for c in causes):
                 self._problems.append(f'{i} is both explained by a root cause and unexplained')
+        accounted = {*unexplained, *(i for c in causes if c for i in c['explains'])}
+        missing = [i for i in self._required if i not in accounted]
+        if missing:
+            self._problems.append(
+                f'{", ".join(missing)} '
+                + ('is a violation, so it' if len(missing) == 1 else 'are violations, so each')
+                + ' must be explained by a root cause or listed as unexplained')
         located = [tuple(c[key] for key in ('fault_type', 'node', 'topic', 'frame'))
                    for c in causes
                    if c and (c['node'] or c['fault_type'] == 'dead_node' and c['topic'])]
@@ -159,6 +171,8 @@ class _Checker:
         for i in cited:
             if i in self._not_run:
                 self._problems.append(f'{where}: {i} could not be checked, so it is no violation')
+            elif i in self._passed:
+                self._problems.append(f'{where}: {i} passed its check, so it is no violation')
         return cited
 
     def _cited(self, ids, where, known):
