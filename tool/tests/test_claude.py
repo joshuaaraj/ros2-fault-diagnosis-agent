@@ -1,4 +1,4 @@
-"""The reference model: Claude through Anthropic's API, here with a script in its place."""
+"""Claude through Anthropic's API, here with a script in place of the model."""
 import json
 import threading
 import time
@@ -258,6 +258,20 @@ def test_a_request_that_broke_off_may_have_cost_something(ask, api):
 
     check_no_answer(result, 'spending cap', '$1.00', 'cap')
     assert len(api.requests) == 2
+    # Each could have cost $0.32 for its output, and something for its input.
+    assert 0.64 < result.report['llm']['dollars_at_risk'] < 1
+
+
+def test_the_report_says_that_a_request_without_a_reply_may_have_cost_more(ask, api, monkeypatch):
+    assert ask(ANSWER).report['llm']['dollars_at_risk'] == 0
+    assert ask(refuse(400, 'no')).report['llm']['dollars_at_risk'] == 0
+
+    monkeypatch.setattr(investigation, 'MAX_S', 0.3)
+    api.delay_s = 1
+    result = ask(ANSWER)
+    llm = result.report['llm']
+    assert llm['dollars'] == 0 and 0.32 < llm['dollars_at_risk'] < 0.5
+    assert f'cost: $0.0000 to ${llm["dollars_at_risk"]:.4f}' in result.out
 
 
 @pytest.mark.parametrize('cap', ['0', '-1', 'nan', 'x'])
@@ -339,6 +353,24 @@ def test_an_unreachable_server_is_not_asked_again(ask, monkeypatch, variant):
     assert (llm['server_errors'], llm['failed_by'], llm['dollars']) == ([], 'server', 0)
     if variant == 'hybrid':
         assert result.report['answer']['fallback_reason'] == llm['error']
+
+
+@pytest.mark.parametrize('url', ['localhost:9', 'ftp://localhost'])
+def test_a_url_that_cannot_be_used_costs_nothing_and_is_not_retried(ask, monkeypatch, url):
+    monkeypatch.setenv('ANTHROPIC_BASE_URL', url)
+    result = ask(ANSWER)
+
+    check_no_answer(result, 'server error', 'cannot reach Anthropic', 'server')
+    llm = result.report['llm']
+    assert (llm['server_errors'], llm['dollars_at_risk']) == ([], 0)
+
+
+def test_text_that_is_not_valid_unicode_is_still_sent(run, api):
+    api.script = [reply([use('get_parameters', node='/listener')]), reply(ANSWER)]
+    dead = {**DEAD, 'parameters': {'/listener': {'name': {'value': 'a\ud800', 'description': ''}}}}
+
+    assert causes(run(dead, MANIFEST, '--variant', 'LLM-only', *OPUS)) == FOUND
+    assert 'a?' in api.requests[1]['messages'][-1]['content'][0]['content']
 
 
 # The key.

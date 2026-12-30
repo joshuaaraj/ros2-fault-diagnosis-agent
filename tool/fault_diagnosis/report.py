@@ -398,6 +398,8 @@ def _llm_sections(report, measurements):
 
 def _llm_use(llm):
     cost = '' if llm['dollars'] is None else f', cost: ${llm["dollars"]:.4f}'
+    if llm['dollars_at_risk']:
+        cost += f' to ${llm["dollars"] + llm["dollars_at_risk"]:.4f}'
     return [f'LLM: {llm["model"]}, turns: {llm["turns"]}, tool calls: {llm["tool_calls"]}, '
             f'tokens: {llm["tokens"]}, time: {llm["time_s"]:.0f} s{cost}']
 

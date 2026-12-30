@@ -6,7 +6,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from fault_diagnosis.claude import EFFORTS, PREFIX, PRICES, Claude
+from fault_diagnosis.claude import EFFORTS, NAME_PREFIX, PRICES, Claude
 from fault_diagnosis.dataflow import TF_TOPICS, TF_TYPE
 from fault_diagnosis.files import (
     InputError, new_id, read_input, write_json, write_json_lines)
@@ -99,7 +99,7 @@ def _llm(arguments):
     """Return the LLM that the variant uses, or None. Raise InputError if it can't be used."""
     if arguments.variant == RULES_ONLY:
         return None
-    if arguments.model.startswith(PREFIX):
+    if arguments.model.startswith(NAME_PREFIX):
         if arguments.seed is not None:
             raise InputError(f'{arguments.model} accepts no --seed')
         llm = Claude(arguments.model, arguments.effort or EFFORTS[0], arguments.max_dollars)
