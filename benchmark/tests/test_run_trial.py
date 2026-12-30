@@ -3,7 +3,7 @@ import hashlib
 import json
 
 import pytest
-from recordings import NODES, healthy, injected, recording
+from recordings import NODES, injected, recording
 
 from conftest import SCENARIOS, answer, cause
 from harness.lab import LabError, Observed, TrialFailure
@@ -238,7 +238,7 @@ def test_a_recording_with_the_injected_change_is_kept(run, scenario):
 
 @pytest.mark.parametrize('scenario', [s for s in RUNNABLE if s != 'N1'])
 def test_a_healthy_recording_is_discarded(run, scenario):
-    lab = FakeLab(*[observed(healthy(), scenario) for _ in range(3)])
+    lab = FakeLab(*[observed(recording(), scenario) for _ in range(3)])
     code, _, err = run(scenario, lab, '--no-diagnosis')
     assert code == 1, err
     assert all(d['reason'].startswith('recording check: ') for d in run.log['discarded_trials'])
@@ -247,7 +247,7 @@ def test_a_healthy_recording_is_discarded(run, scenario):
 @pytest.mark.parametrize('still_healthy', ['/joint_states', '/tf'])
 def test_both_faults_of_a_scenario_must_be_there(run, still_healthy):
     content = json.loads(injected('H5'))
-    content['topics'][still_healthy] = json.loads(healthy())['topics'][still_healthy]
+    content['topics'][still_healthy] = json.loads(recording())['topics'][still_healthy]
     lab = FakeLab(observed(json.dumps(content).encode(), 'H5'))
     lab.trials *= 3
     assert run('H5', lab, '--no-diagnosis')[0] == 1
@@ -262,12 +262,27 @@ def test_a_rate_is_not_misjudged_because_the_recorder_missed_messages(run):
     assert run.log['discarded_trials'] == []
 
 
-def test_a_slow_moment_at_27_hz_is_kept(run):
-    """It is the chance of a false alarm that the scenario is for."""
-    content = json.loads(injected('N4'))
-    del content['topics']['/camera/image']['messages'][100:200]
-    lab = FakeLab(observed(json.dumps(content).encode(), 'N4'), says=answer())
-    assert run('N4', lab)[0] == 0
+@pytest.mark.parametrize('scenario', ['N4', 'B7'])
+def test_a_camera_that_stalls_for_a_while_is_kept(run, scenario):
+    """At 27 Hz, it is the chance of a false alarm that the scenario is for."""
+    content = json.loads(injected(scenario))
+    messages = content['topics']['/camera/image']['messages']
+    for late in messages[len(messages) // 2:]:
+        late[0] += 5 * 10**9
+        late[1] += 5 * 10**9
+    lab = FakeLab(observed(json.dumps(content).encode(), scenario))
+    assert run(scenario, lab, '--no-diagnosis')[0] == 0
+    assert run.log['discarded_trials'] == []
+
+
+def test_a_missed_transform_does_not_hide_how_rarely_a_frame_is_sent(run):
+    content = json.loads(injected('B10'))
+    probed = content['topics']['/tf']
+    sent = [i for i, held in enumerate(probed['transforms']) if held[0][1] == 'panda_link1']
+    assert len(sent) == 3
+    del probed['messages'][sent[1]], probed['transforms'][sent[1]]
+    lab = FakeLab(observed(json.dumps(content).encode(), 'B10'))
+    assert run('B10', lab, '--no-diagnosis')[0] == 0
     assert run.log['discarded_trials'] == []
 
 

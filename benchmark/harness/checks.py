@@ -2,6 +2,8 @@
 Whether a trial has the change that its scenario injects. Separate from the tool's rules, and never
 about symptoms: dropping trials with unusual ones would select convenient trials.
 """
+from statistics import median
+
 from harness.lab import TrialFailure
 
 
@@ -59,27 +61,25 @@ def _subscriber_qos(recorded, expected):
     return None
 
 
-def _parameter(recorded, expected):
-    node, name = expected['node'], expected['name']
-    given = (recorded['parameters'].get(node) or {}).get(name)
-    if given is None:
-        return f'{node} did not give its {name}'
-    if given['value'] != expected['value']:
-        return f'{name} of {node} is {given["value"]}, not {expected["value"]}'
-    return None
-
-
 def _rate(recorded, expected):
-    """How often a topic was sent. The sequence numbers count what the recorder missed too."""
+    """
+    How often a topic is usually sent.
+
+    From the median interval, so that a trial isn't discarded because the publisher stalled for a
+    while: that is not part of the injection, but may be what makes a diagnosis hard.
+    """
     topic, hz = expected['topic'], expected['hz']
-    numbered = [(sent, number) for _, sent, number, _ in _messages(recorded, topic)
-                if number is not None]
-    if len(numbered) < 2:
+    sent = sorted((sent_ns, number) for _, sent_ns, number, _ in _messages(recorded, topic)
+                  if number is not None)
+    # The numbers also count what the recorder missed.
+    intervals = [(next_ns - ns) / (next_number - number)
+                 for (ns, number), (next_ns, next_number) in zip(sent, sent[1:])
+                 if next_number > number]
+    if not intervals:
         return f'{topic} has too few messages to tell its rate'
-    (first_ns, first), (last_ns, last) = min(numbered), max(numbered)
-    actual = (last - first) / ((last_ns - first_ns) / 1e9)
+    actual = 1e9 / median(intervals)
     if not _is_close(actual, hz):
-        return f'{topic} was sent at {actual:.2f} Hz, not {hz}'
+        return f'{topic} was usually sent at {actual:.2f} Hz, not {hz}'
     return None
 
 
@@ -91,10 +91,11 @@ def _frame_period(recorded, expected):
             if any(child == frame for _, child, *_ in transforms)]
     if len(sent) < 2:
         return f'{frame} arrived too rarely to tell its period'
-    # The shortest, as one that the recorder missed makes a gap look longer.
-    actual = min(b - a for a, b in zip(sent, sent[1:])) / 1e9
-    if not _is_close(actual, period_s):
-        return f'{frame} was sent every {actual:.2f} s, not {period_s}'
+    shortest_s = min(b - a for a, b in zip(sent, sent[1:])) / 1e9
+    # The recorder may have missed one in between, and there are only a few.
+    periods = max(1, round(shortest_s / period_s))
+    if not _is_close(shortest_s / periods, period_s):
+        return f'{frame} was sent every {shortest_s:.2f} s, not {period_s}'
     return None
 
 
@@ -111,8 +112,8 @@ def _is_close(actual, intended):
     return abs(actual - intended) <= TOLERANCE * intended
 
 
-# Far below the difference from a healthy pipeline, for every rate and period that is injected.
-TOLERANCE = 0.2
+# Half of the smallest injected difference, which is 27 Hz instead of 30.
+TOLERANCE = 0.05
 
 CHECKS = {
     'node_absent': _node_absent,
@@ -120,7 +121,6 @@ CHECKS = {
     'publishes': _publishes,
     'subscribes': _subscribes,
     'subscriber_qos': _subscriber_qos,
-    'parameter': _parameter,
     'rate': _rate,
     'frame_period': _frame_period,
 }

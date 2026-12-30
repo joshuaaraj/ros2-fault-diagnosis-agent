@@ -40,7 +40,7 @@ diagnoses/<random id>/          # the reports
 
 Running a scenario again with the same folder adds its next trial, up to `trials_per_scenario`. If the last diagnosis failed, it is repeated on the same recording instead. Don't run two at once with the same folder.
 
-`--no-diagnosis` stops after the check, to test an injection. The hard scenarios can only be run this way: no diagnoser may run on them before the freeze.
+`--no-diagnosis` stops after the check, to test an injection. The hard scenarios can only be run this way: no diagnoser may run on them before the freeze. What it records counts as a trial, so give such tests their own `--out` folder.
 
 The exit code is 0 if a trial was scored, right or wrong, or recorded with `--no-diagnosis`, 1 if the scenario is broken, 2 for an error such as a missing image, and 130 after Ctrl+C. `PIPELINE_IMAGE` and `TOOL_IMAGE` can name other images.
 

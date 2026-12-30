@@ -7,6 +7,5 @@ predicted:
 injection:
   ros_arguments:
     camera_driver: -p frame_rate:=27.0
-# Not the rate: a trial that dips below the limit is a real chance of a false alarm.
 recording_check:
-  - parameter: {node: /camera_driver, name: frame_rate, value: 27.0}
+  - rate: {topic: /camera/image, hz: 27}

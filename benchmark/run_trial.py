@@ -20,7 +20,10 @@ VARIANT = 'rules-only'
 
 
 def main(argv=None, lab=None):
-    """Return 0 if a trial was scored, right or wrong, or only recorded as asked, 1 if the scenario is broken, 2 on errors."""
+    """
+    Return 0 if a trial was scored, right or wrong, or only recorded as asked, 1 if the scenario
+    is broken, 2 on errors.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scenario', help='such as B5')
     parser.add_argument('--out', type=Path, default=Path('runs/benchmark'), metavar='FOLDER',

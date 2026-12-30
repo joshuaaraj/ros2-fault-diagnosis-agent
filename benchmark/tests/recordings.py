@@ -18,9 +18,6 @@ def recording(**changes):
     return json.dumps({**_healthy(), 'started_at': _made, **changes}).encode()
 
 
-healthy = recording
-
-
 def injected(scenario):
     content = _healthy()
     CHANGES.get(scenario, lambda content: None)(content)
@@ -39,8 +36,6 @@ def _healthy():
             _endpoint('subscriber', '/arm_controller', '/grasp_pose'),
             _endpoint('publisher', '/arm_controller', '/joint_states'),
         ],
-        'parameters': {**dict.fromkeys(NODES), '/camera_driver': {
-            'frame_rate': {'value': 30.0, 'description': 'Images published per second'}}},
         'topics': {'/camera/image': _messages(30), '/joint_states': _messages(50),
                    '/tf': _tf(50)},
     }
@@ -105,11 +100,6 @@ def _monitor(content):
     content['endpoints'].append(_endpoint('publisher', '/image_monitor', '/image_stats'))
 
 
-def _camera_at_27_hz(content):
-    content['parameters']['/camera_driver']['frame_rate']['value'] = 27.0
-    content['topics']['/camera/image'] = _messages(27)
-
-
 CHANGES = {
     'B1': _qos('/object_detector', '/camera/image', reliability='reliable'),
     'B2': _qos('/arm_controller', '/grasp_pose', durability='transient_local'),
@@ -125,5 +115,5 @@ CHANGES = {
     'H7': _renamed_detector,
     'N2': _monitor,
     'N3': _qos('/grasp_planner', '/detections', reliability='best_effort'),
-    'N4': _camera_at_27_hz,
+    'N4': _rate('/camera/image', 27),
 }
