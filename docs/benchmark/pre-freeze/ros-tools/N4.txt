@@ -1,0 +1,16 @@
+$ timeout -s INT 9 ros2 topic hz /camera/image
+average rate: 27.005
+	min: 0.037s max: 0.037s std dev: 0.00013s window: 29
+average rate: 27.002
+	min: 0.037s max: 0.037s std dev: 0.00011s window: 56
+average rate: 27.001
+	min: 0.037s max: 0.037s std dev: 0.00012s window: 83
+average rate: 27.001
+	min: 0.037s max: 0.037s std dev: 0.00011s window: 111
+average rate: 27.002
+	min: 0.037s max: 0.037s std dev: 0.00012s window: 139
+average rate: 27.001
+	min: 0.037s max: 0.037s std dev: 0.00012s window: 166
+average rate: 27.001
+	min: 0.037s max: 0.037s std dev: 0.00012s window: 193
+

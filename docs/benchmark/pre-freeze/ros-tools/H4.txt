@@ -1,0 +1,46 @@
+$ timeout -s INT 9 ros2 topic hz /camera/image
+average rate: 15.008
+	min: 0.066s max: 0.067s std dev: 0.00018s window: 16
+average rate: 15.004
+	min: 0.066s max: 0.067s std dev: 0.00014s window: 32
+average rate: 15.003
+	min: 0.066s max: 0.067s std dev: 0.00013s window: 48
+average rate: 15.003
+	min: 0.066s max: 0.067s std dev: 0.00013s window: 64
+average rate: 15.002
+	min: 0.066s max: 0.067s std dev: 0.00012s window: 79
+average rate: 15.002
+	min: 0.066s max: 0.067s std dev: 0.00011s window: 95
+average rate: 15.001
+	min: 0.066s max: 0.067s std dev: 0.00011s window: 110
+
+$ timeout -s INT 9 stdbuf -oL ros2 run tf2_ros tf2_echo camera_optical_frame object | grep --line-buffered "At time" | while read l; do echo "$(date +%s.%N | cut -c1-14) $l"; done
+1798661514.885 At time 1798661512.867994759
+1798661515.885 At time 1798661513.867904568
+1798661516.885 At time 1798661514.867928553
+1798661517.885 At time 1798661515.867911085
+1798661518.884 At time 1798661516.867894467
+1798661519.885 At time 1798661517.867898777
+1798661520.885 At time 1798661518.867975840
+1798661521.885 At time 1798661519.867877032
+[INFO] [1798661513.899319067] [tf2_echo]: Waiting for transform camera_optical_frame ->  object: Invalid frame ID "camera_optical_frame" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1798661522.707380234] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+
+$ timeout -s INT 9 ros2 topic delay /detections
+average delay: 0.003
+	min: 0.003s max: 0.004s std dev: 0.00035s window: 14
+average delay: 0.003
+	min: 0.003s max: 0.004s std dev: 0.00027s window: 29
+average delay: 0.003
+	min: 0.003s max: 0.004s std dev: 0.00026s window: 44
+average delay: 0.003
+	min: 0.003s max: 0.004s std dev: 0.00031s window: 59
+average delay: 0.003
+	min: 0.003s max: 0.004s std dev: 0.00028s window: 74
+average delay: 0.003
+	min: 0.003s max: 0.004s std dev: 0.00027s window: 89
+average delay: 0.003
+	min: 0.003s max: 0.005s std dev: 0.00030s window: 104
+average delay: 0.003
+	min: 0.003s max: 0.005s std dev: 0.00030s window: 119
+

@@ -1,0 +1,31 @@
+$ ros2 node list
+/arm_controller
+/camera_driver
+/grasp_planner
+/image_monitor
+/object_detector
+/robot_state_publisher
+
+$ ros2 topic info -v /image_stats
+Type: std_msgs/msg/Float32
+
+Publisher count: 1
+
+Node name: image_monitor
+Node namespace: /
+Topic type: std_msgs/msg/Float32
+Topic type hash: RIHS01_7170d3d8f841f7be3172ce5f4f59f3a4d7f63b0447e8b33327601ad64d83d6e2
+Endpoint type: PUBLISHER
+GID: 01.0f.7f.01.0b.00.13.9d.00.00.00.00.00.00.13.03
+QoS profile:
+  Reliability: RELIABLE
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+  Liveliness: AUTOMATIC
+  Liveliness lease duration: Infinite
+
+Subscription count: 0
+
+

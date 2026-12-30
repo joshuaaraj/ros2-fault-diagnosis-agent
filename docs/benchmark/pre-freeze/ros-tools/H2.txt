@@ -1,0 +1,33 @@
+$ timeout -s INT 9 ros2 topic delay /camera/image
+WARNING: topic [/camera/image] does not appear to be published yet
+average delay: 2.004
+	min: 2.001s max: 2.048s std dev: 0.01038s window: 21
+average delay: 2.002
+	min: 2.001s max: 2.048s std dev: 0.00681s window: 51
+average delay: 2.002
+	min: 2.001s max: 2.048s std dev: 0.00544s window: 81
+average delay: 2.001
+	min: 2.001s max: 2.048s std dev: 0.00466s window: 111
+average delay: 2.001
+	min: 2.001s max: 2.048s std dev: 0.00414s window: 141
+average delay: 2.001
+	min: 2.001s max: 2.048s std dev: 0.00376s window: 171
+average delay: 2.001
+	min: 2.001s max: 2.048s std dev: 0.00347s window: 201
+
+$ timeout -s INT 9 ros2 topic hz /camera/image
+average rate: 30.007
+	min: 0.030s max: 0.037s std dev: 0.00083s window: 32
+average rate: 30.004
+	min: 0.030s max: 0.037s std dev: 0.00059s window: 63
+average rate: 30.002
+	min: 0.030s max: 0.037s std dev: 0.00051s window: 93
+average rate: 30.002
+	min: 0.030s max: 0.037s std dev: 0.00063s window: 124
+average rate: 30.002
+	min: 0.030s max: 0.037s std dev: 0.00057s window: 155
+average rate: 30.001
+	min: 0.030s max: 0.037s std dev: 0.00052s window: 186
+average rate: 30.001
+	min: 0.030s max: 0.037s std dev: 0.00048s window: 216
+

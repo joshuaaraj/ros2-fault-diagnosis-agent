@@ -1,0 +1,16 @@
+$ timeout -s INT 9 ros2 topic hz /joint_states
+average rate: 10.000
+	min: 0.100s max: 0.100s std dev: 0.00006s window: 12
+average rate: 10.000
+	min: 0.100s max: 0.100s std dev: 0.00006s window: 23
+average rate: 10.000
+	min: 0.100s max: 0.100s std dev: 0.00006s window: 34
+average rate: 10.000
+	min: 0.100s max: 0.100s std dev: 0.00006s window: 44
+average rate: 10.000
+	min: 0.100s max: 0.100s std dev: 0.00006s window: 54
+average rate: 10.000
+	min: 0.100s max: 0.100s std dev: 0.00006s window: 65
+average rate: 10.000
+	min: 0.100s max: 0.100s std dev: 0.00006s window: 75
+

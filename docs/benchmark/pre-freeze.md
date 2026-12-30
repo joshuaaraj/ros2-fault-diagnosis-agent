@@ -1,0 +1,93 @@
+# Checks before the freeze
+
+What [`scoring.md`](scoring.md#before-the-freeze) and [#45](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/45) ask for, done on 2026-12-30. **This file names scenarios and their faults. No diagnoser may be able to read it.**
+
+| Check | Result |
+|---|---|
+| Healthy scenarios, 10 recordings each | No violation in 40 recordings |
+| Injections, by hand with ROS tools | All 22 are as intended |
+| Leak review | No leak found |
+| No diagnoser on a hard scenario | Held |
+| Scenarios repaired or dropped | None |
+| Paid pilot and projected cost | **Not done yet** |
+| Trials and cuts | **Not decided yet** |
+| Freeze | **Not approved yet** |
+
+## Healthy scenarios
+
+The rules found nothing, with and without the manifest. The worst values in all 10 recordings of each:
+
+| | Limit | N1 | N2 | N3 | N4 |
+|---|---|---|---|---|---|
+| `/camera/image` | at least 25 Hz | 30.00 | 30.00 | 30.00 | 27.00 |
+| `/detections` | at least 20 Hz | 30.00 | 30.00 | 29.93 | 27.00 |
+| `/grasp_pose` | at least 20 Hz | 30.00 | 30.00 | 29.93 | 27.00 |
+| `/joint_states` | at least 40 Hz | 50.00 | 50.00 | 50.00 | 50.00 |
+| Age of `object` | at most 0.5 s | 0.046 s | 0.048 s | 0.047 s | 0.050 s |
+| Age of the arm's frames | at most 0.5 s | 0.063 s | 0.065 s | 0.064 s | 0.064 s |
+
+- No frame was over its limit for any part of a window, so the limits and the 10% rule stay. So does N4.
+- **The 1 s default without a manifest** stays too: healthy frames are 15 times younger, and those of B9 and B10 are 2 s and up to 5 s old.
+- **Several trials ran at the same time**, up to 13. The benchmark runs one, so this was the harder test.
+- **One healthy launch was discarded**, of about 80: a frame got older than 0.5 s once in the pipeline's own test, which, unlike the tool, allows no exception. The cause is unknown. It happened while the most trials ran at once, and 36 repeats of that test, 4 at a time, all passed. The harness repeats such a trial.
+
+## Injections
+
+Each scenario was launched once more and looked at with `ros2 topic`, `ros2 node`, `ros2 param` and `tf2_echo`, without our recorder. The output is in [`ros-tools/`](pre-freeze/ros-tools/).
+
+| Scenarios | Seen |
+|---|---|
+| B1, B2, N3 | The subscriber's changed QoS policy, and the publisher's normal one |
+| B3, B4 | The subscription to the other topic, and none to the intended one |
+| B5, B6 | The node is not listed, and its topic is silent |
+| B7, B8, H6, N4 | 10.0, 10.0, 1.0 and 27.0 Hz |
+| B9 | `object` is stamped 2.0 s late, `/detections` 0.004 s |
+| B10 | A new transform of `panda_link1` every 5 s |
+| H1, H2 | The topic is stamped 2.0 s late, at its normal rate |
+| H3 | Camera at 15.0 Hz, detections at 5.0 Hz |
+| H4 | Camera at 15.0 Hz, `object` stamped 2.0 s late, `/detections` 0.003 s |
+| H5 | `/joint_states` at 10.0 Hz, a new `panda_link1` every 5 s |
+| H7 | `/vision_node` instead of `/object_detector`, with the same topics |
+| H8 | `/camera_driver` is listed, but sends nothing and doesn't list its parameters |
+| N1, N2 | Normal rates and stamps; the extra node and its topic |
+
+## Leak review
+
+[`leaks.md`](pre-freeze/leaks.md) lists every difference from 10 recordings of N1 in nodes, topics, types, QoS, parameters, frames and log texts. It covers 3 recordings of each base scenario, 1 of each hard one and 10 of each healthy one. All are natural results of the change:
+
+- **Parameters** differ only where the scenario sets one, or because the node is missing, hung, remapped or renamed. A real system would show the same.
+- **Log texts** are only the pipeline's own: nodes that say their input stopped or a transform is old, and in H5 the arm that stops and starts again.
+- **Faulty executables** (B9, H1, H2, H3, H4, H8) add no name, parameter or text.
+- **Telling words** ("fault", "inject", "benchmark", "scenario" and scenario IDs) are in none of the 78 recordings.
+
+The hard scenarios were compared only after the last change to the prompts.
+
+## Tuning
+
+Only base scenarios, and healthy ones for false alarms. The recordings are in `runs/tuning/`, which is not in the repo, and are never scored.
+
+**The rules** needed no change: they were right on all 30 base and 40 healthy recordings.
+
+**The local model** stays `qwen3.5:9b`. No other was tried.
+
+**The prompts** were changed for mistakes seen in transcripts. Old and new had the same recordings and seeds:
+
+| | Before | After |
+|---|---|---|
+| Hybrid, right of 30 | 26 | 27 |
+| ... of which by falling back to the rules | 7 | 5 |
+| LLM-only, right of 20 | 6 | 8 |
+| LLM-only, no answer | 10 | 6 |
+| LLM-only, right of 4 healthy | not run on all | 4 |
+
+**These differences are too small to show an improvement**, and the recordings are the ones that the changes were made on. On these scenarios the rules alone are better than the hybrid.
+
+What changed:
+
+- The prompt says when a topic is required, that several old frames of one node are one cause, which side of a QoS mismatch is at fault, that slow input or an old frame can slow a node down, and to be brief.
+- It has a worked example, from a survey boat. With it, an earlier version got 19 of 30 right, and 15 without. That is weak evidence, but the best there is.
+- `get_topic` says `messages_received_by_this_tool`, as the model took `messages_received` for what the subscriber got.
+- A slow publisher that explains the rate of only one of its topics must name that topic. Lists sent as JSON text are read. The error for a violation that was left out says where it belongs.
+- The hybrid no longer reports one cause for several frames as a rejection of the rules' cause for each.
+
+**Tried and dropped:** one reminder after a reply that was cut off, instead of ending the run. It turned 13 LLM-only failures into 5 right and 8 wrong answers, and one right fallback of the hybrid into a wrong answer. The limits are unchanged.

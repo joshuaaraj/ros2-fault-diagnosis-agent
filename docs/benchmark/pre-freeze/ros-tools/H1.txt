@@ -1,0 +1,35 @@
+$ timeout -s INT 9 ros2 topic delay /joint_states
+WARNING: topic [/joint_states] does not appear to be published yet
+average delay: 2.000
+	min: 2.000s max: 2.000s std dev: 0.00005s window: 49
+average delay: 2.000
+	min: 2.000s max: 2.000s std dev: 0.00005s window: 99
+average delay: 2.000
+	min: 2.000s max: 2.000s std dev: 0.00005s window: 149
+average delay: 2.000
+	min: 2.000s max: 2.001s std dev: 0.00005s window: 199
+average delay: 2.000
+	min: 2.000s max: 2.001s std dev: 0.00006s window: 249
+average delay: 2.000
+	min: 2.000s max: 2.001s std dev: 0.00006s window: 299
+average delay: 2.000
+	min: 2.000s max: 2.001s std dev: 0.00006s window: 349
+
+$ timeout -s INT 9 ros2 topic hz /joint_states
+average rate: 50.002
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 52
+average rate: 49.999
+	min: 0.020s max: 0.020s std dev: 0.00011s window: 102
+average rate: 49.999
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 152
+average rate: 49.998
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 202
+average rate: 50.000
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 253
+average rate: 50.000
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 303
+average rate: 50.000
+	min: 0.019s max: 0.021s std dev: 0.00011s window: 353
+average rate: 49.999
+	min: 0.019s max: 0.021s std dev: 0.00011s window: 404
+

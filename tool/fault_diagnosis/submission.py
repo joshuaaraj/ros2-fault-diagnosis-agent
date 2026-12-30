@@ -1,5 +1,6 @@
 """Checks an LLM's diagnosis, but not whether its reasoning is right."""
 import copy
+import json
 
 from fault_diagnosis.names import UnknownName
 from fault_diagnosis.prompt import DEFINITIONS
@@ -33,9 +34,12 @@ _TOOL = {
                     'properties': {
                         'fault_type': {'type': 'string', 'enum': list(DEFINITIONS)},
                         'node': {'type': 'string', 'description': 'The node at fault'},
-                        'topic': {'type': 'string', 'description': 'If one applies'},
-                        'frame': {'type': 'string', 'description': 'If one applies'},
-                        'explains': _ids('Violations that it explains, such as M1'),
+                        'topic': {'type': 'string', 'description': (
+                            'Required for a qos_mismatch, for a slow_publisher unless it sends '
+                            'several topics too slowly, and for a wrong_remap of a topic')},
+                        'frame': {'type': 'string', 'description': 'Required for a stale_tf'},
+                        'explains': _ids('Every violation that it explains, its own too, such as '
+                                         'M1'),
                         'evidence': _ids('What shows it, such as M1 or E1'),
                         'reason': {'type': 'string', 'description': 'One sentence'},
                     },
@@ -91,15 +95,17 @@ class _Checker:
         self._required = [
             m['id'] for m in measurements if reviewing and m['status'] == 'failed']
         self._citable = self._measured | set(evidence)
+        # The node that sends each topic whose rate was measured.
+        self._senders = {m['id']: m['node'] for m in measurements if m['check'] == 'min_rate'}
         self._problems = []
 
     def check(self, arguments):
-        causes = arguments.get('root_causes')
+        causes = _parsed(arguments.get('root_causes'))
         if not isinstance(causes, list):
             self._problems.append('root_causes must be a list')
             causes = []
         causes = [self._cause(c, f'root_causes[{i}]') for i, c in enumerate(causes)]
-        unexplained = self._violations(arguments.get('unexplained'), 'unexplained')
+        unexplained = self._violations(_parsed(arguments.get('unexplained')), 'unexplained')
         why = _text(arguments.get('unexplained_reason'))
         if unexplained and not why:
             self._problems.append('unexplained_reason is required if unexplained is not empty')
@@ -112,7 +118,8 @@ class _Checker:
             self._problems.append(
                 f'{", ".join(missing)} '
                 + ('is a violation, so it' if len(missing) == 1 else 'are violations, so each')
-                + ' must be explained by a root cause or listed as unexplained')
+                + ' must be under explains of a root cause, even if it is evidence too, or under '
+                  'unexplained')
         located = [tuple(c[key] for key in ('fault_type', 'node', 'topic', 'frame'))
                    for c in causes
                    if c and (c['node'] or c['fault_type'] == 'dead_node' and c['topic'])]
@@ -144,6 +151,10 @@ class _Checker:
             if _text(cause.get(kind)) or fault_type in REQUIRED:
                 checked[kind] = self._name(kind, cause.get(kind), where)
         checked['explains'] = self._violations(cause.get('explains'), f'{where}: explains')
+        if (fault_type == 'slow_publisher' and checked['node'] and not checked['topic']
+                and sum(self._senders.get(i) == checked['node'] for i in checked['explains']) == 1):
+            self._problems.append(f'{where}: a topic is required, as {checked["node"]} sends only '
+                                  'one of the topics whose rates this explains')
         if cause.get('explains') == []:
             self._problems.append(f'{where}: explains must name at least one violation')
         checked['evidence'] = self._cited(
@@ -186,6 +197,16 @@ class _Checker:
                 f'{where} must hold {kind} that you were given, not {", ".join(unknown)}')
         # Without repeats, in the order given.
         return [i for i in dict.fromkeys(ids) if i in known]
+
+
+def _parsed(value):
+    """Read a list that the LLM sent as JSON text, which only its form is wrong with."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            pass
+    return value
 
 
 def _text(value):

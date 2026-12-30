@@ -59,8 +59,12 @@ def _explained(cause):
 
 def _same_fault(ours, claim, by_id):
     """Whether the LLM blames what the rules blame, although the two can word it differently."""
-    if ours['fault_type'] != claim['fault_type'] or ours['frame'] != claim['frame']:
+    if ours['fault_type'] != claim['fault_type']:
         return False
+    if ours['frame'] != claim['frame']:
+        # The rules have a cause for each frame of a node, and the LLM one for all of them.
+        return (ours['location'] == claim['location']
+                and not set(ours['evidence']).isdisjoint(claim['explains']))
     possible = possible_topics(ours, by_id)
     if (ours['location'], ours['topic']) == (claim['location'], claim['topic']) and not possible:
         return True
