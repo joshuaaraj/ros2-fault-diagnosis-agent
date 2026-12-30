@@ -1,7 +1,8 @@
 """The loop in which an LLM looks things up in a recording until it submits a diagnosis."""
 import time
 
-from fault_diagnosis.llm import CONTEXT_LIMIT, LLMContextFull, LLMError, LLMServerError, LLMTimeout
+from fault_diagnosis.llm import (
+    CONTEXT_LIMIT, LLMContextFull, LLMError, LLMServerError, LLMSpendingCap, LLMTimeout)
 from fault_diagnosis.lookups import TOOLS, LookupFailed, Lookups, dump
 from fault_diagnosis.names import Names
 from fault_diagnosis.prompt import starting_message, system_message
@@ -22,6 +23,7 @@ TIME_LIMIT = 'time limit'
 NO_TOOL_CALL = 'no tool call'
 INVALID_ANSWER = 'invalid answer'
 SERVER_ERROR = 'server error'
+SPENDING_CAP = 'spending cap'
 
 NO_CALL = 'Call a tool. To finish, call submit_diagnosis.'
 LAST_TURN = ('This is your last turn. Only submit_diagnosis is accepted now; anything else ends '
@@ -58,6 +60,7 @@ class _Investigation:
         self._submission = None
         self._server_errors = []
         self._turns = self._input_tokens = self._output_tokens = 0
+        self._cached_tokens = self._cache_write_tokens = 0
 
     def run(self):
         start = time.monotonic()
@@ -68,6 +71,8 @@ class _Investigation:
             stopped = TIME_LIMIT
         except LLMContextFull as full:
             stopped, error = CONTEXT_LIMIT, str(full)
+        except LLMSpendingCap as cap:
+            stopped, error = SPENDING_CAP, str(cap)
         except LLMError as failure:
             stopped, error = SERVER_ERROR, str(failure)
         return {
@@ -75,16 +80,24 @@ class _Investigation:
             'evidence': self._evidence,
             'llm': {
                 **self._llm.identity,
+                'max_output_tokens': self._llm.max_output_tokens,
                 'turns': self._turns,
                 'tool_calls': self._calls(),
                 'input_tokens': self._input_tokens,
                 'output_tokens': self._output_tokens,
+                # These two are part of the input tokens.
+                'cached_tokens': self._cached_tokens,
+                'cache_write_tokens': self._cache_write_tokens,
                 # The LLM reads the whole conversation again in each turn, and each time counts.
                 'tokens': self._input_tokens + self._output_tokens,
+                # Null for a local model.
+                'dollars': (None if self._llm.dollars is None
+                            else round(self._llm.dollars, 6)),
                 'time_s': round(time.monotonic() - start, 3),
                 'stopped_because': stopped,
-                # Whether the LLM or its server is why there is no answer.
-                'failed_by': {SUBMITTED: None, SERVER_ERROR: 'server'}.get(stopped, 'model'),
+                # Whether the LLM, its server or the user's cap is why there is no answer.
+                'failed_by': {SUBMITTED: None, SERVER_ERROR: 'server',
+                              SPENDING_CAP: 'cap'}.get(stopped, 'model'),
                 'error': error,
                 # The errors after which the same request was sent again.
                 'server_errors': self._server_errors,
@@ -110,6 +123,8 @@ class _Investigation:
             self._turns += 1
             self._input_tokens += reply.input_tokens
             self._output_tokens += reply.output_tokens
+            self._cached_tokens += reply.cached_tokens
+            self._cache_write_tokens += reply.cache_write_tokens
             self._messages.append(reply.message)
             if reply.cut_off:
                 return reply.cut_off, None
@@ -162,7 +177,10 @@ class _Investigation:
             try:
                 return self._llm.chat(self._messages, self._tools, left_s)
             except LLMServerError as error:
-                if wait_s is None or time.monotonic() + wait_s >= end:
+                if wait_s is None:
+                    raise
+                wait_s = max(wait_s, error.retry_after_s)
+                if time.monotonic() + wait_s >= end:
                     raise
                 self._server_errors.append(str(error))
                 time.sleep(wait_s)

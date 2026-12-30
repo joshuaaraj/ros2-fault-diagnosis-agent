@@ -6,6 +6,7 @@ import secrets
 import sys
 from pathlib import Path
 
+from fault_diagnosis.claude import EFFORTS, PREFIX, PRICES, Claude
 from fault_diagnosis.dataflow import TF_TOPICS, TF_TYPE
 from fault_diagnosis.files import (
     InputError, new_id, read_input, write_json, write_json_lines)
@@ -40,7 +41,7 @@ def _parser():
                           help='YAML description of the intended system; without one, most '
                                'causes are only suspected')
     window = argparse.ArgumentParser(add_help=False)
-    window.add_argument('--window', type=_seconds, default=15.0, metavar='SECONDS',
+    window.add_argument('--window', type=_positive, default=15.0, metavar='SECONDS',
                         help='how long to observe after discovery (default: 15)')
 
     variant = argparse.ArgumentParser(add_help=False)
@@ -48,10 +49,16 @@ def _parser():
                          help='what diagnoses the recording; in the hybrid, an LLM reviews '
                               f"the rules' answer (default: {RULES_ONLY})")
     variant.add_argument('--model', default=DEFAULT_MODEL, metavar='NAME',
-                         help=f'the local model that {LLM_ONLY} and {HYBRID} use '
-                              f'(default: {DEFAULT_MODEL})')
+                         help=f'the model that {LLM_ONLY} and {HYBRID} use: a local one '
+                              f'(default: {DEFAULT_MODEL}), or {" or ".join(PRICES)}, which '
+                              'sends what was recorded to Anthropic and costs money')
+    variant.add_argument('--effort', choices=EFFORTS,
+                         help=f'how much a Claude model thinks (default: {EFFORTS[0]})')
+    variant.add_argument('--max-dollars', type=_positive, metavar='DOLLARS',
+                         help='stop a diagnosis by a Claude model before a request that could '
+                              'bring its cost above this (default: no cap)')
     variant.add_argument('--seed', type=int, metavar='NUMBER',
-                         help="the model's seed (default: a random one, which is saved)")
+                         help="a local model's seed (default: a random one, which is saved)")
     variant.add_argument('--ollama-url', default=DEFAULT_URL, metavar='URL',
                          help=f'where Ollama runs (default: {DEFAULT_URL})')
 
@@ -70,7 +77,7 @@ def _parser():
     return parser
 
 
-def _seconds(text):
+def _positive(text):
     value = float(text)
     if not (math.isfinite(value) and value > 0):
         raise argparse.ArgumentTypeError('must be more than 0')
@@ -92,6 +99,17 @@ def _llm(arguments):
     """Return the LLM that the variant uses, or None. Raise InputError if it can't be used."""
     if arguments.variant == RULES_ONLY:
         return None
+    if arguments.model.startswith(PREFIX):
+        if arguments.seed is not None:
+            raise InputError(f'{arguments.model} accepts no --seed')
+        llm = Claude(arguments.model, arguments.effort or EFFORTS[0], arguments.max_dollars)
+        # The hybrid still has the rules' answer.
+        if llm.key_problem and arguments.variant == LLM_ONLY:
+            raise InputError(llm.key_problem)
+        return llm
+    for option, value in (('--effort', arguments.effort), ('--max-dollars', arguments.max_dollars)):
+        if value is not None:
+            raise InputError(f'{option} is only for Claude models, not {arguments.model}')
     seed = secrets.randbelow(2**31) if arguments.seed is None else arguments.seed
     return Ollama(arguments.model, seed, arguments.ollama_url)
 
