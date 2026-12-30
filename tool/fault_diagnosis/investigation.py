@@ -29,28 +29,30 @@ LAST_TURN = ('This is your last turn. Only submit_diagnosis is accepted now; any
 REFUSED = 'not carried out: only submit_diagnosis is accepted now'
 
 
-def investigate(llm, recording, manifest, measurements, observations):
+def investigate(llm, recording, manifest, measurements, observations, rules_answer=None):
     """
-    Let the LLM diagnose a recording.
+    Let the LLM diagnose a recording, or review the rules' answer if there is one.
 
     Return its `submission`, or None if it made none, the `evidence` it looked up, the `llm`
     section of report.json, and the `transcript`, which starts with the tools it was given.
     """
-    return _Investigation(llm, recording, manifest, measurements, observations).run()
+    return _Investigation(
+        llm, recording, manifest, measurements, observations, rules_answer).run()
 
 
 class _Investigation:
-    def __init__(self, llm, recording, manifest, measurements, observations):
+    def __init__(self, llm, recording, manifest, measurements, observations, rules_answer):
         self._llm = llm
         self._measurements = measurements
         self._names = Names(recording, manifest)
         self._lookups = Lookups(recording, manifest, self._names)
         self._given = manifest['given']
+        self._reviewing = rules_answer is not None
         self._tools = [*TOOLS, submit_tool(self._given)]
         self._messages = [
             {'role': 'system', 'content': system_message(self._given)},
             {'role': 'user',
-             'content': starting_message(manifest, measurements, observations)}]
+             'content': starting_message(manifest, measurements, observations, rules_answer)}]
         self._evidence = []
         self._other_calls = []
         self._submission = None
@@ -172,7 +174,8 @@ class _Investigation:
                 raise LookupFailed('the arguments must be an object')
             if name == SUBMIT:
                 self._submission = check_submission(
-                    arguments, self._names, self._measurements, seen, self._given)
+                    arguments, self._names, self._measurements, seen, self._given,
+                    self._reviewing)
                 result = {'accepted': True}
             elif name in {tool['name'] for tool in TOOLS}:
                 result, summary = self._lookups.call(name, arguments)

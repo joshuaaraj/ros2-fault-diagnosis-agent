@@ -118,6 +118,28 @@ In `report.json`, `stopped_because` under `llm` is `submitted`, `turn limit`, `t
 
 `report.json` has the lookups under `evidence`, and the model, build, seed, settings, turns, tokens, time and reason for stopping under `llm`, with the calls that failed and the submissions under `other_calls`. `rules_answer` is null. `transcript.jsonl` beside it holds the whole conversation, one message on each line, after a first line with the tools that the model was given.
 
+## Let a local LLM review the rules
+
+With `--variant hybrid`, the rules diagnose first, and the model then reviews their answer. It takes the same options as LLM-only, and has the same system prompt, tools, limits and answer format:
+
+```sh
+fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.yaml --variant hybrid
+```
+
+- **When it is asked:** only if there is at least one violation, which includes a suspected one without a manifest. Checks that couldn't be run and observations don't count. Otherwise the rules' answer stands, and `llm` in `report.json` is null.
+- **What it gets besides:** which measurements are violations, the rules' root causes, each symptom they dismissed and why, and what they left unexplained. It is told that the measurements are reliable and that the explanation may be wrong. Without a manifest, it doesn't get the observations, since no rule checks them, but it can look them up.
+- **What it can change:** which violations are causes or symptoms, and the fault type and location of each cause. It can't drop or add a violation: an answer that leaves one out, or that calls something a violation that passed its check, counts as one in the wrong form.
+- **Its answer is final**, even if it is "I don't know". Its causes are labelled confirmed or suspected in the same way as for LLM-only.
+- **If it fails**, for any of the reasons [above](#diagnose-with-a-local-llm), the rules' answer is returned instead, and the report says why: "Blamed by the rules only; the LLM hit its 12-turn limit". A model that can't be used, for example because it isn't pulled, is still an error with exit code 2 before anything is recorded.
+
+The report says of each cause whether the rules, the LLM or both blamed it, and shows what the LLM rejected of the rules' reasoning. Both blame the same fault if its type and location agree. Three cases count as the same, because the rules can't always name one side or topic:
+
+- The rules name both sides of a QoS mismatch, and the LLM one of them.
+- The rules name several topics that may be meant by a wrong remap, and the LLM one of them.
+- One of them gives a single topic of a slow publisher, and the other gives none, which means several.
+
+In `report.json`, each cause has `blamed_by`, a list of `rules` and `llm`. `source` under `answer` is `llm`, or `rules` if the LLM failed or wasn't asked, and `fallback_reason` says why it failed. `rules_answer` always has the rules' whole answer, and `rejected` what the LLM changed in it: a `cause`, whether that `cause_kept` is still one of the LLM's, and the `violations` that it no longer explains.
+
 ## Manifest
 
 The [demo pipeline's manifest](../pipeline/manifest.yaml) shows the format. Every field is optional, and what is left out isn't checked. Names are fully qualified and match exactly, without wildcards. A frame may also have `static: true`, and then no `max_age_s`.
@@ -218,7 +240,7 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
 
 `recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`, and the logger, level and text of each entry on `/rosout`. Entries from before the tool listened are included if their node still stores them: with Fast DDS, its last 400 from the last 10 s. The source file, function and line of an entry are never stored. The recording also holds the value and description of every node's parameters, so look through it before you share it. The rest reads only a recording and a manifest.
 
-For LLM-only, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. `ollama.py` is the only adapter to a model, which `cli.py` creates; `llm.py` describes what another provider's adapter must do.
+For LLM-only and the hybrid, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. For the hybrid, `review.py` compares that with the rules' answer. `ollama.py` is the only adapter to a model, which `cli.py` creates; `llm.py` describes what another provider's adapter must do.
 
 The tool never imports from `benchmark/`, and its image doesn't contain it.
 
