@@ -1,6 +1,6 @@
 # Benchmark scoring and decision rule
 
-How the v1 benchmark is scored, and which result leads to which conclusion. This was written before the rules, the tool's prompts or the pipeline existed, but after a [small model trial](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/11) on four canned cases. It was amended on 2026-12-29, before the freeze and any scored run, to settle [gaps found while building the scorer](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/40). It is not changed after the freeze. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md); the scenarios and predictions are in [`scenarios.md`](scenarios.md).
+How the v1 benchmark is scored, and which result leads to which conclusion. This was written before the rules, the tool's prompts or the pipeline existed, but after a [small model trial](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/11) on four canned cases. It was amended on 2026-12-29, before the freeze and any scored run, to settle [gaps found while building the scorer](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/40), and on 2026-12-30, also before both, to set the [spending limit](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/44) of one paid diagnosis. It is not changed after the freeze. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md); the scenarios and predictions are in [`scenarios.md`](scenarios.md).
 
 **This file names scenarios and node locations. No diagnoser may be able to read it.**
 
@@ -82,6 +82,7 @@ It appears in the same tables, with win-loss counts against each of the other tw
 
 - **Coverage:** each scenario's first valid recording, once for each LLM variant. That is about 40 paid diagnoses, because the hybrid shouldn't call the LLM on healthy scenarios.
 - **Budget:** $20, including the pilot. If the pilot projects over it, drop to `medium` effort, then to Claude Sonnet 5.6. If it is still over, cut LLM-only on base scenarios, then on hard ones.
+- **Spending limit:** each diagnosis may cost $2 at most. Hitting that is a diagnoser failure, like any other limit. None is started with less than $2 of the budget left, so all have the same limit.
 - **Comparison:** beside the rules and the local model on the same recordings, as counts.
 
 To read the result, take each hybrid's **net wins** over the rules (wins minus losses) on the 18 faulty recordings:

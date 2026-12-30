@@ -6,7 +6,7 @@ import time
 
 from harness.lab import Diagnoser, LabError
 from harness.plan import RULES_ONLY, check_same
-from harness.spending import cost
+from harness.spending import DIAGNOSIS_CAP, cost
 from harness.trial import record_trial, recording_path, say
 from scorer.inputs import InputError
 
@@ -22,7 +22,7 @@ class Batch:
     Its folders, in the run's own:
 
     - `<run>/<recording>/<variant>/`: the finished diagnoses, which are the ones to score
-    - `unscored/<run>/<recording>/<variant>/`: those that a server failed or the budget stopped
+    - `unscored/<run>/<recording>/<variant>/`: those that a server failed
     - `unfinished/`: the diagnosis that is being made
     """
 
@@ -36,7 +36,7 @@ class Batch:
         for number, job in enumerate(self._plan.jobs, 1):
             if self._log.excludes(job.scenario) or self.report(job):
                 continue
-            if job.run == 'reference' and self._spending.cap() is None:
+            if job.run == 'reference' and self._spending.used_up:
                 continue
             entry = self._log.recording(job.scenario, job.trial) or self._record(job.scenario)
             if entry:
@@ -46,27 +46,23 @@ class Batch:
     def missing(self):
         """Return the jobs without a diagnosis to score, apart from excluded scenarios."""
         return [job for job in self._plan.jobs if not self._log.excludes(job.scenario)
-                and not self._has(job, self._scored)]
+                and not self._has(job)]
 
     def report(self, job):
-        """Return the final report of a job, or None. One that hit the spending cap is final too."""
-        for place in (self._scored, self._capped):
-            if self._has(job, place):
-                return _read_report(place(job, self._log.recording(job.scenario, job.trial)))
-        return None
+        """Return the final report of a job, or None."""
+        if not self._has(job):
+            return None
+        return _read_report(self._scored(job, self._log.recording(job.scenario, job.trial)))
 
-    def _has(self, job, place):
+    def _has(self, job):
         entry = self._log.recording(job.scenario, job.trial)
-        return entry is not None and place(job, entry).exists()
+        return entry is not None and self._scored(job, entry).exists()
 
     def _scored(self, job, entry):
         return self._out / job.run / entry['id'] / job.variant
 
     def _unscored(self, job, entry, name):
         return self._out / 'unscored' / job.run / entry['id'] / job.variant / name
-
-    def _capped(self, job, entry):
-        return self._unscored(job, entry, 'spending-cap')
 
     def _record(self, scenario):
         if scenario in self._broken:
@@ -91,10 +87,6 @@ class Batch:
             report, folder = self._attempt(job, content)
             self._check_report(job, entry, report)
             llm = report['llm'] or {'failed_by': None}
-            if llm['failed_by'] == 'cap':
-                # Our budget stopped it, so it says nothing about the model.
-                say(f'Not scored: {llm["error"]}')
-                return _move(folder, self._capped(job, entry))
             reruns = self._log.reruns(job.run, job.variant, entry['id'])
             if llm['failed_by'] != 'server' or reruns >= len(RERUN_WAITS_S):
                 _move(folder, self._scored(job, entry))
@@ -103,7 +95,7 @@ class Batch:
             self._log.add_rerun(job.run, job.variant, entry['id'], llm['error'])
             _move(folder, self._unscored(job, entry, f'server-error-{reruns + 1}'))
             time.sleep(RERUN_WAITS_S[reruns])
-            if job.run == 'reference' and self._spending.cap() is None:
+            if job.run == 'reference' and self._spending.used_up:
                 return None
 
     def _watch_server(self, llm):
@@ -123,10 +115,10 @@ class Batch:
             shutil.rmtree(folder)
         diagnoser = Diagnoser(job.variant, manifest=job.run != 'no-manifest')
         if job.run == 'reference':
-            model, cap = self._plan.settings['reference_model'], self._spending.cap()
+            model = self._plan.settings['reference_model']
             diagnoser = diagnoser._replace(
-                model=model, effort=self._plan.settings['effort'], max_dollars=cap)
-            self._spending.reserve(cap, model, job.variant)
+                model=model, effort=self._plan.settings['effort'], max_dollars=DIAGNOSIS_CAP)
+            self._spending.reserve(model, job.variant)
         elif job.variant != RULES_ONLY:
             diagnoser = diagnoser._replace(model=LOCAL_MODEL, seed=job.seed)
         self._lab.diagnose(content, folder, diagnoser)

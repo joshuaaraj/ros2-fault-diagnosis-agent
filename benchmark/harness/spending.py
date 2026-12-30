@@ -5,10 +5,9 @@ from harness.files import save_json
 from scorer.inputs import InputError
 
 BUDGET = 20
-# The most that one diagnosis may cost. It counts in full until the real cost is known.
+# The most that one diagnosis may cost. It is the same for all, because hitting it is a failure of
+# the diagnoser. It counts in full until the real cost is known.
 DIAGNOSIS_CAP = 2
-# With less left, the tool would refuse even a first request.
-LEAST_CAP = 0.5
 
 
 class Spending:
@@ -27,15 +26,15 @@ class Spending:
     def total(self):
         return sum(entry['dollars'] for entry in self._entries)
 
-    def cap(self):
-        """Return what the next diagnosis may cost, or None if the budget is used up."""
-        cap = round(min(DIAGNOSIS_CAP, BUDGET - self.total), 6)
-        return cap if cap >= LEAST_CAP else None
+    @property
+    def used_up(self):
+        """Whether too little is left for another diagnosis with the full cap."""
+        return round(BUDGET - self.total, 6) < DIAGNOSIS_CAP
 
-    def reserve(self, cap, model, variant):
+    def reserve(self, model, variant):
         """Count a diagnosis with its cap, before it starts, so a crash can't hide its cost."""
         self._entries.append(
-            {'model': model, 'variant': variant, 'dollars': cap, 'known': False})
+            {'model': model, 'variant': variant, 'dollars': DIAGNOSIS_CAP, 'known': False})
         save_json(self._path, self._entries)
 
     def settle(self, dollars):

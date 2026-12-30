@@ -309,9 +309,9 @@ def test_spending_stops_at_20_dollars(run):
     result = run(lab, *REFERENCE)
     assert result.code == 1
     caps = [d.max_dollars for _, d in lab.diagnosed if d.model == 'claude-opus-5-6']
-    # What is left is never less than what the next one may cost.
-    assert caps == [2] * 10 + [1]
-    assert sum(e['dollars'] for e in run.spending()) >= 19.5
+    # The $1 that is left would not be a fair limit for another one.
+    assert caps == [2] * 10
+    assert sum(e['dollars'] for e in run.spending()) == pytest.approx(19)
     assert 'budget is used up' in result.err
     # The rest of the benchmark is not affected.
     assert len(reports(run.out / 'local')) == 14 * 3
@@ -336,16 +336,16 @@ def test_a_run_cannot_go_on_with_another_budget(run, tmp_path):
     assert 'spending was' in result.err
 
 
-def test_a_diagnosis_stopped_by_the_cap_is_not_scored_or_repeated(run):
+def test_a_diagnosis_that_hits_its_cap_is_a_result(run):
     options = ('--scenarios', 'B5', '--trials', '1', '--skip', 'no-manifest')
-    lab = FakeLab(fail=lambda d: 'cap' if d.max_dollars and d.variant == 'hybrid' else None)
+    lab = FakeLab(fail=lambda d: 'cap' if d.max_dollars else None)
     result = run(lab, *options)
-    assert result.code == 1
-    assert 'B5 trial 1, hybrid (reference)' in result.err
-    assert [v for _, v in reports(run.out / 'reference')] == ['LLM-only']
-    assert ' B5 hybrid,' in result.out.split('No report:')[1].splitlines()[0]
+    assert result.code == 0, result.err
+    assert reports(run.out / 'reference') == planned(run)['reference']
+    assert run.log()['setup_reruns'] == []
+    assert ' B5 ' not in result.out.split('No report:')[1].splitlines()[0]
     lab = FakeLab()
-    assert run(lab, *options).code == 1
+    assert run(lab, *options).code == 0
     assert lab.diagnosed == []
 
 
@@ -389,6 +389,13 @@ def test_the_pilot_projects_the_full_cost(run):
 def test_the_pilot_says_if_the_full_run_is_too_expensive(run):
     result = run(FakeLab(dollars=0.59), '--pilot')
     assert 'Projected: $24.00, and $27.60' in result.out
+    assert 'is over the budget of $20' in result.out
+
+
+def test_the_pilot_leaves_room_for_the_cap_of_the_last_diagnosis(run):
+    # 6 + 40 diagnoses come to $19.78, but the last one could not start with $0.65 left.
+    result = run(FakeLab(dollars=0.42), '--pilot')
+    assert '$19.78 with the' in result.out
     assert 'is over the budget of $20' in result.out
 
 

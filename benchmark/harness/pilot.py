@@ -1,6 +1,6 @@
 """Projects what the reference model will cost from a few diagnoses."""
 from harness.plan import LLM_VARIANTS, reference_diagnoses
-from harness.spending import BUDGET, cost
+from harness.spending import BUDGET, DIAGNOSIS_CAP, cost
 from scorer.inputs import InputError
 
 # One fault that the rules read off the graph, one of rates and one of frames.
@@ -13,7 +13,7 @@ def project(reports, settings, scenarios, spent):
 
     `spent` is the total so far, with the pilot.
     """
-    lines, projected = [], 0
+    lines, projected, mean = [], 0, DIAGNOSIS_CAP
     planned = reference_diagnoses(settings, scenarios)
     for variant in LLM_VARIANTS:
         # What a server failed was cheap, but won't be in the full run.
@@ -32,8 +32,11 @@ def project(reports, settings, scenarios, spent):
         lines.append(f'{variant}: {count} paid diagnoses at ${mean:.3f} = ${mean * count:.2f} '
                      f'(the pilot had {len(costs)}, up to ${max(costs):.3f})')
     total = spent + projected
+    # The last diagnosis starts only if its whole cap is left.
+    fits = total - mean + DIAGNOSIS_CAP <= BUDGET
     return '\n'.join([
         *lines,
         f'Projected: ${projected:.2f}, and ${total:.2f} with the ${spent:.2f} spent so far.',
-        f'This {"fits" if total <= BUDGET else "is over"} the budget of ${BUDGET}. The hard '
-        'scenarios are not in the pilot, and may cost more.'])
+        f'This {"fits" if fits else "is over"} the budget of ${BUDGET}, with ${DIAGNOSIS_CAP} '
+        'left to start the last diagnosis. The hard scenarios are not in the pilot, and may cost '
+        'more.'])

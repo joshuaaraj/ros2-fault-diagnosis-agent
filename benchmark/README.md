@@ -99,9 +99,9 @@ They can't be changed once a run has started, so make the [cuts](../docs/benchma
 
 All pilots and runs share a budget of $20, counted in `runs/spending.json` in this repo. Keep that file, and use only one: another worktree or clone doesn't know it.
 
-- One diagnosis may cost $2 at most, or what is left. With less than $0.50 left, no more are started.
+- One diagnosis may cost $2 at most. With less than that left, no more are started, so that all have the same limit.
 - An interrupted diagnosis counts with all that it was allowed to cost, because its real cost is unknown.
-- A diagnosis that hits its cap isn't scored or repeated. The scorer lists it as "no report".
+- A diagnosis that hits its cap is scored as the diagnoser's own failure, like any other [limit](../docs/benchmark/scoring.md#runs-that-fail).
 
 The pilot diagnoses B1, B7 and B9 with both LLM variants, in `runs/pilot`, and projects the cost from the mean of each variant. Its recordings are never scored. Give it `--exclude` or `--cut-llm-only` to see what a cut would save, without paying again. Another model or effort needs another `--out`.
 
@@ -114,7 +114,7 @@ recordings/
 local/<recording id>/<variant>/<report id>/report.json
 reference/         # the same
 no-manifest/       # the same
-unscored/          # failed attempts that were rerun, and diagnoses that hit the spending cap
+unscored/          # failed attempts that were rerun
 results.md         # the scores
 unfinished/, lock  # only for the command itself
 ```

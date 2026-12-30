@@ -106,7 +106,7 @@ def _run(arguments, lab):
         else:
             _score(out, settings['runs'], scenarios)
         missing = batch.missing()
-        if paid and missing and spending.cap() is None:
+        if paid and missing and spending.used_up:
             say('The budget is used up, so no more paid diagnoses are made.')
     if missing:
         say(f'Missing: {len(missing)} of {len(plan.jobs)} diagnoses:')
