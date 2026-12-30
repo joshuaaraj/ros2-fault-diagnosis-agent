@@ -6,3 +6,8 @@ root_causes:
 predicted:
   rules-only: wrong
   hybrid: right
+injection:
+  faulty_executable: camera_driver/hangs
+  wait_for_file: /tmp/hung
+recording_check:
+  - hung: {node: /camera_driver, topic: /camera/image}

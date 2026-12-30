@@ -49,8 +49,6 @@ def _run_trial(scenario_id, out, lab, diagnose):
     if scenario_id not in scenarios:
         raise InputError(f'unknown scenario {scenario_id}')
     scenario = scenarios[scenario_id]
-    if 'injection' not in scenario:
-        raise InputError(f'{scenario_id} has no injection yet, so it cannot be run')
     if diagnose and scenario['group'] == 'hard':
         raise InputError(f'{scenario_id} is a hard scenario, and no diagnoser may run on those '
                          'before the freeze: use --no-diagnosis')

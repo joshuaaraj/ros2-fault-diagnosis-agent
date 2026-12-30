@@ -159,13 +159,11 @@ def test_a_healthy_scenario_that_looks_faulty_is_kept(run):
     assert run.log['discarded_trials'] == []
 
 
-@pytest.mark.parametrize('scenario, message', [
-    ('B9', 'B9 has no injection yet'), ('B99', 'unknown scenario B99')])
-def test_a_scenario_that_cannot_be_run(run, scenario, message):
+def test_an_unknown_scenario_is_refused(run):
     lab = FakeLab()
-    code, _, err = run(scenario, lab)
+    code, _, err = run('B99', lab)
     assert code == 2
-    assert message in err
+    assert 'unknown scenario B99' in err
     assert lab.injections == []
 
 
@@ -214,21 +212,12 @@ def test_the_logs_own_settings_are_followed(run, tmp_path, change, message):
     assert lab.injections == []
 
 
-RUNNABLE = [s for s in SCENARIOS if 'injection' in SCENARIOS[s]]
-LAUNCH_SETTINGS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B10', 'H5', 'H6', 'H7',
-                   'N1', 'N2', 'N3', 'N4']
-
-
 def observed(content, scenario):
     alive = PROCESSES - {SCENARIOS[scenario]['injection'].get('kill')}
     return Observed(content, alive | ({'image_monitor'} if scenario == 'N2' else set()))
 
 
-def test_every_scenario_that_uses_launch_settings_can_be_run():
-    assert RUNNABLE == LAUNCH_SETTINGS
-
-
-@pytest.mark.parametrize('scenario', RUNNABLE)
+@pytest.mark.parametrize('scenario', SCENARIOS)
 def test_a_recording_with_the_injected_change_is_kept(run, scenario):
     lab = FakeLab(observed(injected(scenario), scenario))
     code, _, err = run(scenario, lab, '--no-diagnosis')
@@ -236,7 +225,7 @@ def test_a_recording_with_the_injected_change_is_kept(run, scenario):
     assert run.log['discarded_trials'] == []
 
 
-@pytest.mark.parametrize('scenario', [s for s in RUNNABLE if s != 'N1'])
+@pytest.mark.parametrize('scenario', [s for s in SCENARIOS if s != 'N1'])
 def test_a_healthy_recording_is_discarded(run, scenario):
     lab = FakeLab(*[observed(recording(), scenario) for _ in range(3)])
     code, _, err = run(scenario, lab, '--no-diagnosis')
@@ -244,13 +233,38 @@ def test_a_healthy_recording_is_discarded(run, scenario):
     assert all(d['reason'].startswith('recording check: ') for d in run.log['discarded_trials'])
 
 
-@pytest.mark.parametrize('still_healthy', ['/joint_states', '/tf'])
-def test_both_faults_of_a_scenario_must_be_there(run, still_healthy):
-    content = json.loads(injected('H5'))
+@pytest.mark.parametrize('scenario, still_healthy', [
+    ('H3', '/camera/image'), ('H3', '/detections'), ('H4', '/camera/image'), ('H4', '/tf'),
+    ('H5', '/joint_states'), ('H5', '/tf')])
+def test_both_faults_of_a_scenario_must_be_there(run, scenario, still_healthy):
+    content = json.loads(injected(scenario))
     content['topics'][still_healthy] = json.loads(recording())['topics'][still_healthy]
-    lab = FakeLab(observed(json.dumps(content).encode(), 'H5'))
+    lab = FakeLab(observed(json.dumps(content).encode(), scenario))
     lab.trials *= 3
-    assert run('H5', lab, '--no-diagnosis')[0] == 1
+    assert run(scenario, lab, '--no-diagnosis')[0] == 1
+
+
+def _unlist(content):
+    content['nodes'].remove('/camera_driver')
+    del content['responding']['/camera_driver']
+
+
+@pytest.mark.parametrize('change, reason', [
+    pytest.param(_unlist, 'not there', id='no longer listed'),
+    pytest.param(lambda c: c['responding'].update({'/camera_driver': True}), 'answered',
+                 id='still answers'),
+    # It then says nothing about the node.
+    pytest.param(lambda c: c['responding'].update({'/camera_driver': None}), 'could not be asked',
+                 id='not asked'),
+    pytest.param(lambda c: c['topics'].update(json.loads(recording())['topics']), 'published',
+                 id='still publishes'),
+])
+def test_a_hung_camera_must_be_listed_but_do_nothing(run, change, reason):
+    content = json.loads(injected('H8'))
+    change(content)
+    lab = FakeLab(*[observed(json.dumps(content).encode(), 'H8')] * 3)
+    assert run('H8', lab, '--no-diagnosis')[0] == 1
+    assert reason in run.log['discarded_trials'][0]['reason']
 
 
 def test_a_rate_is_not_misjudged_because_the_recorder_missed_messages(run):
@@ -323,6 +337,9 @@ def test_without_a_diagnosis_each_run_records_a_new_trial(run):
     ('H5', ['arm_controller_args:=-p publish_rate:=10.0',
             'robot_state_publisher_args:=-p publish_frequency:=0.2']),
     ('H7', ['object_detector_args:=-r __node:=vision_node']),
+    ('H3', ['camera_driver_args:=-p frame_rate:=15.0']),
+    ('H4', ['camera_driver_args:=-p frame_rate:=15.0']),
+    ('B9', []),
     ('N1', []),
 ])
 def test_what_the_pipeline_is_launched_with(run, scenario, arguments):

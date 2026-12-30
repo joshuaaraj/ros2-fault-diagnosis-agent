@@ -27,6 +27,7 @@ def injected(scenario):
 def _healthy():
     return {
         'window_start_ns': START_NS, 'window_s': WINDOW_S, 'nodes': list(NODES),
+        'responding': {node: True for node in NODES},
         'endpoints': [
             _endpoint('publisher', '/camera_driver', '/camera/image', BEST_EFFORT),
             _endpoint('subscriber', '/object_detector', '/camera/image', BEST_EFFORT),
@@ -36,8 +37,8 @@ def _healthy():
             _endpoint('subscriber', '/arm_controller', '/grasp_pose'),
             _endpoint('publisher', '/arm_controller', '/joint_states'),
         ],
-        'topics': {'/camera/image': _messages(30), '/joint_states': _messages(50),
-                   '/tf': _tf(50)},
+        'topics': {'/camera/image': _messages(30), '/detections': _messages(30),
+                   '/joint_states': _messages(50), '/tf': _tf(50)},
     }
 
 
@@ -45,17 +46,18 @@ def _endpoint(kind, node, topic, qos=QOS):
     return {'kind': kind, 'node': node, 'topic': topic, 'qos': dict(qos)}
 
 
-def _messages(hz):
-    """What is heard from 1 s before the window to 1 s after it."""
+def _messages(hz, late_s=0):
+    """What is heard from 1 s before the window to 1 s after it, stamped this late."""
     times = [START_NS + round((i / hz - 1) * 1e9) for i in range(round((WINDOW_S + 2) * hz))]
-    return {'problem': None, 'messages': [[t + 10**6, t, i + 1000, t]
+    return {'problem': None, 'messages': [[t + 10**6, t, i + 1000, t - late_s * 10**9]
                                           for i, t in enumerate(times)]}
 
 
-def _tf(hz):
-    """The arm's frames at this rate, between those of the object at 30 Hz."""
-    sent = [(m, child) for rate, child in ((hz, 'panda_link1'), (30, 'object'))
-            for m in _messages(rate)['messages']]
+def _tf(hz, object_hz=30, object_late_s=0):
+    """The arm's frames at this rate, between those of the object."""
+    sent = [(m, child) for rate, child, late_s in (
+                (hz, 'panda_link1', 0), (object_hz, 'object', object_late_s))
+            for m in _messages(rate, late_s)['messages']]
     sent.sort(key=lambda pair: pair[0][1])
     return {'problem': None, 'messages': [m for m, _ in sent],
             'transforms': [[['parent', child, m[3], [0, 0, 0], [0, 0, 0, 1]]]
@@ -77,15 +79,21 @@ def _remap(node, topic, other):
 
 
 def _rate(topic, hz):
-    return lambda content: content['topics'].update({topic: _messages(hz)})
+    return _topics({topic: _messages(hz)})
+
+
+def _topics(changed):
+    return lambda content: content['topics'].update(changed)
 
 
 def _without(node):
     return lambda content: content['nodes'].remove(node)
 
 
-def _slow_joint_states_and_frames(content):
-    content['topics'].update({'/joint_states': _messages(10), '/tf': _tf(0.2)})
+def _hung_camera(content):
+    content['responding']['/camera_driver'] = False
+    for topic in ('/camera/image', '/detections'):
+        content['topics'][topic]['messages'] = []
 
 
 def _renamed_detector(content):
@@ -109,10 +117,18 @@ CHANGES = {
     'B6': _without('/grasp_planner'),
     'B7': _rate('/camera/image', 10),
     'B8': _rate('/joint_states', 10),
-    'B10': lambda content: content['topics'].update({'/tf': _tf(0.2)}),
-    'H5': _slow_joint_states_and_frames,
+    'B9': _topics({'/tf': _tf(50, object_late_s=2)}),
+    'B10': _topics({'/tf': _tf(0.2)}),
+    'H1': _topics({'/joint_states': _messages(50, late_s=2)}),
+    'H2': _topics({'/camera/image': _messages(30, late_s=2)}),
+    'H3': _topics({'/camera/image': _messages(15), '/detections': _messages(5),
+                   '/tf': _tf(50, object_hz=5)}),
+    'H4': _topics({'/camera/image': _messages(15), '/detections': _messages(15),
+                   '/tf': _tf(50, object_hz=15, object_late_s=2)}),
+    'H5': _topics({'/joint_states': _messages(10), '/tf': _tf(0.2)}),
     'H6': _rate('/joint_states', 1),
     'H7': _renamed_detector,
+    'H8': _hung_camera,
     'N2': _monitor,
     'N3': _qos('/grasp_planner', '/detections', reliability='best_effort'),
     'N4': _rate('/camera/image', 27),

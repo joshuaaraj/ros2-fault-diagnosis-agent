@@ -6,3 +6,7 @@ root_causes:
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  faulty_executable: object_detector/late_transforms
+recording_check:
+  - frame_age: {frame: object, seconds: 2}

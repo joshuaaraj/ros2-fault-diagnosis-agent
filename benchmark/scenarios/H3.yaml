@@ -10,3 +10,10 @@ root_causes:
 predicted:
   rules-only: wrong
   hybrid: wrong
+injection:
+  faulty_executable: object_detector/skips_frames
+  ros_arguments:
+    camera_driver: -p frame_rate:=15.0
+recording_check:
+  - rate: {topic: /camera/image, hz: 15}
+  - rate: {topic: /detections, hz: 5}

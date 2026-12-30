@@ -6,3 +6,7 @@ root_causes:
 predicted:
   rules-only: wrong
   hybrid: right
+injection:
+  faulty_executable: arm_controller/late_stamps
+recording_check:
+  - stamp_age: {topic: /joint_states, seconds: 2}

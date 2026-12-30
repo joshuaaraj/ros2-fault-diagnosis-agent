@@ -9,3 +9,10 @@ root_causes:
 predicted:
   rules-only: wrong
   hybrid: wrong
+injection:
+  faulty_executable: object_detector/late_transforms
+  ros_arguments:
+    camera_driver: -p frame_rate:=15.0
+recording_check:
+  - rate: {topic: /camera/image, hz: 15}
+  - frame_age: {frame: object, seconds: 2}

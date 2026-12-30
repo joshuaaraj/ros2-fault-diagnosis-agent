@@ -32,6 +32,19 @@ def _node_present(recorded, node):
     return None if node in recorded['nodes'] else f'{node} is not there'
 
 
+def _hung(recorded, expected):
+    """A node that is still listed, but neither answers nor publishes."""
+    node, topic = expected['node'], expected['topic']
+    if node not in recorded['nodes']:
+        return f'{node} is not there'
+    answered = recorded['responding'].get(node)
+    if answered is None:
+        return f'{node} could not be asked for its parameters'
+    if answered:
+        return f'{node} answered'
+    return f'{node} still published {topic}' if _messages(recorded, topic) else None
+
+
 def _publishes(recorded, expected):
     if _endpoints(recorded, 'publisher', **expected):
         return None
@@ -99,6 +112,30 @@ def _frame_period(recorded, expected):
     return None
 
 
+def _stamp_age(recorded, expected):
+    """How old a topic's header stamps usually are when they are sent."""
+    ages = [sent_ns - stamp_ns for _, sent_ns, _, stamp_ns in _messages(recorded, expected['topic'])
+            if stamp_ns is not None]
+    return _wrong_age(expected['topic'], ages, expected['seconds'])
+
+
+def _frame_age(recorded, expected):
+    """How old a frame's stamps usually are when its transforms are sent."""
+    held = recorded['topics'].get('/tf', {}).get('transforms', [])
+    ages = [message[1] - stamp_ns for message, transforms in zip(_messages(recorded, '/tf'), held)
+            for _, child, stamp_ns, *_ in transforms if child == expected['frame']]
+    return _wrong_age(expected['frame'], ages, expected['seconds'])
+
+
+def _wrong_age(name, ages_ns, intended_s):
+    if not ages_ns:
+        return f'{name} never arrived with a stamp'
+    actual_s = median(ages_ns) / 1e9
+    if abs(actual_s - intended_s) > AGE_TOLERANCE_S:
+        return f'{name} was usually stamped {actual_s:.2f} s before it was sent, not {intended_s}'
+    return None
+
+
 def _endpoints(recorded, kind, node, topic):
     return [e for e in recorded['endpoints']
             if (e['kind'], e['node'], e['topic']) == (kind, node, topic)]
@@ -115,12 +152,18 @@ def _is_close(actual, intended):
 # Half of the smallest injected difference, which is 27 Hz instead of 30.
 TOLERANCE = 0.05
 
+# Healthy stamps are a few milliseconds old, but more on a busy machine.
+AGE_TOLERANCE_S = 0.5
+
 CHECKS = {
     'node_absent': _node_absent,
     'node_present': _node_present,
+    'hung': _hung,
     'publishes': _publishes,
     'subscribes': _subscribes,
     'subscriber_qos': _subscriber_qos,
     'rate': _rate,
     'frame_period': _frame_period,
+    'stamp_age': _stamp_age,
+    'frame_age': _frame_age,
 }
