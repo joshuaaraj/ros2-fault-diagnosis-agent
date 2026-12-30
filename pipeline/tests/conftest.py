@@ -9,6 +9,8 @@ import pytest
 import yaml
 
 IMAGE = os.environ.get('PIPELINE_IMAGE', 'demo-pipeline')
+# Lets whoever runs these tests find the containers if they are killed.
+LABEL = os.environ.get('CONTAINER_LABEL', 'pipeline-test')
 MANIFEST = yaml.safe_load(Path(__file__).parents[1].joinpath('manifest.yaml').read_text())
 LAUNCH = ['ros2', 'launch', 'demo_pipeline', 'pipeline.launch.py']
 
@@ -21,8 +23,8 @@ class Pipeline:
         command = LAUNCH + list(launch_args) if launch_args else []
         # No network: containers on Docker's default bridge would discover each other.
         subprocess.run(
-            ['docker', 'run', '-d', '--init', '--name', self.name, '--network', 'none', IMAGE]
-            + command,
+            ['docker', 'run', '-d', '--init', '--name', self.name, '--label', LABEL,
+             '--network', 'none', IMAGE] + command,
             check=True, stdout=subprocess.DEVNULL)
 
     def _exec(self, *command, stdin=None):
