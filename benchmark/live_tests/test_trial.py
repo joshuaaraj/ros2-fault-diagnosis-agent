@@ -12,6 +12,7 @@ import uuid
 
 import pytest
 
+from harness.lab import KEY_VARIABLE, Diagnoser, Lab, LabError
 from run_trial import main
 
 # Before a diagnosis, save everything that the diagnoser could learn from its container: its
@@ -68,3 +69,33 @@ def test_a_hung_camera_is_still_listed_when_it_is_recorded(tmp_path, capsys):
     assert '/camera_driver' in recording['nodes']
     assert recording['responding']['/camera_driver'] is False
     assert recording['topics']['/camera/image']['messages'] == []
+
+
+def test_the_image_for_the_reference_model_has_what_it_needs(monkeypatch, tmp_path):
+    """Without a key, nothing is sent. A missing package would be another error."""
+    lab = Lab(os.environ.get('PIPELINE_IMAGE', 'demo-pipeline'),
+              os.environ.get('TOOL_IMAGE', 'fault-diagnosis'))
+    monkeypatch.setattr('harness.lab._get_json', lambda *_: None)
+    monkeypatch.setenv(KEY_VARIABLE, 'none')
+    lab.prepare_reference_model('claude-opus-5-6')
+    monkeypatch.delenv(KEY_VARIABLE)
+    with pytest.raises(LabError, match='needs an API key'):
+        lab.diagnose(b'{}', tmp_path / 'saved',
+                     Diagnoser('LLM-only', 'claude-opus-5-6', effort='high', max_dollars=2))
+
+
+def test_the_versions_of_the_images_and_prompts_are_read():
+    lab = Lab(os.environ.get('PIPELINE_IMAGE', 'demo-pipeline'),
+              os.environ.get('TOOL_IMAGE', 'fault-diagnosis'))
+    assert len(lab.prompt_version()['prompts']) == 64
+    assert lab.code_versions() == lab.code_versions()
+
+    old = subprocess.run(
+        ['docker', 'build', '-q', '-'], check=True, text=True, stdout=subprocess.PIPE,
+        input=f'FROM {lab.tool_image}\nRUN echo >> /opt/fault-diagnosis/fault_diagnosis/prompt.py'
+        ).stdout.strip()
+    try:
+        with pytest.raises(LabError, match='not built from the current code'):
+            Lab(lab.pipeline_image, old).prompt_version()
+    finally:
+        subprocess.run(['docker', 'rmi', '-f', old], check=True)

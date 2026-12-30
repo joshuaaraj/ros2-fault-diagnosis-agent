@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
 """Run one trial of a scenario: launch, inject, record, check, diagnose and score it."""
 import argparse
-import hashlib
 import json
 import os
 import sys
-import uuid
 from pathlib import Path
 
-from harness.checks import check_trial
-from harness.injection import Injection
-from harness.lab import NODES, Lab, LabError, TrialFailure
+from harness.lab import Lab, LabError, TrialFailure
 from harness.log import TrialLog
+from harness.trial import record_trial, recording_path, say
 from scorer.inputs import InputError, read_run, read_trials
 from scorer.scenarios import load_scenarios
 
-ATTEMPTS = 3
 VARIANT = 'rules-only'
 
 
@@ -52,6 +48,8 @@ def _run_trial(scenario_id, out, lab, diagnose):
     if diagnose and scenario['group'] == 'hard':
         raise InputError(f'{scenario_id} is a hard scenario, and no diagnoser may run on those '
                          'before the freeze: use --no-diagnosis')
+    if (out / 'plan.json').exists():
+        raise InputError(f'{out} holds a whole run, so a single trial needs another --out')
     log_path = out / 'trials.json'
     if log_path.exists():
         read_trials(log_path, scenarios)  # refuse a damaged log now, not after the trial
@@ -66,58 +64,20 @@ def _run_trial(scenario_id, out, lab, diagnose):
         raise InputError(f'{log_path} already has all {log.planned} trials of {scenario_id}')
     lab.check_images()
     if entry is None:
-        recording = _valid_recording(scenario, log, lab)
-        if recording is None:
-            print(f'{scenario_id} is broken: {ATTEMPTS} trials in a row were discarded.',
-                  file=sys.stderr)
+        entry = record_trial(scenario, out, log, lab)
+        if entry is None:
             return 1
-        entry = _save(recording, scenario_id, out, log)
     if not diagnose:
         print(f'{scenario_id} trial {entry["trial"]}: injected and recorded, not diagnosed')
-        _say(f'Saved in {out} as recording {entry["id"]}')
+        say(f'Saved in {out} as recording {entry["id"]}')
         return 0
 
-    _say(f'Diagnosing recording {entry["id"]}...')
+    say(f'Diagnosing recording {entry["id"]}...')
     folder = out / 'diagnoses' / entry['id']
-    lab.diagnose((out / 'recordings' / f'{entry["id"]}.json').read_bytes(), folder)
+    lab.diagnose(recording_path(out, entry['id']).read_bytes(), folder)
     _print_score(scenario, entry['trial'], folder, read_trials(log_path, scenarios), scenarios)
-    _say(f'Saved in {out}')
+    say(f'Saved in {out}')
     return 0
-
-
-def _valid_recording(scenario, log, lab):
-    """Return the first valid recording, or None if every attempt was discarded."""
-    for attempt in range(1, ATTEMPTS + 1):
-        _say(f'{scenario["id"]}, attempt {attempt} of {ATTEMPTS}')
-        try:
-            return _record_once(scenario, lab)
-        except TrialFailure as failure:
-            log.add_discarded(scenario['id'], str(failure))
-            _say(f'Discarded: {failure}')
-    return None
-
-
-def _record_once(scenario, lab):
-    """Return a valid recording, or raise TrialFailure."""
-    _say('Checking a healthy pipeline...')
-    try:
-        lab.check_healthy_pipeline()
-    except TrialFailure as failure:
-        raise TrialFailure(f'healthy launch: {failure}') from failure
-    _say('Launching the scenario and recording it...')
-    injection = Injection(**scenario['injection'])
-    observed = lab.observe(injection)
-    check_trial(observed, injection.processes(NODES), scenario['recording_check'])
-    return observed.recording
-
-
-def _save(recording, scenario_id, out, log):
-    """Save a recording under a random ID, and return its entry in the log."""
-    recording_id = uuid.uuid4().hex
-    path = out / 'recordings' / f'{recording_id}.json'
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(recording)
-    return log.add_recording(recording_id, hashlib.sha256(recording).hexdigest(), scenario_id)
 
 
 def _print_score(scenario, trial, folder, trials, scenarios):
@@ -138,10 +98,6 @@ def _print_score(scenario, trial, folder, trials, scenarios):
 def _list_causes(causes):
     return ''.join(f', {c["fault_type"]} at {c["location"]}'
                    + (f' on {c["topic"]}' if c.get('topic') else '') for c in causes)
-
-
-def _say(text):
-    print(text, file=sys.stderr, flush=True)
 
 
 if __name__ == '__main__':
