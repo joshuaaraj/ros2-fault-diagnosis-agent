@@ -85,7 +85,7 @@ def read_run(name, folder, trials, scenarios):
             if scenario in trials.excluded:
                 continue
             _check_run(path, name, report, scenarios[scenario]['group'], trial)
-            _check_answer(path, answer)
+            _check_answer(path, answer, nameless=name == 'no-manifest')
             if (scenario, trial, variant) in diagnoses:
                 raise InputError(f'{path}: a second {variant} report for {scenario} trial {trial}')
             diagnoses[scenario, trial, variant] = Diagnosis(
@@ -108,14 +108,16 @@ def _check_run(path, name, report, group, trial):
         raise InputError(f'{path}: the reference run has only the LLM variants')
 
 
-def _check_answer(path, answer):
+def _check_answer(path, answer, nameless):
+    """`nameless` accepts a dead node without a name, which only a manifest could tell."""
     causes, outcome = answer['root_causes'], answer['outcome']
     if outcome not in (WITH_CAUSES if causes else WITHOUT_CAUSES):
         raise InputError(f'{path}: outcome {outcome!r} with {len(causes)} root causes')
     for cause in causes:
         if cause['fault_type'] not in FAULT_TYPES:
             raise InputError(f'{path}: unknown fault type {cause["fault_type"]}')
-        if not _is_location(cause):
+        if not (_is_location(cause) or nameless and cause['fault_type'] == 'dead_node'
+                and cause['location'] is None):
             raise InputError(f'{path}: a root cause must have one node as its location, '
                              'or both nodes of a QoS mismatch')
         cause['topic']  # must be there, even if null

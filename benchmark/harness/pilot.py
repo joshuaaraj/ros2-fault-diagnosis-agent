@@ -18,7 +18,7 @@ def project(reports, settings, scenarios, spent):
     for variant in LLM_VARIANTS:
         # What a server failed was cheap, but won't be in the full run.
         costs = [cost(r) for r in reports if r['variant'] == variant
-                 and (r['llm'] or {}).get('failed_by') != 'server']
+                 and r['llm'] and r['llm']['failed_by'] != 'server']
         # The hybrid doesn't ask the LLM about a healthy system, unless a check fails.
         count = sum(v == variant and not (v == 'hybrid' and scenarios[s]['group'] == 'healthy')
                     for s, v in planned)

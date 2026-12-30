@@ -13,6 +13,8 @@ from scorer.inputs import InputError
 LOCAL_MODEL = 'qwen3.5:9b'
 # Before each rerun of a diagnosis that the model's server failed. It may be restarting.
 RERUN_WAITS_S = (10, 60)
+# An outage would otherwise turn all the diagnoses that are left into failures.
+MOST_SERVER_FAILURES = 3
 
 
 class Batch:
@@ -28,6 +30,7 @@ class Batch:
         self._out, self._plan, self._scenarios = out, plan, scenarios
         self._log, self._lab, self._spending = log, lab, spending
         self._broken = set()
+        self._server_failures = 0  # in a row, each after its reruns
 
     def carry_out(self):
         for number, job in enumerate(self._plan.jobs, 1):
@@ -94,13 +97,24 @@ class Batch:
                 return _move(folder, self._capped(job, entry))
             reruns = self._log.reruns(job.run, job.variant, entry['id'])
             if llm['failed_by'] != 'server' or reruns >= len(RERUN_WAITS_S):
-                return _move(folder, self._scored(job, entry))
+                _move(folder, self._scored(job, entry))
+                return self._watch_server(report['llm'])
             say(f'To be rerun: {llm["error"]}')
             self._log.add_rerun(job.run, job.variant, entry['id'], llm['error'])
             _move(folder, self._unscored(job, entry, f'server-error-{reruns + 1}'))
             time.sleep(RERUN_WAITS_S[reruns])
             if job.run == 'reference' and self._spending.cap() is None:
                 return None
+
+    def _watch_server(self, llm):
+        """Stop the run if the model's server failed several diagnoses in a row."""
+        if llm:
+            failed = llm['failed_by'] == 'server'
+            self._server_failures = self._server_failures + 1 if failed else 0
+        if self._server_failures >= MOST_SERVER_FAILURES:
+            raise LabError(f'the model\'s server failed {MOST_SERVER_FAILURES} diagnoses in a row, '
+                           f'and each counts as a failure: {llm["error"]}. Repair it, then give '
+                           'the same command again')
 
     def _attempt(self, job, content):
         """Return a new report, and the folder that it is in."""

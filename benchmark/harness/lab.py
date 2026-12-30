@@ -1,4 +1,4 @@
-"""Runs the pipeline, the recorder and the diagnoser in Docker."""
+"""Runs the pipeline, the recorder and the diagnoser in Docker, and knows their versions."""
 import hashlib
 import json
 import os
@@ -25,6 +25,7 @@ NODES = frozenset(yaml.safe_load(MANIFEST.read_text(encoding='utf-8'))['nodes'])
 LAUNCH = ['ros2', 'launch', 'demo_pipeline', 'pipeline.launch.py']
 
 START_S = 30
+HEALTHY_CHECK_S = 600  # normally about 40
 BUILD_S = 600
 DIAGNOSIS_S = 420  # more than the 5 minutes that the tool gives an LLM
 SETTLE_S = 30  # from the fault to the recording
@@ -90,6 +91,7 @@ class Lab:
     def __init__(self, pipeline_image, tool_image):
         self.pipeline_image, self.tool_image = pipeline_image, tool_image
         self._label = f'{LABEL}=single-trial'
+        self._reference_image = None
 
     def check_images(self):
         for image in (self.pipeline_image, self.tool_image):
@@ -98,6 +100,9 @@ class Lab:
     def take_over(self, run_id):
         """Remove the containers that this run left behind when it was killed."""
         self._label = f'{LABEL}={run_id}'
+        self._remove_leftovers()
+
+    def _remove_leftovers(self):
         listed = _docker('ps', '-aq', '--filter', f'label={self._label}')
         if listed.returncode:
             raise LabError(f'cannot list the containers: {listed.stderr.strip()}')
@@ -136,23 +141,41 @@ class Lab:
         return {'local_model': name, 'local_model_build': build,
                 'ollama': _get_json(f'{OLLAMA_URL}/api/version')['version']}
 
-    def check_reference_model(self, name):
-        """Check for free that the key works, as each failed diagnosis would count."""
+    def prepare_reference_model(self, name):
+        """
+        Return the version of the image that reaches the reference model.
+
+        It is built and the key is tried now, for free, as each failed diagnosis would count.
+        """
         key = os.environ.get(KEY_VARIABLE, '').strip()
         if not key:
             raise LabError(f'the reference model needs an API key in {KEY_VARIABLE}; to leave it '
                            'out, use --skip reference')
         _get_json(f'{ANTHROPIC_URL}/v1/models/{name}',
                   {'x-api-key': key, 'anthropic-version': '2026-10-21'})
+        self._reference_image = _build(BENCHMARK / 'reference', TOOL_IMAGE=self.tool_image)
+        return {'reference_image': self._reference_image}
+
+    def commit(self):
+        """Return the Git commit of the code, for people. The hashes decide what is the same."""
+        described = subprocess.run(
+            ['git', 'describe', '--always', '--abbrev=40', '--dirty', '--exclude=*'],
+            cwd=ROOT, capture_output=True, text=True)
+        return described.stdout.strip() or None
 
     def check_healthy_pipeline(self):
         """Launch a healthy pipeline, compare it with its manifest, and remove it."""
-        result = subprocess.run(
-            [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', *HEALTHY_TESTS],
-            cwd=ROOT / 'pipeline' / 'tests', capture_output=True, text=True,
-            # The width keeps pytest from cutting off the reasons.
-            env={**os.environ, 'PIPELINE_IMAGE': self.pipeline_image, 'COLUMNS': '300',
-                 'CONTAINER_LABEL': self._label})
+        try:
+            result = subprocess.run(
+                [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', *HEALTHY_TESTS],
+                cwd=ROOT / 'pipeline' / 'tests', capture_output=True, text=True,
+                timeout=HEALTHY_CHECK_S,
+                # The width keeps pytest from cutting off the reasons.
+                env={**os.environ, 'PIPELINE_IMAGE': self.pipeline_image, 'COLUMNS': '300',
+                     'CONTAINER_LABEL': self._label})
+        except subprocess.TimeoutExpired as error:
+            self._remove_leftovers()
+            raise TrialFailure(f'it took over {HEALTHY_CHECK_S} s') from error
         if result.returncode == 1:
             raise TrialFailure('; '.join(
                 line for line in result.stdout.splitlines()
@@ -219,7 +242,7 @@ class Lab:
         network, image = ['--network', 'none'], self.tool_image
         if diagnoser.hosted:
             network = ['--network', 'bridge', '-e', KEY_VARIABLE]
-            image = _build(BENCHMARK / 'reference', TOOL_IMAGE=self.tool_image)
+            image = self._reference_image
         elif diagnoser.model:
             network = ['--network', 'host']  # Ollama listens only on this machine
         with tempfile.TemporaryDirectory() as shared:

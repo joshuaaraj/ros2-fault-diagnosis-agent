@@ -333,3 +333,22 @@ def test_a_trial_log_that_cannot_be_used_stops_the_command(score, edit, message)
     result = score({}, edit_trials=edit)
     assert (result.code, result.out) == (2, '')
     assert message in result.err
+
+
+def test_without_a_manifest_a_dead_node_may_have_no_name(score):
+    """The tool then knows only the topic that lacks a publisher, which is not the node."""
+    nameless = answer(cause('dead_node', None, '/camera/image'))
+    result = score(no_manifest={('B5', 'rules-only'): nameless, ('N1', 'hybrid'): nameless})
+    assert result.code == 0, result.err
+    assert result.tables[NO_MANIFEST]['B5']['rules-only'] == 'wrong'
+    assert result.tables[NO_MANIFEST]['N1']['hybrid'] == 'wrong'
+    counts = result.tables['Secondary numbers: without a manifest']
+    assert counts['Wrong diagnoses']['rules-only'] == '1'
+    assert counts['Right fault type, wrong location']['rules-only'] == '1'
+    assert counts['False alarms']['hybrid'] == '1'
+
+
+def test_with_a_manifest_every_dead_node_has_a_name(score):
+    result = score({('B5', 'LLM-only'): answer(cause('dead_node', None, '/camera/image'))})
+    assert result.code == 2
+    assert 'one node as its location' in result.err

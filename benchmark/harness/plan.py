@@ -29,7 +29,8 @@ def make_jobs(settings, scenarios, seed):
     Return every diagnosis, in the order in which to make them.
 
     The trials of the local run are shuffled, and the variants within each. The other two runs
-    follow, each shuffled too. They need only recordings that are there by then.
+    follow, each shuffled too. They need only recordings that are there by then. The reference
+    model starts with what scoring.md would cut last, in case the budget runs out.
     """
     rng = random.Random(seed)
     kept = [s for s in settings['scenarios'] if s not in settings['excluded']]
@@ -48,6 +49,8 @@ def make_jobs(settings, scenarios, seed):
                        [(s, v) for s in kept for v in VARIANTS
                         if scenarios[s]['group'] != 'hard'])
             rng.shuffle(covered)
+            if run == 'reference':
+                covered.sort(key=lambda c: (c[1] == 'LLM-only', scenarios[c[0]]['group'] == 'base'))
             jobs += [Job(run, scenario, 1, variant) for scenario, variant in covered]
     seeds = rng.sample(range(2**31), len(jobs))
     return [job._replace(seed=seed) if job.run != 'reference' and job.variant != RULES_ONLY
@@ -68,12 +71,12 @@ class Plan(NamedTuple):
     jobs: list
 
 
-def open_plan(path, settings, versions, scenarios):
+def open_plan(path, settings, versions, scenarios, commit):
     """Return the saved plan of a run that goes on, or save a new one."""
     if not path.exists():
         seed = secrets.randbelow(2**31)
         plan = Plan(uuid.uuid4().hex, settings, versions, make_jobs(settings, scenarios, seed))
-        save_json(path, {**plan._asdict(), 'order_seed': seed,
+        save_json(path, {**plan._asdict(), 'order_seed': seed, 'commit': commit,
                          'jobs': [job._asdict() for job in plan.jobs]})
         return plan
     try:

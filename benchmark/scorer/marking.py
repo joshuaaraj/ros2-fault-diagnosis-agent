@@ -45,13 +45,13 @@ def mark(answer, root_causes, *, either_endpoint=False):
 class _Scored(NamedTuple):
     """The fields of a cause that are scored. Causes that agree on them are one cause."""
     fault_type: str
-    nodes: frozenset  # one node, or both endpoints of a QoS mismatch
+    nodes: frozenset  # one node, both endpoints of a QoS mismatch, or none if it has no name
     topic: str
 
 
 def _scored(cause, same_node=None):
     fault_type, location = cause['fault_type'], cause['location']
-    nodes = [location] if isinstance(location, str) else location
+    nodes = [location] if isinstance(location, str) else location or []
     return _Scored(
         fault_type,
         frozenset((same_node or {}).get((fault_type, node), node) for node in nodes),

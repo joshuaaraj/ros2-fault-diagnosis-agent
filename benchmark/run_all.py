@@ -13,7 +13,7 @@ from pathlib import Path
 from harness.batch import LOCAL_MODEL, Batch
 from harness.files import locked
 from harness.lab import EFFORTS, REFERENCE_MODELS, Lab, LabError, TrialFailure
-from harness.log import TrialLog
+from harness.log import TRIALS_PER_SCENARIO, TrialLog
 from harness.pilot import SCENARIOS as PILOT_SCENARIOS
 from harness.pilot import project
 from harness.plan import open_plan
@@ -22,6 +22,9 @@ from harness.trial import say
 from scorer.inputs import RUNS, InputError, read_run, read_trials
 from scorer.results import render
 from scorer.scenarios import load_scenarios
+
+# The same file from every folder, or the budget would start again.
+SPENDING = Path(__file__).resolve().parents[1] / 'runs' / 'spending.json'
 
 
 def main(argv=None, lab=None):
@@ -66,9 +69,9 @@ def _parse(argv):
     parser.add_argument('--pilot', action='store_true',
                         help='only make a few paid diagnoses of base scenarios (default: '
                              f'{" ".join(PILOT_SCENARIOS)}), and project the cost of a full run')
-    parser.add_argument('--spending', type=Path, default=Path('runs/spending.json'),
-                        metavar='FILE', help='what the reference model has cost in all pilots and '
-                                             f'runs, at most ${BUDGET} (default: %(default)s)')
+    parser.add_argument('--spending', type=Path, default=SPENDING, metavar='FILE',
+                        help='what the reference model has cost in all pilots and runs, at most '
+                             f'${BUDGET} (default: runs/spending.json in this repo)')
     arguments = parser.parse_args(argv)
     if arguments.pilot and (arguments.trials or arguments.skip):
         parser.error('--pilot accepts no --trials or --skip')
@@ -124,12 +127,13 @@ def _settings(arguments, scenarios):
     return {
         'pilot': arguments.pilot,
         'scenarios': list(dict.fromkeys(arguments.scenarios or default)),
-        'trials': 1 if arguments.pilot else arguments.trials or 5,
+        'trials': 1 if arguments.pilot else arguments.trials or TRIALS_PER_SCENARIO,
         'excluded': excluded,
         'runs': [run for run in RUNS if run not in arguments.skip],
         'reference_model': arguments.reference_model,
         'effort': arguments.effort,
         'cut_llm_only': sorted(set(arguments.cut_llm_only)),
+        'spending': str(arguments.spending.resolve()),
     }
 
 
@@ -163,11 +167,11 @@ def _open(out, settings, scenarios, lab, paid):
     if settings['runs'] != ['reference']:
         versions |= lab.local_model(LOCAL_MODEL)
     if paid:
-        lab.check_reference_model(settings['reference_model'])
+        versions |= lab.prepare_reference_model(settings['reference_model'])
     if not plan_path.exists():
         # The scorer knows no fewer than 3.
         log.set_up(max(settings['trials'], 3), settings['excluded'])
-    return open_plan(plan_path, settings, versions, scenarios), log
+    return open_plan(plan_path, settings, versions, scenarios, lab.commit()), log
 
 
 def _score(out, runs, scenarios):

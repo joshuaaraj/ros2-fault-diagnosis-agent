@@ -65,7 +65,7 @@ python benchmark/run_all.py --frozen
 ```
 
 - **Local run:** the trials are shuffled. Each is recorded as [above](#run-one-trial), and all three variants then diagnose it in a shuffled order.
-- **Reference model and no manifest:** these follow, on each scenario's trial 1.
+- **Reference model and no manifest:** these follow, on each scenario's trial 1. The reference model does the hybrid first, and LLM-only on base scenarios last, so that running out of budget costs the least important ones.
 - **LLM variants** run in the same kind of container as the rules, except that it can reach the network, for the model.
 
 ### Stop and go on
@@ -91,16 +91,16 @@ They can't be changed once a run has started, so make the [cuts](../docs/benchma
 
 ### When something fails
 
-- **A model server fails:** the diagnosis is rerun on the same recording and seed, after 10 s and then 60 s. The third failure counts as the diagnoser's own, and only then does the hybrid's fallback count.
+- **A model server fails:** the diagnosis is rerun on the same recording and seed, after 10 s and then 60 s. The third failure counts as the diagnoser's own, and only then does the hybrid's fallback count. After three such diagnoses in a row, the run stops, so that an outage doesn't ruin the rest: repair the server, then go on.
 - **A scenario is broken:** the others go on. Going on with the run tries it again. To leave it out for good, add it to `excluded_scenarios` in `trials.json`.
 - **Docker or the tool fails:** the run stops, as a retry is no help.
 
 ### Spending
 
-All pilots and runs share a budget of $20, counted in `runs/spending.json`. Keep that file, and use only one.
+All pilots and runs share a budget of $20, counted in `runs/spending.json` in this repo. Keep that file, and use only one: another worktree or clone doesn't know it.
 
 - One diagnosis may cost $2 at most, or what is left. With less than $0.50 left, no more are started.
-- An interrupted diagnosis counts as $2, because its cost is unknown.
+- An interrupted diagnosis counts with all that it was allowed to cost, because its real cost is unknown.
 - A diagnosis that hits its cap isn't scored or repeated. The scorer lists it as "no report".
 
 The pilot diagnoses B1, B7 and B9 with both LLM variants, in `runs/pilot`, and projects the cost from the mean of each variant. Its recordings are never scored. Give it `--exclude` or `--cut-llm-only` to see what a cut would save, without paying again. Another model or effort needs another `--out`.
@@ -108,7 +108,7 @@ The pilot diagnoses B1, B7 and B9 with both LLM variants, in `runs/pilot`, and p
 ### What it saves
 
 ```text
-plan.json          # settings, versions, and every diagnosis with its order and seed
+plan.json          # settings, versions, commit, and every diagnosis with its order and seed
 trials.json        # the trial log
 recordings/
 local/<recording id>/<variant>/<report id>/report.json
@@ -116,6 +116,7 @@ reference/         # the same
 no-manifest/       # the same
 unscored/          # failed attempts that were rerun, and diagnoses that hit the spending cap
 results.md         # the scores
+unfinished/, lock  # only for the command itself
 ```
 
 The exit code is 0 if every diagnosis was made, 1 if some are missing, which it then lists, 2 for an error, and 130 after Ctrl+C.
@@ -153,7 +154,7 @@ The exit code is 0 if the reports were scored, even if some are missing, and 2 i
 
 From a report it uses `variant` (`rules-only`, `hybrid` or `LLM-only`), `recording.sha256`, `manifest` (null without one) and, in `answer`, `outcome`, `root_causes` and `fallback_reason`. If `llm` isn't null, it also needs `time_s`, `tokens` and `tool_calls`, and `dollars` in the reference run.
 
-Each root cause has one node as its `location`. A QoS mismatch may instead have a list of both endpoints' nodes, in either order, which is right only without a manifest.
+Each root cause has one node as its `location`. A QoS mismatch may instead have a list of both endpoints' nodes, in either order, which is right only without a manifest. Also only without one, a dead node may have a null `location`, if the tool knows just the topic that lacks a publisher. That names no node, so it is never right.
 
 ## Scenario files
 
@@ -182,7 +183,7 @@ Each source file in [`faulty/`](faulty/) derives from a normal node class and ov
 | `object_detector/late_transforms` | Stamps the object's transform 2 s late, but not the detections | B9, H4 |
 | `object_detector/skips_frames` | Uses every third image: 5 Hz from a 15 Hz camera | H3 |
 
-`run_trial.py` builds the pipeline's image with the normal executable replaced. To build one by hand:
+`run_trial.py` and `run_all.py` build the pipeline's image with the normal executable replaced. To build one by hand:
 
 ```sh
 docker build -t faulty-pipeline --build-arg FAULTY=camera_driver/hangs benchmark/faulty
@@ -192,5 +193,5 @@ docker build -t faulty-pipeline --build-arg FAULTY=camera_driver/hangs benchmark
 
 ```sh
 pytest benchmark/tests        # without Docker
-pytest benchmark/live_tests   # real trials of B5 and H8, but no LLM; needs both images
+pytest benchmark/live_tests   # with Docker and both images: real trials of B5 and H8, no LLM
 ```

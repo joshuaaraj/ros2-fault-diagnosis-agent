@@ -58,8 +58,11 @@ class FakeLab:
     def local_model(self, name):
         return {'local_model': name, 'local_model_build': self.versions['local_model_build']}
 
-    def check_reference_model(self, name):
-        pass
+    def prepare_reference_model(self, name):
+        return {'reference_image': 'r'}
+
+    def commit(self):
+        return 'c0ffee'
 
     def check_healthy_pipeline(self):
         pass
@@ -171,6 +174,7 @@ def test_the_order_is_shuffled_but_saved(run, tmp_path):
     jobs = [j for j in run.plan()['jobs'] if j['run'] == 'local']
     assert lab.launched == [j['scenario'] for j in jobs[::3]]
     assert lab.launched != sorted(lab.launched, key=list(SCENARIOS).index)
+    assert run.plan()['commit'] == 'c0ffee'
     assert len({tuple(j['variant'] for j in jobs[i:i + 3]) for i in range(0, len(jobs), 3)}) > 1
     other = FakeLab()
     run(other, *options, folder=tmp_path / 'other')
@@ -263,6 +267,32 @@ def test_a_restart_does_not_grant_more_reruns(run):
     assert len(run.log()['setup_reruns']) == 2
 
 
+def test_an_outage_stops_the_run_before_it_ruins_everything(run):
+    lab = FakeLab(fail=lambda diagnoser: 'server')
+    result = run(lab, *SMALL, '--skip', 'reference')
+    assert result.code == 2
+    assert '3 diagnoses in a row' in result.err
+    kept = [r for r in reports(run.out / 'local') if r[1] != 'rules-only']
+    assert len(kept) == 3
+    # Those three count, as the rules say, and the others are made once the server works.
+    lab = FakeLab()
+    assert run(lab, *SMALL, '--skip', 'reference').code == 0
+    assert reports(run.out / 'local') == planned(run)['local']
+    assert not {(sha, d.variant) for sha, d in lab.diagnosed if d.manifest} & set(kept)
+
+
+def test_server_failures_between_successes_do_not_stop_the_run(run):
+    calls = []
+
+    def every_second_diagnosis(diagnoser):
+        if diagnoser not in calls:
+            calls.append(diagnoser)
+        return None if calls.index(diagnoser) % 2 else 'server'
+    lab = FakeLab(fail=every_second_diagnosis)
+    assert run(lab, *SMALL, '--skip', 'reference', 'no-manifest').code == 0
+    assert len(run.log()['setup_reruns']) == 6 * 2
+
+
 def test_other_failures_of_the_model_are_results(run):
     lab = FakeLab(fail=lambda diagnoser: 'model')
     assert run(lab, *ONE).code == 0
@@ -289,6 +319,21 @@ def test_spending_stops_at_20_dollars(run):
     again = FakeLab()
     assert run(again, *REFERENCE).code == 1
     assert again.diagnosed == []
+
+
+def test_the_reference_model_starts_with_what_would_be_cut_last(run):
+    with pytest.raises(Killed):
+        run(FakeLab(kill_at=1), '--frozen')
+    order = [('LLM-only on base' if j['variant'] == 'LLM-only' and j['scenario'][0] == 'B'
+              else j['variant']) for j in run.plan()['jobs'] if j['run'] == 'reference']
+    assert order == ['hybrid'] * 22 + ['LLM-only'] * 12 + ['LLM-only on base'] * 10
+
+
+def test_a_run_cannot_go_on_with_another_budget(run, tmp_path):
+    run(FakeLab(), *SMALL)
+    result = run(FakeLab(), *SMALL, '--spending', str(tmp_path / 'other.json'))
+    assert result.code == 2
+    assert 'spending was' in result.err
 
 
 def test_a_diagnosis_stopped_by_the_cap_is_not_scored_or_repeated(run):
@@ -348,7 +393,7 @@ def test_the_pilot_says_if_the_full_run_is_too_expensive(run):
 
 
 def test_the_pilot_does_not_project_from_failed_diagnoses(run):
-    result = run(FakeLab(fail=lambda d: 'server'), '--pilot')
+    result = run(FakeLab(fail=lambda d: 'server'), '--pilot', '--scenarios', 'B1')
     assert result.code == 2
     assert 'nothing to project from' in result.err
 
