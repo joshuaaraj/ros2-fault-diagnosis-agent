@@ -99,9 +99,7 @@ def _rate(recorded, expected):
 def _frame_period(recorded, expected):
     """How long after each other a frame's transforms were sent."""
     frame, period_s = expected['frame'], expected['seconds']
-    held = recorded['topics'].get('/tf', {}).get('transforms', [])
-    sent = [message[1] for message, transforms in zip(_messages(recorded, '/tf'), held)
-            if any(child == frame for _, child, *_ in transforms)]
+    sent = [sent_ns for sent_ns, _ in _transforms(recorded, frame)]
     if len(sent) < 2:
         return f'{frame} arrived too rarely to tell its period'
     shortest_s = min(b - a for a, b in zip(sent, sent[1:])) / 1e9
@@ -121,9 +119,7 @@ def _stamp_age(recorded, expected):
 
 def _frame_age(recorded, expected):
     """How old a frame's stamps usually are when its transforms are sent."""
-    held = recorded['topics'].get('/tf', {}).get('transforms', [])
-    ages = [message[1] - stamp_ns for message, transforms in zip(_messages(recorded, '/tf'), held)
-            for _, child, stamp_ns, *_ in transforms if child == expected['frame']]
+    ages = [sent_ns - stamp_ns for sent_ns, stamp_ns in _transforms(recorded, expected['frame'])]
     return _wrong_age(expected['frame'], ages, expected['seconds'])
 
 
@@ -139,6 +135,14 @@ def _wrong_age(name, ages_ns, intended_s):
 def _endpoints(recorded, kind, node, topic):
     return [e for e in recorded['endpoints']
             if (e['kind'], e['node'], e['topic']) == (kind, node, topic)]
+
+
+def _transforms(recorded, frame):
+    """Return when each of a moving frame's transforms was sent, and its stamp."""
+    held = recorded['topics'].get('/tf', {}).get('transforms', [])
+    return [(sent_ns, stamp_ns)
+            for (_, sent_ns, *_), transforms in zip(_messages(recorded, '/tf'), held)
+            for _, child, stamp_ns, *_ in transforms if child == frame]
 
 
 def _messages(recorded, topic):

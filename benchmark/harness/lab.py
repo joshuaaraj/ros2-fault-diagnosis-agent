@@ -108,9 +108,12 @@ class Lab:
         if not faulty_executable:
             return self.pipeline_image
         # Built each time, so that it can't be older than the pipeline. Docker caches it.
-        built = _docker('build', '-q', '--build-arg', f'PIPELINE_IMAGE={self.pipeline_image}',
-                        '--build-arg', f'FAULTY={faulty_executable}', str(FAULTY_EXECUTABLES),
-                        timeout_s=BUILD_S)
+        try:
+            built = _docker('build', '-q', '--build-arg', f'PIPELINE_IMAGE={self.pipeline_image}',
+                            '--build-arg', f'FAULTY={faulty_executable}', str(FAULTY_EXECUTABLES),
+                            timeout_s=BUILD_S)
+        except TrialFailure as failure:  # it says nothing about the scenario
+            raise LabError(f'cannot build {faulty_executable}: {failure}') from failure
         if built.returncode:
             raise LabError(f'cannot build {faulty_executable}: {built.stderr.strip()}')
         return built.stdout.strip()

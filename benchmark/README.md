@@ -96,7 +96,7 @@ Each also has:
 
 ## Faulty executables
 
-Each file in [`faulty/`](faulty/) derives from a normal node class and overrides one method. It has no parameters, log messages or node name of its own.
+Each source file in [`faulty/`](faulty/) derives from a normal node class and overrides one method. It has no parameters, log messages or node name of its own.
 
 | Executable | Fault | Scenarios |
 |---|---|---|

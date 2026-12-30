@@ -15,7 +15,7 @@ protected:
       demo_pipeline::CameraDriver::capture();
       return;
     }
-    // Tells the harness when it hung. Nothing outside this container can see the file.
+    // Tells the harness when it hung: H8.yaml waits for this file. Nothing outside this container can see the file.
     std::ofstream("/tmp/hung").flush();
     while (true) {
       std::this_thread::sleep_for(std::chrono::hours(1));
