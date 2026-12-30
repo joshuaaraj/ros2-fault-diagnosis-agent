@@ -6,3 +6,8 @@ root_causes:
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  ros_arguments:
+    object_detector: -r /camera/image:=/camera/image_raw
+recording_check:
+  - subscribes: {node: /object_detector, topic: /camera/image_raw, instead_of: /camera/image}

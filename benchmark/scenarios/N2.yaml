@@ -4,3 +4,8 @@ root_causes: []
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  extra_node: image_monitor
+recording_check:
+  - node_present: /image_monitor
+  - publishes: {node: /image_monitor, topic: /image_stats}

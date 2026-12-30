@@ -13,9 +13,13 @@ from typing import NamedTuple
 
 import yaml
 
+from harness.injection import EXTRA_NODES
+
 ROOT = Path(__file__).parents[2]
 MANIFEST = ROOT / 'pipeline' / 'manifest.yaml'
 NODES = frozenset(yaml.safe_load(MANIFEST.read_text(encoding='utf-8'))['nodes'])
+
+LAUNCH = ['ros2', 'launch', 'demo_pipeline', 'pipeline.launch.py']
 
 START_S = 30
 SETTLE_S = 30  # from the fault to the recording
@@ -66,23 +70,29 @@ class Lab:
         if result.returncode:
             raise LabError(f'the healthy check did not run:\n{result.stdout}{result.stderr}')
 
-    def observe(self, kill):
-        """Launch a pipeline, kill a process if one is given, wait, record and stop it."""
-        with self._pipeline() as name:
-            _wait_for_nodes(name)
-            if kill and _docker('exec', name, 'pkill', '-9', kill).returncode:
-                raise TrialFailure(f'there was no {kill} to kill')
+    def observe(self, injection):
+        """Launch a pipeline with an injection, wait, record and stop it."""
+        with self._pipeline(injection) as name:
+            _wait_for_nodes(name, injection.nodes(NODES))
+            if injection.kill and _docker('exec', name, 'pkill', '-9', injection.kill).returncode:
+                raise TrialFailure(f'there was no {injection.kill} to kill')
             time.sleep(SETTLE_S)
             recording = self._record(name)
             return Observed(recording, _running(name))
 
     @contextmanager
-    def _pipeline(self):
+    def _pipeline(self, injection):
         name = f'pipeline-{uuid.uuid4().hex[:8]}'
+        extra = injection.extra_node
+        mount = ['-v', f'{EXTRA_NODES / extra}.py:/{extra}:ro'] if extra else []
         try:
             # Its network and shared memory are its own, until the recorder joins them.
             started = _docker('run', '-d', '--init', '--name', name, '--network', 'none',
-                              '--ipc', 'shareable', self.pipeline_image)
+                              '--ipc', 'shareable', *mount, self.pipeline_image,
+                              *LAUNCH, *injection.launch_arguments())
+            if not started.returncode and extra:
+                started = _docker('exec', '-d', name, '/ros_entrypoint.sh', 'python3',
+                                  f'/{extra}')
             if started.returncode:
                 raise TrialFailure(f'the pipeline did not start: {started.stderr.strip()}')
             yield name
@@ -147,12 +157,12 @@ def _remove(container):
         print(f'warning: {container} may be left over: {failure}', file=sys.stderr)
 
 
-def _wait_for_nodes(pipeline):
+def _wait_for_nodes(pipeline, nodes):
     deadline = time.monotonic() + START_S
     while True:
         listed = _docker('exec', pipeline, '/ros_entrypoint.sh', 'ros2', 'node', 'list',
                          '--no-daemon', '--spin-time', '2')
-        missing = NODES - set(listed.stdout.split())
+        missing = nodes - set(listed.stdout.split())
         if not missing:
             return
         if time.monotonic() > deadline:

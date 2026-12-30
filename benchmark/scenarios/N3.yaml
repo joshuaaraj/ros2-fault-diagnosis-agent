@@ -4,3 +4,8 @@ root_causes: []
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  ros_arguments:
+    grasp_planner: -p qos_overrides./detections.subscription.reliability:=best_effort
+recording_check:
+  - subscriber_qos: {node: /grasp_planner, topic: /detections, qos: {reliability: best_effort}}

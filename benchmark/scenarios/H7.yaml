@@ -7,3 +7,8 @@ root_causes:
 predicted:
   rules-only: wrong
   hybrid: right
+injection:
+  rename: {object_detector: vision_node}
+recording_check:
+  - node_absent: /object_detector
+  - node_present: /vision_node

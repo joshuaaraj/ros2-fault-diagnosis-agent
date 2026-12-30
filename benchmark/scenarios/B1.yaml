@@ -8,3 +8,8 @@ root_causes:
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  ros_arguments:
+    object_detector: -p qos_overrides./camera/image.subscription.reliability:=reliable
+recording_check:
+  - subscriber_qos: {node: /object_detector, topic: /camera/image, qos: {reliability: reliable}}

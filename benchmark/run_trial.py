@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from harness.checks import check_trial
+from harness.injection import Injection
 from harness.lab import NODES, Lab, LabError, TrialFailure
 from harness.log import TrialLog
 from scorer.inputs import InputError, read_run, read_trials
@@ -19,17 +20,19 @@ VARIANT = 'rules-only'
 
 
 def main(argv=None, lab=None):
-    """Return 0 if a trial was scored, right or wrong, 1 if the scenario is broken, 2 on errors."""
+    """Return 0 if a trial was scored, right or wrong, or only recorded as asked, 1 if the scenario is broken, 2 on errors."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scenario', help='such as B5')
     parser.add_argument('--out', type=Path, default=Path('runs/benchmark'), metavar='FOLDER',
                         help='where everything is saved; a second trial of a scenario is added '
                              'to the first (default: runs/benchmark)')
+    parser.add_argument('--no-diagnosis', action='store_true',
+                        help='stop after the recording check')
     arguments = parser.parse_args(argv)
     lab = lab or Lab(os.environ.get('PIPELINE_IMAGE', 'demo-pipeline'),
                      os.environ.get('TOOL_IMAGE', 'fault-diagnosis'))
     try:
-        return _run_trial(arguments.scenario, arguments.out, lab)
+        return _run_trial(arguments.scenario, arguments.out, lab, not arguments.no_diagnosis)
     except (InputError, LabError, TrialFailure, OSError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 2
@@ -38,13 +41,16 @@ def main(argv=None, lab=None):
         return 130
 
 
-def _run_trial(scenario_id, out, lab):
+def _run_trial(scenario_id, out, lab, diagnose):
     scenarios = load_scenarios(Path(__file__).parent / 'scenarios')
     if scenario_id not in scenarios:
         raise InputError(f'unknown scenario {scenario_id}')
     scenario = scenarios[scenario_id]
     if 'injection' not in scenario:
         raise InputError(f'{scenario_id} has no injection yet, so it cannot be run')
+    if diagnose and scenario['group'] == 'hard':
+        raise InputError(f'{scenario_id} is a hard scenario, and no diagnoser may run on those '
+                         'before the freeze: use --no-diagnosis')
     log_path = out / 'trials.json'
     if log_path.exists():
         read_trials(log_path, scenarios)  # refuse a damaged log now, not after the trial
@@ -54,7 +60,7 @@ def _run_trial(scenario_id, out, lab):
 
     # A valid recording is never replaced because its diagnosis failed.
     entry = next((r for r in log.recordings(scenario_id)
-                  if not (out / 'diagnoses' / r['id']).exists()), None)
+                  if diagnose and not (out / 'diagnoses' / r['id']).exists()), None)
     if entry is None and len(log.recordings(scenario_id)) >= log.planned:
         raise InputError(f'{log_path} already has all {log.planned} trials of {scenario_id}')
     lab.check_images()
@@ -65,6 +71,10 @@ def _run_trial(scenario_id, out, lab):
                   file=sys.stderr)
             return 1
         entry = _save(recording, scenario_id, out, log)
+    if not diagnose:
+        print(f'{scenario_id} trial {entry["trial"]}: injected and recorded, not diagnosed')
+        _say(f'Saved in {out} as recording {entry["id"]}')
+        return 0
 
     _say(f'Diagnosing recording {entry["id"]}...')
     folder = out / 'diagnoses' / entry['id']
@@ -94,11 +104,9 @@ def _record_once(scenario, lab):
     except TrialFailure as failure:
         raise TrialFailure(f'healthy launch: {failure}') from failure
     _say('Launching the scenario and recording it...')
-    kill = scenario['injection'].get('kill')
-    observed = lab.observe(kill)
-    # Each node of the pipeline is a process of the same name.
-    check_trial(observed, {node.lstrip('/') for node in NODES} - {kill},
-                scenario['recording_check'])
+    injection = Injection(**scenario['injection'])
+    observed = lab.observe(injection)
+    check_trial(observed, injection.processes(NODES), scenario['recording_check'])
     return observed.recording
 
 

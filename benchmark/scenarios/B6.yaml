@@ -6,3 +6,7 @@ root_causes:
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  kill: grasp_planner
+recording_check:
+  - node_absent: /grasp_planner

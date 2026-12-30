@@ -6,3 +6,8 @@ root_causes:
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  ros_arguments:
+    robot_state_publisher: -p publish_frequency:=0.2
+recording_check:
+  - frame_period: {frame: panda_link1, seconds: 5}

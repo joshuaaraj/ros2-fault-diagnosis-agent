@@ -9,3 +9,10 @@ root_causes:
 predicted:
   rules-only: wrong
   hybrid: wrong
+injection:
+  ros_arguments:
+    arm_controller: -p publish_rate:=10.0
+    robot_state_publisher: -p publish_frequency:=0.2
+recording_check:
+  - rate: {topic: /joint_states, hz: 10}
+  - frame_period: {frame: panda_link1, seconds: 5}

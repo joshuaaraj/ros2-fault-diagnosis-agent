@@ -3,25 +3,15 @@ import hashlib
 import json
 
 import pytest
+from recordings import NODES, healthy, injected, recording
 
-from conftest import answer, cause
+from conftest import SCENARIOS, answer, cause
 from harness.lab import LabError, Observed, TrialFailure
 from run_trial import main
 from score import main as score_main
 
-NODES = ['/arm_controller', '/camera_driver', '/grasp_planner', '/object_detector',
-         '/robot_state_publisher']
 PROCESSES = {node.lstrip('/') for node in NODES}
 CAMERA_IS_DEAD = answer(cause('dead_node', '/camera_driver'))
-
-
-def recording(*nodes):
-    """A new recording that shows these nodes. No two are the same, as in reality."""
-    recording.made += 1
-    return json.dumps({'nodes': list(nodes), 'started_at': recording.made}).encode()
-
-
-recording.made = 0
 
 
 def without(name):
@@ -30,7 +20,7 @@ def without(name):
 
 def killed(kill):
     """What a trial sees if the kill works, or if there is none."""
-    return Observed(recording(*without(f'/{kill}')), PROCESSES - {kill})
+    return Observed(recording(nodes=without(f'/{kill}')), PROCESSES - {kill})
 
 
 class FakeLab:
@@ -38,7 +28,7 @@ class FakeLab:
 
     def __init__(self, *trials, healthy=(), says=CAMERA_IS_DEAD):
         self.trials, self.healthy, self.says = list(trials), list(healthy), says
-        self.kills, self.diagnosed = [], []
+        self.injections, self.diagnosed = [], []
 
     def check_images(self):
         pass
@@ -48,9 +38,9 @@ class FakeLab:
         if failure:
             raise TrialFailure(failure)
 
-    def observe(self, kill):
-        self.kills.append(kill)
-        return self.trials.pop(0) if self.trials else killed(kill)
+    def observe(self, injection):
+        self.injections.append(injection)
+        return self.trials.pop(0) if self.trials else killed(injection.kill)
 
     def diagnose(self, content, folder):
         self.diagnosed.append(content)
@@ -65,8 +55,8 @@ class FakeLab:
 
 @pytest.fixture
 def run(tmp_path, capsys):
-    def run(scenario, lab):
-        code = main([scenario, '--out', str(tmp_path)], lab=lab)
+    def run(scenario, lab, *options):
+        code = main([scenario, '--out', str(tmp_path), *options], lab=lab)
         run.log = (json.loads((tmp_path / 'trials.json').read_text())
                    if (tmp_path / 'trials.json').exists() else None)
         return code, *capsys.readouterr()
@@ -77,7 +67,7 @@ def test_a_correct_diagnosis_of_the_killed_camera(run, tmp_path):
     lab = FakeLab()
     code, out, err = run('B5', lab)
     assert code == 0, err
-    assert lab.kills == ['camera_driver']
+    assert [i.kill for i in lab.injections] == ['camera_driver']
     assert 'B5 trial 1, rules-only: correct' in out
     assert 'dead_node at /camera_driver' in out
 
@@ -99,12 +89,12 @@ def test_the_healthy_scenario_runs_without_a_kill(run):
     lab = FakeLab(says=answer())
     code, out, err = run('N1', lab)
     assert code == 0, err
-    assert lab.kills == [None]
+    assert [i.kill for i in lab.injections] == [None]
     assert 'N1 trial 1, rules-only: correct' in out
 
 
 def test_the_scorer_reads_what_the_command_saves(run, tmp_path, capsys):
-    run('B5', FakeLab(Observed(recording(*NODES), PROCESSES)))
+    run('B5', FakeLab(Observed(recording(), PROCESSES)))
     run('B5', FakeLab())
     run('N1', FakeLab(says=answer()))
     assert [(r['scenario'], r['trial']) for r in run.log['recordings']] == [
@@ -116,15 +106,15 @@ def test_the_scorer_reads_what_the_command_saves(run, tmp_path, capsys):
     assert '| B5 | 1 |' in printed.split('## Discarded trials')[1]
 
 
-DEAD_ARM = Observed(recording(*without('/camera_driver')),
+DEAD_ARM = Observed(recording(nodes=without('/camera_driver')),
                     PROCESSES - {'camera_driver', 'arm_controller'})
 
 
 @pytest.mark.parametrize('observed, reason', [
-    pytest.param(Observed(recording(*NODES), PROCESSES), '/camera_driver', id='no fault'),
+    pytest.param(Observed(recording(), PROCESSES), '/camera_driver', id='no fault'),
     pytest.param(DEAD_ARM, 'arm_controller', id='another process died'),
     # Then the absence of the camera shows nothing.
-    pytest.param(Observed(recording(), PROCESSES - {'camera_driver'}), 'no nodes',
+    pytest.param(Observed(recording(nodes=[]), PROCESSES - {'camera_driver'}), 'no nodes',
                  id='recorder saw nothing'),
 ])
 def test_an_invalid_trial_is_discarded_logged_and_retried(run, tmp_path, observed, reason):
@@ -147,22 +137,22 @@ def test_a_failed_healthy_launch_discards_the_trial_before_the_scenario_is_launc
     assert code == 0
     assert run.log['discarded_trials'] == [
         {'scenario': 'B5', 'reason': 'healthy launch: /camera/image was too slow'}]
-    assert len(lab.kills) == 1
+    assert len(lab.injections) == 1
 
 
 def test_a_scenario_is_broken_after_three_failures(run):
-    lab = FakeLab(*[Observed(recording(*NODES), PROCESSES) for _ in range(3)])
+    lab = FakeLab(*[Observed(recording(), PROCESSES) for _ in range(3)])
     code, out, err = run('B5', lab)
     assert code == 1
     assert 'B5 is broken' in err
     assert out == ''
-    assert len(lab.kills) == len(run.log['discarded_trials']) == 3
+    assert len(lab.injections) == len(run.log['discarded_trials']) == 3
     assert run.log['recordings'] == lab.diagnosed == []
 
 
 def test_a_healthy_scenario_that_looks_faulty_is_kept(run):
     """It is a real chance of a false alarm. Only its processes must all be alive."""
-    lab = FakeLab(Observed(recording(*without('/camera_driver')), PROCESSES))
+    lab = FakeLab(Observed(recording(nodes=without('/camera_driver')), PROCESSES))
     code, out, _ = run('N1', lab)
     assert code == 0
     assert 'N1 trial 1, rules-only: false alarm' in out
@@ -170,13 +160,13 @@ def test_a_healthy_scenario_that_looks_faulty_is_kept(run):
 
 
 @pytest.mark.parametrize('scenario, message', [
-    ('B1', 'B1 has no injection yet'), ('B99', 'unknown scenario B99')])
+    ('B9', 'B9 has no injection yet'), ('B99', 'unknown scenario B99')])
 def test_a_scenario_that_cannot_be_run(run, scenario, message):
     lab = FakeLab()
     code, _, err = run(scenario, lab)
     assert code == 2
     assert message in err
-    assert lab.kills == []
+    assert lab.injections == []
 
 
 def test_no_sixth_trial(run):
@@ -186,7 +176,7 @@ def test_no_sixth_trial(run):
     code, _, err = run('N1', lab)
     assert code == 2
     assert 'all 5 trials' in err
-    assert lab.kills == []
+    assert lab.injections == []
 
 
 @pytest.mark.parametrize('failure', [LabError, TrialFailure])
@@ -205,7 +195,7 @@ def test_a_failed_diagnosis_is_repeated_on_the_same_recording(run, failure):
     code, out, _ = run('B5', lab)
     assert code == 0
     assert 'B5 trial 1, rules-only: correct' in out
-    assert lab.kills == []
+    assert lab.injections == []
     assert [hashlib.sha256(c).hexdigest() for c in lab.diagnosed] == [entry['sha256']]
     assert run.log['recordings'] == [entry]
 
@@ -221,4 +211,117 @@ def test_the_logs_own_settings_are_followed(run, tmp_path, change, message):
     code, _, err = run('N1', lab)
     assert code == 2
     assert message in err
-    assert lab.kills == []
+    assert lab.injections == []
+
+
+RUNNABLE = [s for s in SCENARIOS if 'injection' in SCENARIOS[s]]
+LAUNCH_SETTINGS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B10', 'H5', 'H6', 'H7',
+                   'N1', 'N2', 'N3', 'N4']
+
+
+def observed(content, scenario):
+    alive = PROCESSES - {SCENARIOS[scenario]['injection'].get('kill')}
+    return Observed(content, alive | ({'image_monitor'} if scenario == 'N2' else set()))
+
+
+def test_every_scenario_that_uses_launch_settings_can_be_run():
+    assert RUNNABLE == LAUNCH_SETTINGS
+
+
+@pytest.mark.parametrize('scenario', RUNNABLE)
+def test_a_recording_with_the_injected_change_is_kept(run, scenario):
+    lab = FakeLab(observed(injected(scenario), scenario))
+    code, _, err = run(scenario, lab, '--no-diagnosis')
+    assert code == 0, err
+    assert run.log['discarded_trials'] == []
+
+
+@pytest.mark.parametrize('scenario', [s for s in RUNNABLE if s != 'N1'])
+def test_a_healthy_recording_is_discarded(run, scenario):
+    lab = FakeLab(*[observed(healthy(), scenario) for _ in range(3)])
+    code, _, err = run(scenario, lab, '--no-diagnosis')
+    assert code == 1, err
+    assert all(d['reason'].startswith('recording check: ') for d in run.log['discarded_trials'])
+
+
+@pytest.mark.parametrize('still_healthy', ['/joint_states', '/tf'])
+def test_both_faults_of_a_scenario_must_be_there(run, still_healthy):
+    content = json.loads(injected('H5'))
+    content['topics'][still_healthy] = json.loads(healthy())['topics'][still_healthy]
+    lab = FakeLab(observed(json.dumps(content).encode(), 'H5'))
+    lab.trials *= 3
+    assert run('H5', lab, '--no-diagnosis')[0] == 1
+
+
+def test_a_rate_is_not_misjudged_because_the_recorder_missed_messages(run):
+    content = json.loads(injected('B7'))
+    probed = content['topics']['/camera/image']
+    probed['messages'] = probed['messages'][::3]
+    lab = FakeLab(observed(json.dumps(content).encode(), 'B7'))
+    assert run('B7', lab, '--no-diagnosis')[0] == 0
+    assert run.log['discarded_trials'] == []
+
+
+def test_a_slow_moment_at_27_hz_is_kept(run):
+    """It is the chance of a false alarm that the scenario is for."""
+    content = json.loads(injected('N4'))
+    del content['topics']['/camera/image']['messages'][100:200]
+    lab = FakeLab(observed(json.dumps(content).encode(), 'N4'), says=answer())
+    assert run('N4', lab)[0] == 0
+    assert run.log['discarded_trials'] == []
+
+
+def test_the_extra_node_must_still_run(run):
+    lab = FakeLab(*[Observed(injected('N2'), PROCESSES)] * 3)
+    assert run('N2', lab)[0] == 1
+    assert 'image_monitor' in run.log['discarded_trials'][0]['reason']
+
+
+def test_a_hard_scenario_is_not_diagnosed(run):
+    lab = FakeLab()
+    code, _, err = run('H6', lab)
+    assert code == 2
+    assert '--no-diagnosis' in err
+    assert lab.injections == lab.diagnosed == []
+
+    lab = FakeLab(observed(injected('H6'), 'H6'))
+    code, out, _ = run('H6', lab, '--no-diagnosis')
+    assert code == 0
+    assert 'H6 trial 1: injected and recorded, not diagnosed' in out
+    assert lab.diagnosed == []
+
+    # Not even as a recording that was left without its diagnosis.
+    lab = FakeLab()
+    assert run('H6', lab)[0] == 2
+    assert lab.diagnosed == []
+
+
+def test_without_a_diagnosis_each_run_records_a_new_trial(run):
+    for _ in range(2):
+        assert run('B5', FakeLab(), '--no-diagnosis')[0] == 0
+    assert [r['trial'] for r in run.log['recordings']] == [1, 2]
+
+
+@pytest.mark.parametrize('scenario, arguments', [
+    ('B7', ['camera_driver_args:=-p frame_rate:=10.0']),
+    ('B4', ['arm_controller_args:=-r /grasp_pose:=/target_pose']),
+    ('H5', ['arm_controller_args:=-p publish_rate:=10.0',
+            'robot_state_publisher_args:=-p publish_frequency:=0.2']),
+    ('H7', ['object_detector_args:=-r __node:=vision_node']),
+    ('N1', []),
+])
+def test_what_the_pipeline_is_launched_with(run, scenario, arguments):
+    lab = FakeLab(observed(injected(scenario), scenario))
+    run(scenario, lab, '--no-diagnosis')
+    assert lab.injections[0].launch_arguments() == arguments
+
+
+@pytest.mark.parametrize('scenario, nodes', [
+    ('B5', NODES),
+    ('H7', ['/vision_node', *(n for n in NODES if n != '/object_detector')]),
+    ('N2', [*NODES, '/image_monitor']),
+])
+def test_which_nodes_must_be_up_before_the_wait(run, scenario, nodes):
+    lab = FakeLab(observed(injected(scenario), scenario))
+    run(scenario, lab, '--no-diagnosis')
+    assert lab.injections[0].nodes(NODES) == set(nodes)
