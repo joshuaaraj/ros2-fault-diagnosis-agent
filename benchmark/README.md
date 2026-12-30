@@ -1,6 +1,6 @@
 # Benchmark
 
-Scores the tool on 22 scenarios. So far it can run single trials of B5 and N1; the other scenarios and the faulty executables come later. The faulty executables derive from the node classes in `pipeline/`, which has no fault-specific switches of its own.
+Scores the tool on 22 scenarios. So far it can run single trials of 16 of them; B9, H1-H4 and H8 need faulty executables, which come later. The faulty executables derive from the node classes in `pipeline/`, which has no fault-specific switches of its own.
 
 **This folder contains the benchmark's answers. No diagnoser may be able to read it.** The scenarios and scoring rules are in [`docs/benchmark/`](../docs/benchmark/).
 
@@ -24,7 +24,7 @@ B5 trial 1, rules-only: correct
 ```
 
 1. **Healthy launch:** a fresh pipeline must meet every limit in the manifest, and `/cycle_count` must rise. These are two of the [pipeline's own tests](../pipeline/README.md#test-it).
-2. **Scenario launch:** a second fresh pipeline gets the scenario's change, if it has one. 30 s after the kill, or after all nodes are up if nothing is killed, it is recorded for 15 s and then stopped.
+2. **Scenario launch:** a second fresh pipeline gets the scenario's change, if it has one. The change is there from the launch, except for a kill. 30 s after the kill, or after all nodes are up if nothing is killed, it is recorded for 15 s and then stopped.
 3. **Check:** the recording must show the injected change, and every process that wasn't killed must still run. Symptoms are never checked, because dropping trials with unusual ones would select convenient trials. So a healthy scenario that dips below a limit is kept.
 4. **Diagnosis:** the diagnoser's container has no network, and sees only copies of the manifest and the recording, and an output folder.
 
@@ -40,7 +40,9 @@ diagnoses/<random id>/          # the reports
 
 Running a scenario again with the same folder adds its next trial, up to `trials_per_scenario`. If the last diagnosis failed, it is repeated on the same recording instead. Don't run two at once with the same folder.
 
-The exit code is 0 if a trial was scored, right or wrong, 1 if the scenario is broken, 2 for an error such as a missing image, and 130 after Ctrl+C. `PIPELINE_IMAGE` and `TOOL_IMAGE` can name other images.
+`--no-diagnosis` stops after the check, to test an injection. The hard scenarios can only be run this way: no diagnoser may run on them before the freeze. What it records counts as a trial, so give such tests their own `--out` folder.
+
+The exit code is 0 if a trial was scored, right or wrong, or recorded with `--no-diagnosis`, 1 if the scenario is broken, 2 for an error such as a missing image, and 130 after Ctrl+C. `PIPELINE_IMAGE` and `TOOL_IMAGE` can name other images.
 
 ## Score saved reports
 
@@ -83,8 +85,12 @@ Each root cause has one node as its `location`. A QoS mismatch may instead have 
 
 A scenario that can be run also has:
 
-- `injection`: `kill` names a process that gets a SIGKILL once all nodes are up. It is empty if nothing is changed.
-- `recording_check`: a list of what the recording must show, empty if nothing is changed. `node_absent` names a node that must be missing.
+- `injection`: what is changed, empty if nothing is.
+  - `ros_arguments`: ordinary ROS arguments by executable, passed through the pipeline's [launch options](../pipeline/README.md#launch-options).
+  - `rename`: another node name for an executable.
+  - `extra_node`: a script in [`nodes/`](nodes/) that runs beside the pipeline. Its node and process have the script's name.
+  - `kill`: a process that gets a SIGKILL once all nodes are up.
+- `recording_check`: a list of what the recording must show, empty if nothing is changed. It names the injected change, never a symptom. [`checks.py`](harness/checks.py) has every kind of check. Each must fail on a healthy recording.
 
 ## Test it
 

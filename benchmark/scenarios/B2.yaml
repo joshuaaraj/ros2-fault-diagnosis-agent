@@ -8,3 +8,8 @@ root_causes:
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  ros_arguments:
+    arm_controller: -p qos_overrides./grasp_pose.subscription.durability:=transient_local
+recording_check:
+  - subscriber_qos: {node: /arm_controller, topic: /grasp_pose, qos: {durability: transient_local}}

@@ -6,3 +6,8 @@ root_causes:
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  ros_arguments:
+    arm_controller: -r /grasp_pose:=/target_pose
+recording_check:
+  - subscribes: {node: /arm_controller, topic: /target_pose, instead_of: /grasp_pose}

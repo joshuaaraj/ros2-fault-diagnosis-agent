@@ -4,3 +4,8 @@ root_causes: []
 predicted:
   rules-only: right
   hybrid: right
+injection:
+  ros_arguments:
+    camera_driver: -p frame_rate:=27.0
+recording_check:
+  - rate: {topic: /camera/image, hz: 27}
