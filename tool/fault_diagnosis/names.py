@@ -1,4 +1,4 @@
-"""Finds the node, topic or frame that an LLM means, among those in the manifest and live graph."""
+"""Finds the node, topic or frame that an LLM or a logger's name means, among the known ones."""
 import difflib
 
 from fault_diagnosis.blind_spots import seen_endpoints
@@ -26,6 +26,17 @@ class Names:
                 *manifest['topics'], *recording['topics'], *(e['topic'] for e in endpoints)},
             'frame': {*(f['child'] for f in frames), *heard_frames(recording)},
         }
+        # ROS names a node's logger after the node, with dots for slashes.
+        self._loggers = {
+            node.strip('/').replace('/', '.'): node for node in self._known['node']}
+
+    def logging_node(self, logger):
+        """Return the node that a logger, or a logger above it, is named after, or None."""
+        while logger:
+            if logger in self._loggers:
+                return self._loggers[logger]
+            logger = logger.rpartition('.')[0]
+        return None
 
     def find(self, kind, name):
         """Return the full name of a `node`, `topic` or `frame`, or raise UnknownName."""

@@ -6,7 +6,8 @@ from statistics import median
 
 from fault_diagnosis.blind_spots import seen_endpoints, why_unheard
 from fault_diagnosis.checks import frame_owners, hearing_problem, listed_nodes
-from fault_diagnosis.dataflow import CLOCK_TOPIC, ROS_TOPICS, TF_TOPICS, find_links, frame_topic
+from fault_diagnosis.dataflow import (
+    CLOCK_TOPIC, LOG_TOPIC, ROS_TOPICS, TF_TOPICS, find_links, frame_topic)
 from fault_diagnosis.frames import (
     heard_frames, measure_age, received_parents, stamp_ages_s, update_intervals_s)
 from fault_diagnosis.names import UnknownName
@@ -16,21 +17,33 @@ from fault_diagnosis.simulated_time import why_age_unknown
 # About 1,000 tokens.
 MAX_CHARS = 3000
 
+# How much of a parameter's value or a log entry's text is given.
+MAX_VALUE_CHARS = 200
+MAX_LOG_ENTRIES = 20
+
+# ROS's own numbers, the least severe first.
+LEVELS = {'debug': 10, 'info': 20, 'warn': 30, 'error': 40, 'fatal': 50}
+
 # Durations that mean "no limit", in nanoseconds.
 NO_LIMIT = (0, 2**63 - 1)
 
 
-def _tool(name, description, argument=None, meaning=None):
+def _tool(name, description, required=None, optional=None):
+    """Describe a tool. Its arguments are given as JSON schemas by name."""
+    required, optional = required or {}, optional or {}
     return {
         'name': name,
         'description': description,
         'parameters': {
             'type': 'object',
-            'properties': {argument: {'type': 'string', 'description': meaning}}
-            if argument else {},
-            'required': [argument] if argument else [],
+            'properties': {**required, **optional},
+            'required': list(required),
         },
     }
+
+
+def _text(meaning, **limits):
+    return {'type': 'string', 'description': meaning, **limits}
 
 
 TOOLS = [
@@ -41,16 +54,30 @@ TOOLS = [
           'Get the topics that a node publishes and subscribes to, except /rosout and '
           '/parameter_events, which every node has, and whether it answered a parameter call '
           '(null if it could not be asked).',
-          'node', 'Full name of the node'),
+          {'node': _text('Full name of the node')}),
     _tool('get_topic',
           "Get a topic's type, its publishers and subscribers with their QoS, the rate at which "
           'it was sent, the longest gap between messages, and how old header stamps were when '
           'sent.',
-          'topic', 'Full name of the topic'),
+          {'topic': _text('Full name of the topic')}),
     _tool('get_frame',
           "Get a TF frame's parent, the nodes that publish on its topic, the age of its "
           'transforms and the interval between updates.',
-          'child', 'Name of the child frame'),
+          {'child': _text('Name of the child frame')}),
+    _tool('get_parameters',
+          "Get the names and values of a node's parameters. Values longer than "
+          f'{MAX_VALUE_CHARS} characters are cut.',
+          {'node': _text('Full name of the node')}),
+    _tool('get_logs',
+          'Get what nodes logged to /rosout, the most severe entries first, and then the earliest. '
+          'Repeats are counted as one entry. At most '
+          f'{MAX_LOG_ENTRIES} entries are given, and texts longer than {MAX_VALUE_CHARS} '
+          'characters are cut. Times are in seconds from the start of the observed window; a '
+          'negative one is from shortly before it.',
+          optional={
+              'node': _text('Full name of the node. Leave it out for all nodes'),
+              'min_level': _text('The least severe level to include. Leave it out for all levels',
+                                 enum=list(LEVELS))}),
 ]
 
 
@@ -68,12 +95,17 @@ class Lookups:
     def call(self, name, arguments):
         """Return the result of a tool call and a one-line summary of it, or raise LookupFailed."""
         (tool,) = (tool for tool in TOOLS if tool['name'] == name)
-        wanted = tool['parameters']['required']
-        if set(arguments) != set(wanted):
+        required, possible = (tool['parameters'][key] for key in ('required', 'properties'))
+        # Some models give null for an argument that they mean to leave out.
+        arguments = {key: value for key, value in arguments.items()
+                     if value is not None or key not in possible or key in required}
+        if not set(required) <= set(arguments) <= set(possible):
             raise LookupFailed(f'{name} takes ' + (
-                f'exactly one argument, {wanted[0]}' if wanted else 'no arguments'))
+                f'exactly one argument, {required[0]}' if required
+                else f'only the arguments {" and ".join(possible)}, both optional' if possible
+                else 'no arguments'))
         try:
-            result, summary = getattr(self, f'_{name}')(*arguments.values())
+            result, summary = getattr(self, f'_{name}')(**arguments)
         except UnknownName as error:
             raise LookupFailed(str(error)) from error
         return _trim(result), summary
@@ -94,8 +126,8 @@ class Lookups:
             + (f'not in the manifest: {unlisted}, ' if given else '') +
             f'joined: {len(changes["joined"])}, left: {len(changes["left"])}')
 
-    def _get_node(self, name):
-        node = self._names.find('node', name)
+    def _get_node(self, node):
+        node = self._names.find('node', node)
         topics = {
             kind: sorted({e['topic'] for e in self._recording['endpoints']
                           if (e['kind'], e['node']) == (kind, node)
@@ -109,8 +141,8 @@ class Lookups:
             f'{node}: {"in" if live else "not in"} the graph, '
             f'publishes: {len(topics["publisher"])}, subscribes to: {len(topics["subscriber"])}')
 
-    def _get_topic(self, name):
-        topic = self._names.find('topic', name)
+    def _get_topic(self, topic):
+        topic = self._names.find('topic', topic)
         rate = self._rates.get(topic) or unseen(topic, self._recording)
         endpoints = [e for e in self._recording['endpoints'] if e['topic'] == topic]
         types = sorted({e['type'] for e in endpoints})
@@ -160,8 +192,8 @@ class Lookups:
             return f'unknown: something uses {CLOCK_TOPIC}, so stamps may be in simulated time'
         return {'median': round(median(ages_s), 3), 'max': round(max(ages_s), 3)}
 
-    def _get_frame(self, name):
-        child = self._names.find('frame', name)
+    def _get_frame(self, child):
+        child = self._names.find('frame', child)
         recording = self._recording
         expected = next(
             (f for f in self._manifest['frames'] if f.get('child') == child), {'child': child})
@@ -208,6 +240,69 @@ class Lookups:
             f'{child}: parent: {" and ".join(p or "(no name)" for p in parents) or "none"}, '
             f'worst age: {_number(worst_s, "s")}, update interval: {_number(interval_s, "s")}')
 
+    def _get_parameters(self, node):
+        node = self._names.find('node', node)
+        answered = self._recording['responding'].get(node)
+        result = {'node': node, 'answered_parameter_call': answered}
+        found = self._recording.get('parameters', {}).get(node)
+        if found is None:
+            return (
+                {**result, 'parameters': None, 'unknown_because': self._why_no_parameters(node)},
+                f'{node}: parameters: unknown')
+        result['parameters'] = [{'name': name, 'value': _cut(parameter['value'])}
+                                for name, parameter in found.items()]
+        # A node gives no values at all if it can't give one of them. Otherwise at least
+        # use_sim_time, which every node has, is set.
+        if found and all(parameter['value'] is None for parameter in found.values()):
+            result['values_unknown_because'] = 'it gave the names, but no values'
+        return (
+            result,
+            f'{node}: parameters: {len(found)}')
+
+    def _why_no_parameters(self, node):
+        if node not in self._recording['nodes']:
+            return 'it was not in the graph when nodes were asked'
+        if node not in self._recording.get('parameters', {}):
+            return 'this recording holds no parameters'
+        return {
+            True: 'it answered, but did not give them in time',
+            False: 'it did not answer a parameter call',
+            None: 'it could not be asked',
+        }[self._recording['responding'][node]]
+
+    def _get_logs(self, node=None, min_level=None):
+        if node is not None:
+            node = self._names.find('node', node)
+        level_name = min_level.lower() if isinstance(min_level, str) else min_level
+        if level_name not in (None, *LEVELS):
+            raise LookupFailed(f'min_level must be one of {", ".join(LEVELS)}, not {min_level!r}')
+        about, prefix = ({'node': node}, f'{node}: ') if node else ({}, '')
+        log = self._recording['topics'].get(LOG_TOPIC, {'messages': [], 'logs': []})
+        if 'logs' not in log:
+            unknown = log['problem'] or 'this recording holds no logs'
+            return ({**about, 'entries': None, 'unknown_because': unknown},
+                    f'{prefix}log entries: unknown')
+        least = LEVELS.get(level_name, 0)
+        times_s = {}
+        for (_, sent_ns, *_), (logger, level, text) in zip(log['messages'], log['logs']):
+            if level >= least and (node is None or self._names.logging_node(logger) == node):
+                times_s.setdefault((level, logger, text), []).append(
+                    round((sent_ns - self._recording['window_start_ns']) / 1e9, 3))
+        problem = self._why_unheard(LOG_TOPIC)
+        missed = self._rates.get(LOG_TOPIC, {}).get('lost')
+        entries = [
+            {'level': _level_name(level), 'logger': logger, 'text': _cut(text),
+             'count': len(times), 'first_at_s': min(times), 'last_at_s': max(times)}
+            for (level, logger, text), times in sorted(
+                times_s.items(), key=lambda item: (-item[0][0], min(item[1])))]
+        return (
+            {**about, 'entries': entries,
+             **({'messages_missed_by_this_tool': missed} if missed else {}),
+             **({'may_have_been_missed_because': problem} if problem else {})},
+            f'{prefix}log entries: {sum(map(len, times_s.values()))}' + (
+                f', different: {len(entries)}, most severe: {entries[0]["level"]}'
+                if entries else ''))
+
 
 def _user(endpoint, with_type):
     """
@@ -228,6 +323,18 @@ def _user(endpoint, with_type):
     return user
 
 
+def _level_name(level):
+    return next((name for name, number in LEVELS.items() if number == level), f'level {level}')
+
+
+def _cut(value):
+    """Return a value, or the start of it as text if it is long."""
+    text = value if isinstance(value, str) else dump(value)
+    if len(text) <= MAX_VALUE_CHARS:
+        return value
+    return f'{text[:MAX_VALUE_CHARS]}... (cut from {len(text)} characters)'
+
+
 def _number(value, unit):
     return 'unknown' if value is None else f'{value:.2f} {unit}'
 
@@ -238,13 +345,17 @@ def dump(result):
 
 
 def _trim(result):
-    """Shorten the longest lists until the result is small enough, and say what was left out."""
-    lists = {key: list(value) for key, value in result.items() if isinstance(value, list)}
-    trimmed = {**result, **lists}
-    while len(dump(trimmed)) > MAX_CHARS and any(lists.values()):
-        key = max(lists, key=lambda k: len(dump(lists[k])))
-        lists[key].pop()
-        trimmed['left_out'] = {
-            k: f'{len(result[k]) - len(kept)} of {len(result[k])}'
-            for k, kept in lists.items() if len(kept) < len(result[k])}
-    return trimmed
+    """
+    Shorten the longest lists until the result is small enough, and say what was left out.
+
+    Log entries are limited in number too.
+    """
+    lists = {key: value[:MAX_LOG_ENTRIES] if key == 'entries' else list(value)
+             for key, value in result.items() if isinstance(value, list)}
+    while True:
+        left_out = {key: f'{len(result[key]) - len(kept)} of {len(result[key])}'
+                    for key, kept in lists.items() if len(kept) < len(result[key])}
+        trimmed = {**result, **lists, **({'left_out': left_out} if left_out else {})}
+        if len(dump(trimmed)) <= MAX_CHARS or not any(lists.values()):
+            return trimmed
+        lists[max(lists, key=lambda k: len(dump(lists[k])))].pop()

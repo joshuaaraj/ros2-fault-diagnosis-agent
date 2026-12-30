@@ -1,7 +1,7 @@
 """
 Listens to every topic and notes when each message came. Needs ROS.
 
-It only keeps what a message says if it is a transform on a TF topic.
+It only keeps what a message says if it is a transform on a TF topic or an entry in the nodes' log.
 
 It asks for best effort delivery, which a publisher never waits for. Only a few topics whose
 messages are stored for late subscribers need reliable delivery.
@@ -14,7 +14,8 @@ from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPo
 from rclpy.serialization import deserialize_message
 from rosidl_runtime_py.utilities import get_message
 
-from fault_diagnosis.dataflow import TF_TOPICS, TF_TYPE
+from fault_diagnosis.dataflow import LOG_TOPIC, TF_TOPICS, TF_TYPE
+from fault_diagnosis.recording import log_entry
 
 # How often to fetch what has arrived. The middleware notes when each message arrives, so this
 # doesn't affect the measured times.
@@ -29,8 +30,14 @@ STORED = QoSProfile(
     history=HistoryPolicy.KEEP_LAST, depth=DEPTH,
     reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
+# With Fast DDS, each node stores its last 400 log entries for 10 s. All of them come at once.
+STORED_LOG = QoSProfile(
+    history=HistoryPolicy.KEEP_LAST, depth=5000,
+    reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+LOG_TYPE = 'rcl_interfaces/msg/Log'
+
 # Topics whose messages are sent once and stored for whoever comes later.
-STORED_TOPICS = {'/tf_static', '/rosout', '/robot_description'}
+STORED_TOPICS = {'/tf_static', LOG_TOPIC, '/robot_description'}
 
 NO_SEQUENCE_NUMBER = 2**64 - 1
 
@@ -94,27 +101,31 @@ class Probe:
             messages = self.topics[topic]['messages']
             with subscription.handle:
                 # Take no more than can be waiting, so that a flood can't hold up the rest.
-                for _ in range(DEPTH):
+                for _ in range(self._qos[topic].depth):
                     taken = subscription.handle.take_message(subscription.msg_type, True)
                     if taken is None:
                         break
                     note = _note(*taken, has_header)
                     # Read both before keeping either, as an error may not leave one without
                     # the other.
-                    if 'transforms' in self.topics[topic]:
-                        self.topics[topic]['transforms'].append(
-                            _transforms(taken[0], subscription.msg_type))
+                    for key, read in CONTENTS.items():
+                        if key in self.topics[topic]:
+                            self.topics[topic][key].append(
+                                read(deserialize_message(taken[0], subscription.msg_type)))
                     messages.append(note)
 
     def _subscribe(self, topic, type_, publishers):
         probed = {'type': type_, 'problem': self._unavailable.get(topic), 'messages': []}
         if topic in TF_TOPICS and type_ == TF_TYPE:
             probed['transforms'] = []
+        if topic == LOG_TOPIC and type_ == LOG_TYPE:
+            probed['logs'] = []
         self.topics[topic] = probed
         if probed['problem']:
             return
         stored = topic in STORED_TOPICS and all(map(_stores, publishers))
-        self._qos[topic] = STORED if stored else PASSING
+        kept = STORED_LOG if topic == LOG_TOPIC else STORED
+        self._qos[topic] = kept if stored else PASSING
         try:
             message_type = get_message(type_)
             subscription = self._node.create_subscription(
@@ -134,7 +145,7 @@ class Probe:
             if e['type'] != probed['type']:
                 probed['problem'] = (
                     f'it is published as {e["type"]}, but this tool listens for {probed["type"]}')
-            elif self._qos[topic] is STORED and not _stores(e):
+            elif self._qos[topic] is not PASSING and not _stores(e):
                 probed['problem'] = 'a publisher appeared that does not store its messages'
 
 
@@ -148,10 +159,6 @@ def _note(message, info, has_header):
     ]
 
 
-def _transforms(message, message_type):
-    return [_transform(t) for t in deserialize_message(message, message_type).transforms]
-
-
 def _transform(stamped):
     stamp, moved, turned = (
         stamped.header.stamp, stamped.transform.translation, stamped.transform.rotation)
@@ -162,6 +169,13 @@ def _transform(stamped):
         [moved.x, moved.y, moved.z],
         [turned.x, turned.y, turned.z, turned.w],
     ]
+
+
+# How to read what is kept of a message, by where it is kept in the recording.
+CONTENTS = {
+    'transforms': lambda message: [_transform(t) for t in message.transforms],
+    'logs': log_entry,
+}
 
 
 def _has_header(message_type):

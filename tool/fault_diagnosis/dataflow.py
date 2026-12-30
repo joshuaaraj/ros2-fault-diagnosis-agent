@@ -2,7 +2,8 @@
 
 # Topics that every ROS node brings with it, so a manifest doesn't need to list them, and
 # sharing them doesn't link two nodes.
-ROS_TOPICS = {'/rosout', '/parameter_events'}
+LOG_TOPIC = '/rosout'
+ROS_TOPICS = {LOG_TOPIC, '/parameter_events'}
 
 # The topics that carry frames.
 TF_TOPICS = ('/tf', '/tf_static')

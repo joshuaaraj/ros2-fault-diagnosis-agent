@@ -7,7 +7,7 @@ import pytest
 
 from conftest import (
     MANIFEST, PUBLISHER, RELIABILITY, SUBSCRIBER, WINDOW_START_NS, call, cause, causes, endpoint,
-    heard, pair, recording, submit, transforms)
+    errors, heard, pair, recording, submit, transforms)
 
 DEAD = recording(nodes=['/listener'], endpoints=[SUBSCRIBER])
 
@@ -65,11 +65,6 @@ The LLM's reasoning, not checked
 
 
 Checks: 3 failed, 2 passed"""
-
-
-def errors(result):
-    return [c['result']['error'] for c in result.report['llm']['other_calls']
-            if 'error' in c['result']]
 
 
 # What it can answer.
@@ -173,7 +168,8 @@ def test_unknown_names_are_errors_that_point_to_valid_ones(ask, ollama):
     assert "no node '/talkr'; the nodes are /talker, /listener" in node
     assert '/chatter' in topic
     assert 'nor any other frame' in frame
-    assert 'list_nodes, get_node, get_topic, get_frame, submit_diagnosis' in tool
+    assert ('list_nodes, get_node, get_topic, get_frame, get_parameters, get_logs, '
+            'submit_diagnosis') in tool
     assert 'exactly one argument, node' in argument
     assert "no node '/ghost'" in submission and '/talker' in submission
     assert [r.get('error') for r in ollama.results()] == errors(result)
@@ -532,7 +528,8 @@ def test_transcript_holds_the_whole_conversation(ask, ollama):
 
     tools, *messages = result.transcript
     assert [t['name'] for t in tools['tools']] == [
-        'list_nodes', 'get_node', 'get_topic', 'get_frame', 'submit_diagnosis']
+        'list_nodes', 'get_node', 'get_topic', 'get_frame', 'get_parameters', 'get_logs',
+        'submit_diagnosis']
     assert [m['role'] for m in messages] == [
         'system', 'user', 'assistant', 'user', 'assistant', 'tool', 'assistant', 'tool']
     assert messages[2]['content'] == 'Let me see.' and messages[2]['thinking'] == 'Hm.'

@@ -15,15 +15,19 @@ topic, so the diagnosis doesn't need ROS to judge them. A pair names its endpoin
 
 `topics` holds what the probe heard on each topic, from shortly before the window to shortly after
 it. A message is `[arrived_ns, sent_ns, sequence_number, header_stamp_ns]`, all but the last from
-the middleware, but not its contents. The number and the stamp are null if there is none.
-`problem` says why messages may be missing for another reason than loss, such as a type that isn't
-installed. Times are nanoseconds since 1970, as is `window_start_ns`.
+the middleware, but not its contents, apart from the topics below. The number and the stamp are null
+if there is none. `problem` says why messages may be missing for another reason than loss, such as a
+type that isn't installed. Times are nanoseconds since 1970, as is `window_start_ns`.
 
 `probe_stopped` is null, or left out, unless the probe stopped listening to every topic before the
 end. Then it holds the `reason`, and `t_s`, the time in seconds from the start of the window.
 
 The topics /tf and /tf_static are kept in full. Their `transforms` hold a list for each message,
 with a `[parent, child, stamp_ns, translation, rotation]` for each transform in it.
+
+The topic /rosout holds what the nodes logged. Its `logs` hold a `[logger, level, text]` for each
+message, with the level as ROS's number. The file, function and line that logged it are never
+stored. A recording may leave out `logs`.
 """
 import json
 
@@ -49,6 +53,15 @@ def parse_recording(file):
                          'parameters, endpoints, QoS pairs, topics or changes are missing or '
                          'malformed')
     return recording
+
+
+def log_entry(message):
+    """
+    Return what is recorded of a message on /rosout.
+
+    The file, function and line are about the source code, not the system.
+    """
+    return [message.name, message.level, message.msg]
 
 
 def _has_graph(recording):
@@ -103,6 +116,7 @@ def _has_messages(recording):
                 and isinstance(t.get('messages'), list)
                 and all(_is_message(m) for m in t['messages'])
                 and ('transforms' not in t or _has_transforms(t))
+                and ('logs' not in t or _has_logs(t))
                 for t in topics.values()))
 
 
@@ -125,6 +139,14 @@ def _has_transforms(topic):
         isinstance(held, list) and len(held) == len(topic['messages'])
         and all(isinstance(transforms, list) and all(_is_transform(t) for t in transforms)
                 for transforms in held))
+
+
+def _has_logs(topic):
+    logs = topic['logs']
+    return (
+        isinstance(logs, list) and len(logs) == len(topic['messages'])
+        and all(isinstance(entry, list) and len(entry) == 3 and isinstance(entry[0], str)
+                and isinstance(entry[1], int) and isinstance(entry[2], str) for entry in logs))
 
 
 def _is_transform(transform):

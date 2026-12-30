@@ -82,7 +82,12 @@ fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.
 - `qwen3.5:9b` is pinned to one build, so that results stay comparable. Another build is an error, which says how to use it anyway. Other models aren't pinned, but their build is saved.
 - The temperature is the one the model ships with. The presence penalty is 0, thinking is off and the context is 32k tokens.
 
-**What the model gets:** the manifest, every measurement with its ID, and the checks that couldn't be run. It isn't told which measurements are violations, nor what the rules make of them. It can look up nodes, topics and frames in the same recording, and nothing else: it has no shell, files or web access. A long result is cut to about 1,000 tokens and says what was left out.
+**What the model gets:** the manifest, every measurement with its ID, and the checks that couldn't be run. It isn't told which measurements are violations, nor what the rules make of them. It can look up nodes, topics, frames, parameters and logs in the same recording, and nothing else: it has no shell, files or web access. A long result is cut to about 1,000 tokens and says what was left out.
+
+- **Parameters:** the names and values of a node, or why they are unknown, such as a node that didn't answer. A value is cut to 200 characters.
+- **Logs:** what the nodes logged to `/rosout`, for all nodes or one, and from a chosen level up. Entries with the same logger, level and text are one, with a count and the times of the first and last. At most 20 are given, the most severe first and then the earliest, each cut to 200 characters. A node's child loggers count as its own. The result says how many messages the tool missed in the window, but this is only known if a single node logs.
+
+The rules use no logs, and with a manifest no parameter values either.
 
 **Without a manifest** it works too. The model is then told that nobody stated the intent, gets what the tool [expects instead](#without-a-manifest), and gets the observations, apart from the frame ages, which are among the measurements anyway. It names one side of a QoS mismatch, which is only suspected, as nothing says which side is wrong; the mismatch itself is still printed as confirmed. For a dead node that was never seen, it can give the topic that lacks a publisher instead of a name.
 
@@ -151,7 +156,7 @@ A check that couldn't be run is neither passed nor failed. The printed report li
 
 ## Recordings
 
-Recordings in an older format, made before QoS pairs (1), messages (2), nodes' answers (3) or transforms (4) were stored, can't be diagnosed; record again. One made before parameters were stored can, but without rate parameters.
+Recordings in an older format, made before QoS pairs (1), messages (2), nodes' answers (3) or transforms (4) were stored, can't be diagnosed; record again. One made before parameters were stored can, but without rate parameters. If it was made before logs were stored, the LLM is told so when it asks for them.
 
 ## Rates
 
@@ -211,7 +216,7 @@ If a topic is too slow, or a frame too old or missing, and another violation is 
 
 ## Layout
 
-`recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`. It also holds the value and description of every node's parameters, so look through it before you share it. The rest reads only a recording and a manifest.
+`recorder.py`, and the `probe.py` that it listens with, are the only modules that need ROS. They are read-only, as [`GLOSSARY.md`](../GLOSSARY.md) defines it. A recording holds each message's times and sequence number, but no contents, except for the transforms on `/tf` and `/tf_static`, and the logger, level and text of each entry on `/rosout`. Entries from before the tool listened are included if their node still stores them: with Fast DDS, its last 400 from the last 10 s. The source file, function and line of an entry are never stored. The recording also holds the value and description of every node's parameters, so look through it before you share it. The rest reads only a recording and a manifest.
 
 For LLM-only, `investigation.py` holds the conversation, `prompt.py` and `lookups.py` what the model gets, and `submission.py` checks its answer. `ollama.py` is the only adapter to a model, which `cli.py` creates; `llm.py` describes what another provider's adapter must do.
 
