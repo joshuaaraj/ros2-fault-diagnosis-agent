@@ -80,6 +80,13 @@ def _maybe_on_a_wrong_topic(failed):
     return found
 
 
+def possible_topics(cause, by_id):
+    """Return the topics of which any may be the one in a wrong remap, if it isn't clear which."""
+    if cause['fault_type'] != 'wrong_remap' or cause['topic']:
+        return []
+    return by_id[cause['evidence'][0]].get('fits', [])
+
+
 def settled_by(evidence, measurements):
     """Return the missing manifest entries that would settle the cited violations."""
     return list(dict.fromkeys(entry for m in measurements if m['id'] in evidence

@@ -179,6 +179,91 @@ def test_a_remap_agrees_if_its_topic_is_one_that_fits(review, topic, blame):
     assert blamed_by(result) == [blame]
 
 
+WEAK = endpoint('publisher', '/talker', reliability='best_effort')
+OTHER = endpoint('subscriber', '/other')
+TWO_MISMATCHES = recording(
+    nodes=['/listener', '/other', '/talker'], endpoints=[WEAK, SUBSCRIBER, OTHER],
+    qos_pairs=[pair(WEAK, s, RELIABILITY) for s in (SUBSCRIBER, OTHER)])
+
+
+def test_one_cause_agrees_with_every_pair_of_the_rules_that_it_explains(review):
+    def claim(node, *ids):
+        return cause('qos_mismatch', node, topic='/chatter', explains=list(ids))
+
+    result = review(TWO_MISMATCHES, [submit(claim('/talker', 'M2', 'M3'))], manifest=None)
+    assert len(result.report['rules_answer']['root_causes']) == 2
+    assert blamed_by(result) == [['rules', 'llm']]
+    assert result.report['rejected'] == []
+
+    # Blaming /talker for one pair doesn't accept the other pair, which has another cause.
+    partial = review(TWO_MISMATCHES, [submit(
+        claim('/talker', 'M2'), cause('dead_node', '/other', explains=['M3']))], manifest=None)
+    assert blamed_by(partial) == [['rules', 'llm'], ['llm']]
+    assert [(r['cause_kept'], r['violations']) for r in partial.report['rejected']] == [
+        (False, ['M3'])]
+
+
+THREE_TOPICS = """\
+nodes: [/talker]
+topics:
+  /a: {publishers: [/talker], min_rate_hz: 5}
+  /b: {publishers: [/talker], min_rate_hz: 5}
+  /c: {publishers: [/talker], min_rate_hz: 5}
+"""
+
+
+def three_topics(a, b):
+    return recording(
+        nodes=['/talker'],
+        endpoints=[endpoint('publisher', '/talker', t) for t in ('/a', '/b', '/c')],
+        topics={'/a': heard(a), '/b': heard(b), '/c': heard(10)})
+
+
+def test_a_slow_publisher_of_several_topics_agrees_with_one_cause_for_each(review):
+    result = review(three_topics(0, 0), [submit(
+        cause('slow_publisher', '/talker', explains=['M5', 'M6']))], manifest=THREE_TOPICS)
+
+    assert len(result.report['rules_answer']['root_causes']) == 2
+    assert blamed_by(result) == [['rules', 'llm']]
+    assert result.report['rejected'] == []
+    advice = result.report['answer']['root_causes'][0]['advice']
+    assert '/a' in advice and '/b' in advice
+
+
+def test_a_slow_publisher_of_a_healthy_topic_is_another_fault(review):
+    result = review(three_topics(1, 1), [submit(cause(
+        'slow_publisher', '/talker', topic='/c', explains=['M5', 'M6']))], manifest=THREE_TOPICS)
+
+    assert blamed_by(result) == [['llm']]
+    assert len(result.report['rejected']) == 1
+
+
+def test_a_symptom_of_something_unexplained_that_becomes_a_cause_is_shown_as_rejected(review):
+    # Nobody is known to publish /a, so the rules leave its silence unexplained.
+    manifest = """\
+nodes: [/filter]
+topics:
+  /a: {subscribers: [/filter], min_rate_hz: 5}
+  /b: {publishers: [/filter], min_rate_hz: 5}
+"""
+    silent = recording(
+        nodes=['/filter'], endpoints=[endpoint('subscriber', '/filter', '/a'),
+                                      endpoint('publisher', '/filter', '/b')],
+        topics={'/b': heard(0)})
+    symptom, both = (cause('slow_publisher', '/filter', topic='/b', explains=ids)
+                     for ids in (['M5'], ['M4', 'M5']))
+    result = review(silent, [submit(symptom, unexplained=['M4'], unexplained_reason='x')],
+                    manifest=manifest)
+
+    assert result.report['rules_answer']['unexplained_violations'] == ['M4']
+    (rejected,) = result.report['rejected']
+    assert rejected['cause'] is None and rejected['violations'] == ['M5']
+    assert ("rejected by the LLM\n  M5 is a symptom of what is unexplained\n"
+            '     M5: downstream of M4 (') in result.out
+
+    assert review(silent, [submit(both)], manifest=manifest).report['rejected'] == []
+
+
 @pytest.mark.parametrize('claim', [
     {'fault_type': 'slow_publisher', 'node': '/talker', 'topic': '/chatter'},
     {'fault_type': 'dead_node', 'node': '/listener'}])

@@ -7,6 +7,7 @@ import yaml
 
 from fault_diagnosis.frames import ALLOWED_SHARE
 from fault_diagnosis.orphans import name_nodes
+from fault_diagnosis.rules import possible_topics
 
 # From GLOSSARY.md, word for word.
 DEFINITIONS = {
@@ -149,11 +150,10 @@ def _review(measurements, rules_answer):
 
 
 def _cause(cause, by_id):
-    location, topic = cause['location'], cause['topic']
+    location = cause['location']
+    topic = cause['topic'] or ' or '.join(possible_topics(cause, by_id))
     if isinstance(location, list):
         location = ' or '.join(location)
-    if not topic and cause['fault_type'] == 'wrong_remap':
-        topic = ' or '.join(by_id[cause['evidence'][0]].get('fits', ()))
     where = [f'node: {location or "unknown"}']
     where += [f'topic: {topic}'] if topic else []
     where += [f'frame: {cause["frame"]}'] if cause['frame'] else []

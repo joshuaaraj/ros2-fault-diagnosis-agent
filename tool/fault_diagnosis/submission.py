@@ -1,4 +1,4 @@
-"""Checks the form of an LLM's diagnosis. Whether its reasoning is right is not checked."""
+"""Checks an LLM's diagnosis, but not whether its reasoning is right."""
 import copy
 
 from fault_diagnosis.names import UnknownName
@@ -65,7 +65,7 @@ def submit_tool(given):
 
 
 class InvalidSubmission(Exception):
-    """A diagnosis in the wrong form. The message is shown to the LLM."""
+    """A diagnosis that can't be accepted. The message is shown to the LLM."""
 
 
 def check_submission(arguments, names, measurements, evidence, given, reviewing=False):

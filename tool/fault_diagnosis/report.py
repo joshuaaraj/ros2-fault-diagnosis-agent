@@ -15,7 +15,8 @@ from fault_diagnosis.observations import observe
 from fault_diagnosis.rates import measure_rates
 from fault_diagnosis.recording import parse_recording
 from fault_diagnosis.review import compare
-from fault_diagnosis.rules import FRAME_CHECKS, apply_rules, label_claim, outcome, settled_by
+from fault_diagnosis.rules import (
+    FRAME_CHECKS, apply_rules, label_claim, outcome, possible_topics, settled_by)
 
 SCHEMA_VERSION = 1
 
@@ -141,14 +142,15 @@ def _why_fallback(llm):
 
 
 def _attribute(causes, rules_answer, measurements):
-    """Say of the LLM's causes which of them the rules blamed too. Return what it rejected."""
+    """Mark, in the LLM's causes, those that the rules blamed too. Return what it rejected."""
     matches, rejected = compare(rules_answer, causes, measurements)
-    for cause, match in zip(causes, matches):
-        if match:
+    for cause, found in zip(causes, matches):
+        if found:
             cause['blamed_by'] = ['rules', 'llm']
-            # The rules' advice is for the node that they blame, which may be another side.
-            if cause['location'] == match['location']:
-                cause['advice'] = match['advice']
+            # Advice for a pair would still leave open which side is wrong.
+            advice = [c['advice'] for c in found
+                      if c['advice'] and c['location'] == cause['location']]
+            cause['advice'] = '; '.join(dict.fromkeys(advice)) or None
     return rejected
 
 
@@ -309,8 +311,11 @@ def _rejected(report, measurements):
     lines = []
     for r in report['rejected']:
         cause, violations = r['cause'], r['violations']
-        fault_ = _fault(cause, measurements)
-        if r['cause_kept']:
+        fault_ = cause and _fault(cause, measurements)
+        if not cause:
+            some = 'is a symptom' if len(violations) == 1 else 'are symptoms'
+            lines.append(f'  {", ".join(violations)} {some} of what is unexplained')
+        elif r['cause_kept']:
             lines.append(f'  {fault_}: accepted, but not as the cause of {", ".join(violations)}')
         else:
             recover = cause['should_recover']
@@ -450,7 +455,7 @@ def _fault(cause, measurements):
             fault += f' with stale TF for {frames}'
     elif cause['fault_type'] == 'wrong_remap' and not cause['topic']:
         fault = FAULTS['wrong_remap'].format(
-            location=cause['location'], topic=' or '.join(first['fits']))
+            location=cause['location'], topic=' or '.join(possible_topics(cause, measurements)))
     elif cause['location'] is None:
         fault = _unknown_dead_node(cause)
     elif isinstance(cause['location'], list):
