@@ -1,0 +1,57 @@
+# Left out, because their names change at every start and a manifest has no wildcards:
+# /move_group_private_*, /moveit_* and /transform_listener_impl_*. The first of them is also a
+# subscriber of /joint_states and /tf.
+# Also left out are nodes that only log: /move_group/moveit, /pandafakesystem and
+# /pandahandfakesystem.
+nodes:
+  - /controller_manager
+  - /joint_state_broadcaster
+  - /panda_arm_controller
+  - /panda_hand_controller
+  - /robot_state_publisher
+  - /static_transform_publisher
+  - /move_group
+  - /moveit_simple_controller_manager
+topics:
+  /joint_states:
+    type: sensor_msgs/msg/JointState
+    publishers: [/joint_state_broadcaster]
+    subscribers: [/robot_state_publisher]
+    min_rate_hz: 80
+    reliability: reliable
+  /robot_description:
+    type: std_msgs/msg/String
+    publishers: [/robot_state_publisher, /move_group]
+    subscribers: [/controller_manager]
+    reliability: reliable
+    durability: transient_local
+  /panda_arm_controller/follow_joint_trajectory/_action/status:
+    type: action_msgs/msg/GoalStatusArray
+    publishers: [/panda_arm_controller]
+    subscribers: [/moveit_simple_controller_manager]
+    reliability: reliable
+    durability: transient_local
+  /panda_hand_controller/gripper_cmd/_action/status:
+    type: action_msgs/msg/GoalStatusArray
+    publishers: [/panda_hand_controller]
+    subscribers: [/moveit_simple_controller_manager]
+    reliability: reliable
+    durability: transient_local
+  /tf:
+    type: tf2_msgs/msg/TFMessage
+    publishers: [/robot_state_publisher]
+    reliability: reliable
+    durability: volatile
+frames:
+  - {parent: world, child: panda_link0, publisher: /static_transform_publisher, static: true}
+  - {parent: panda_link0, child: panda_link1, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link1, child: panda_link2, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link2, child: panda_link3, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link3, child: panda_link4, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link4, child: panda_link5, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link5, child: panda_link6, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link6, child: panda_link7, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_link7, child: panda_link8, publisher: /robot_state_publisher, static: true}
+  - {parent: panda_link8, child: panda_hand, publisher: /robot_state_publisher, static: true}
+  - {parent: panda_hand, child: panda_leftfinger, publisher: /robot_state_publisher, max_age_s: 0.5}
+  - {parent: panda_hand, child: panda_rightfinger, publisher: /robot_state_publisher, max_age_s: 0.5}

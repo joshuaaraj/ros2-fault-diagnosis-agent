@@ -1,0 +1,95 @@
+{
+  "none": [
+    {
+      "demo_cpu": 6.6702789353517264
+    },
+    {
+      "demo_cpu": 7.36570168455887
+    },
+    {
+      "demo_cpu": 6.95795429916487
+    }
+  ],
+  "manifest": [
+    {
+      "demo_cpu": 7.063849296811611,
+      "topics": 7,
+      "topics_with_messages": 4,
+      "not_heard": [],
+      "messages_per_s": 118.83333333333333,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.41666666666667,
+      "recorder_cpu": 5.327511169999999,
+      "recorder_mb": 78.94921875,
+      "recording_mb": 0.540414
+    },
+    {
+      "demo_cpu": 6.66974423929314,
+      "topics": 7,
+      "topics_with_messages": 4,
+      "not_heard": [],
+      "messages_per_s": 118.75,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.5,
+      "recorder_cpu": 4.842914119999999,
+      "recorder_mb": 78.859375,
+      "recording_mb": 0.538027
+    },
+    {
+      "demo_cpu": 7.957621656473841,
+      "topics": 7,
+      "topics_with_messages": 4,
+      "not_heard": [],
+      "messages_per_s": 118.75,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.58333333333333,
+      "recorder_cpu": 5.709018240000001,
+      "recorder_mb": 78.76953125,
+      "recording_mb": 0.536881
+    }
+  ],
+  "all": [
+    {
+      "demo_cpu": 8.259317780427283,
+      "topics": 40,
+      "topics_with_messages": 11,
+      "not_heard": [],
+      "messages_per_s": 738.25,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.75,
+      "recorder_cpu": 8.552751650000001,
+      "recorder_mb": 104.421875,
+      "recording_mb": 1.066487
+    },
+    {
+      "demo_cpu": 7.858465370108227,
+      "topics": 40,
+      "topics_with_messages": 11,
+      "not_heard": [],
+      "messages_per_s": 738.4166666666666,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.75,
+      "recorder_cpu": 8.34685606,
+      "recorder_mb": 104.37890625,
+      "recording_mb": 1.066621
+    },
+    {
+      "demo_cpu": 7.568725336672994,
+      "topics": 40,
+      "topics_with_messages": 11,
+      "not_heard": [],
+      "messages_per_s": 739.0833333333334,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.91666666666667,
+      "recorder_cpu": 7.09526637,
+      "recorder_mb": 104.55859375,
+      "recording_mb": 1.067199
+    }
+  ]
+}

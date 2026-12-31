@@ -1,0 +1,74 @@
+Diagnosed: the unknown node that should publish /attached_collision_object is a dead node (suspected), the unknown node that should publish /collision_object is a dead node (suspected), the unknown node that should publish /panda_arm_controller/joint_trajectory is a dead node (suspected), the unknown node that should publish /panda_arm_controller/speed_scaling_input is a dead node (suspected), the unknown node that should publish /planning_scene is a dead node (suspected), the unknown node that should publish /planning_scene_world is a dead node (suspected), the unknown node that should publish /trajectory_execution_event is a dead node (suspected).
+Blamed by: the rules
+What to do: check whether the node that should publish /attached_collision_object is running; if /move_group_private_94139848544352 can do without it, this is no fault.
+What to do: check whether the node that should publish /collision_object is running; if /move_group_private_94139848544352 can do without it, this is no fault.
+What to do: check whether the node that should publish /panda_arm_controller/joint_trajectory is running; if /panda_arm_controller can do without it, this is no fault.
+What to do: check whether the node that should publish /panda_arm_controller/speed_scaling_input is running; if /panda_arm_controller can do without it, this is no fault.
+What to do: check whether the node that should publish /planning_scene is running; if /move_group_private_94139848544352 can do without it, this is no fault.
+What to do: check whether the node that should publish /planning_scene_world is running; if /move_group_private_94139848544352 can do without it, this is no fault.
+What to do: check whether the node that should publish /trajectory_execution_event is running; if /move_group can do without it, this is no fault.
+
+Evidence
+  M1 (suspected): nobody publishes /attached_collision_object, to which /move_group_private_94139848544352 subscribes
+     measured: no publisher, expected: a publisher
+     manifest: none given; nodes and topics./attached_collision_object.publishers would settle this
+  M2 (suspected): nobody publishes /collision_object, to which /move_group_private_94139848544352 subscribes
+     measured: no publisher, expected: a publisher
+     manifest: none given; nodes and topics./collision_object.publishers would settle this
+  M6 (suspected): nobody publishes /panda_arm_controller/joint_trajectory, to which /panda_arm_controller subscribes
+     measured: no publisher, expected: a publisher
+     manifest: none given; nodes and topics./panda_arm_controller/joint_trajectory.publishers would settle this
+  M7 (suspected): nobody publishes /panda_arm_controller/speed_scaling_input, to which /panda_arm_controller subscribes
+     measured: no publisher, expected: a publisher
+     manifest: none given; nodes and topics./panda_arm_controller/speed_scaling_input.publishers would settle this
+  M10 (suspected): nobody publishes /planning_scene, to which /move_group_private_94139848544352 subscribes
+     measured: no publisher, expected: a publisher
+     manifest: none given; nodes and topics./planning_scene.publishers would settle this
+  M11 (suspected): nobody publishes /planning_scene_world, to which /move_group_private_94139848544352 subscribes
+     measured: no publisher, expected: a publisher
+     manifest: none given; nodes and topics./planning_scene_world.publishers would settle this
+  M15 (suspected): nobody publishes /trajectory_execution_event, to which /move_group subscribes
+     measured: no publisher, expected: a publisher
+     manifest: none given; nodes and topics./trajectory_execution_event.publishers would settle this
+
+Observed, and not a fault by itself
+  /move_group/moveit did not answer a parameter call
+  /moveit_1232703911 did not answer a parameter call
+  nobody subscribes to /controller_manager/activity, which /controller_manager publishes
+  nobody subscribes to /controller_manager/introspection_data/full, which /controller_manager publishes
+  nobody subscribes to /controller_manager/introspection_data/names, which /controller_manager publishes
+  nobody subscribes to /controller_manager/introspection_data/values, which /controller_manager publishes
+  nobody subscribes to /controller_manager/statistics/full, which /controller_manager publishes
+  nobody subscribes to /controller_manager/statistics/names, which /controller_manager publishes
+  nobody subscribes to /controller_manager/statistics/values, which /controller_manager publishes
+  nobody subscribes to /diagnostics, which /controller_manager publishes
+  nobody subscribes to /display_contacts, which /move_group publishes
+  nobody subscribes to /display_planned_path, which /move_group publishes
+  nobody subscribes to /dynamic_joint_states, which /joint_state_broadcaster publishes
+  nobody subscribes to /execute_trajectory/_action/feedback, which /move_group publishes
+  nobody subscribes to /execute_trajectory/_action/status, which /move_group publishes
+  nobody subscribes to /joint_state_broadcaster/transition_event, which /joint_state_broadcaster publishes
+  nobody subscribes to /monitored_planning_scene, which /move_group_private_94139848544352 publishes
+  nobody subscribes to /move_action/_action/feedback, which /move_group publishes
+  nobody subscribes to /move_action/_action/status, which /move_group publishes
+  nobody subscribes to /panda_arm_controller/controller_state, which /panda_arm_controller publishes
+  nobody subscribes to /panda_arm_controller/transition_event, which /panda_arm_controller publishes
+  nobody subscribes to /panda_hand_controller/transition_event, which /panda_hand_controller publishes
+  nobody subscribes to /pipeline_state, which /move_group publishes
+  nobody subscribes to /robot_description_semantic, which /move_group publishes
+  nobody subscribes to /sequence_move_group/_action/feedback, which /move_group publishes
+  nobody subscribes to /sequence_move_group/_action/status, which /move_group publishes
+  /diagnostics is published at 1.00 Hz
+  /execute_trajectory/_action/feedback is silent
+  /joint_state_broadcaster/transition_event is silent
+  /monitored_planning_scene is silent
+  /move_action/_action/feedback is silent
+  /panda_arm_controller/follow_joint_trajectory/_action/feedback is silent
+  /panda_arm_controller/transition_event is silent
+  /panda_hand_controller/gripper_cmd/_action/feedback is silent
+  /panda_hand_controller/transition_event is silent
+  /sequence_move_group/_action/feedback is silent
+  /tf is published at 18.07 Hz
+  panda_leftfinger, panda_link1, panda_link2, panda_link3, panda_link4, panda_link5, panda_link6, panda_link7, panda_rightfinger were never older than 0.06 s
+
+Checks: 7 failed, 31 passed

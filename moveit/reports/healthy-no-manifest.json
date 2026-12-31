@@ -1,0 +1,1864 @@
+{
+  "schema_version": 1,
+  "report_id": "20261231T055112Z-cff5",
+  "variant": "rules-only",
+  "recording": {
+    "path": "runs/nomanifest/recordings/20261231T055049Z-287f.json",
+    "sha256": "074f8cb5b50c73ae45d2ba7eaefd7abd141cab5775ab2a02df0a5d34ed3b592c"
+  },
+  "manifest": null,
+  "answer": {
+    "outcome": "diagnosed",
+    "root_causes": [
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/attached_collision_object",
+        "frame": null,
+        "advice": "check whether the node that should publish /attached_collision_object is running; if /move_group_private_94139848544352 can do without it, this is no fault",
+        "evidence": [
+          "M1"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./attached_collision_object.publishers"
+        ],
+        "blamed_by": [
+          "rules"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/collision_object",
+        "frame": null,
+        "advice": "check whether the node that should publish /collision_object is running; if /move_group_private_94139848544352 can do without it, this is no fault",
+        "evidence": [
+          "M2"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./collision_object.publishers"
+        ],
+        "blamed_by": [
+          "rules"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/panda_arm_controller/joint_trajectory",
+        "frame": null,
+        "advice": "check whether the node that should publish /panda_arm_controller/joint_trajectory is running; if /panda_arm_controller can do without it, this is no fault",
+        "evidence": [
+          "M6"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./panda_arm_controller/joint_trajectory.publishers"
+        ],
+        "blamed_by": [
+          "rules"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/panda_arm_controller/speed_scaling_input",
+        "frame": null,
+        "advice": "check whether the node that should publish /panda_arm_controller/speed_scaling_input is running; if /panda_arm_controller can do without it, this is no fault",
+        "evidence": [
+          "M7"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./panda_arm_controller/speed_scaling_input.publishers"
+        ],
+        "blamed_by": [
+          "rules"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/planning_scene",
+        "frame": null,
+        "advice": "check whether the node that should publish /planning_scene is running; if /move_group_private_94139848544352 can do without it, this is no fault",
+        "evidence": [
+          "M10"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./planning_scene.publishers"
+        ],
+        "blamed_by": [
+          "rules"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/planning_scene_world",
+        "frame": null,
+        "advice": "check whether the node that should publish /planning_scene_world is running; if /move_group_private_94139848544352 can do without it, this is no fault",
+        "evidence": [
+          "M11"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./planning_scene_world.publishers"
+        ],
+        "blamed_by": [
+          "rules"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/trajectory_execution_event",
+        "frame": null,
+        "advice": "check whether the node that should publish /trajectory_execution_event is running; if /move_group can do without it, this is no fault",
+        "evidence": [
+          "M15"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./trajectory_execution_event.publishers"
+        ],
+        "blamed_by": [
+          "rules"
+        ]
+      }
+    ],
+    "unexplained_violations": [],
+    "source": "rules",
+    "fallback_reason": null
+  },
+  "rules_answer": {
+    "outcome": "diagnosed",
+    "root_causes": [
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/attached_collision_object",
+        "frame": null,
+        "advice": "check whether the node that should publish /attached_collision_object is running; if /move_group_private_94139848544352 can do without it, this is no fault",
+        "evidence": [
+          "M1"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./attached_collision_object.publishers"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/collision_object",
+        "frame": null,
+        "advice": "check whether the node that should publish /collision_object is running; if /move_group_private_94139848544352 can do without it, this is no fault",
+        "evidence": [
+          "M2"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./collision_object.publishers"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/panda_arm_controller/joint_trajectory",
+        "frame": null,
+        "advice": "check whether the node that should publish /panda_arm_controller/joint_trajectory is running; if /panda_arm_controller can do without it, this is no fault",
+        "evidence": [
+          "M6"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./panda_arm_controller/joint_trajectory.publishers"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/panda_arm_controller/speed_scaling_input",
+        "frame": null,
+        "advice": "check whether the node that should publish /panda_arm_controller/speed_scaling_input is running; if /panda_arm_controller can do without it, this is no fault",
+        "evidence": [
+          "M7"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./panda_arm_controller/speed_scaling_input.publishers"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/planning_scene",
+        "frame": null,
+        "advice": "check whether the node that should publish /planning_scene is running; if /move_group_private_94139848544352 can do without it, this is no fault",
+        "evidence": [
+          "M10"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./planning_scene.publishers"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/planning_scene_world",
+        "frame": null,
+        "advice": "check whether the node that should publish /planning_scene_world is running; if /move_group_private_94139848544352 can do without it, this is no fault",
+        "evidence": [
+          "M11"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./planning_scene_world.publishers"
+        ]
+      },
+      {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/trajectory_execution_event",
+        "frame": null,
+        "advice": "check whether the node that should publish /trajectory_execution_event is running; if /move_group can do without it, this is no fault",
+        "evidence": [
+          "M15"
+        ],
+        "label": "suspected",
+        "should_recover": [],
+        "settled_by": [
+          "nodes",
+          "topics./trajectory_execution_event.publishers"
+        ]
+      }
+    ],
+    "unexplained_violations": [],
+    "unexplained_reasons": [],
+    "loops": [],
+    "dismissed_symptoms": []
+  },
+  "rejected": [],
+  "measurements": [
+    {
+      "id": "M1",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/attached_collision_object",
+      "status": "failed",
+      "problem": null,
+      "value": "no publisher",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "nobody publishes /attached_collision_object, to which /move_group_private_94139848544352 subscribes",
+      "subscribers": [
+        "/move_group_private_94139848544352"
+      ],
+      "blamed": {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/attached_collision_object",
+        "others": []
+      },
+      "fits": [],
+      "doubt": null,
+      "settled_by": [
+        "nodes",
+        "topics./attached_collision_object.publishers"
+      ],
+      "label": "suspected",
+      "proves": null
+    },
+    {
+      "id": "M2",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/collision_object",
+      "status": "failed",
+      "problem": null,
+      "value": "no publisher",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "nobody publishes /collision_object, to which /move_group_private_94139848544352 subscribes",
+      "subscribers": [
+        "/move_group_private_94139848544352"
+      ],
+      "blamed": {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/collision_object",
+        "others": []
+      },
+      "fits": [],
+      "doubt": null,
+      "settled_by": [
+        "nodes",
+        "topics./collision_object.publishers"
+      ],
+      "label": "suspected",
+      "proves": null
+    },
+    {
+      "id": "M3",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/joint_states",
+      "status": "passed",
+      "problem": null,
+      "value": "published",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "/joint_states has a publisher",
+      "subscribers": [
+        "/move_group_private_94139848544352",
+        "/robot_state_publisher"
+      ],
+      "blamed": null,
+      "fits": [],
+      "doubt": null,
+      "settled_by": [],
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M4",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/panda_arm_controller/follow_joint_trajectory/_action/feedback",
+      "status": "passed",
+      "problem": null,
+      "value": "published",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "/panda_arm_controller/follow_joint_trajectory/_action/feedback has a publisher",
+      "subscribers": [
+        "/moveit_simple_controller_manager"
+      ],
+      "blamed": null,
+      "fits": [],
+      "doubt": null,
+      "settled_by": [],
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M5",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/panda_arm_controller/follow_joint_trajectory/_action/status",
+      "status": "passed",
+      "problem": null,
+      "value": "published",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "/panda_arm_controller/follow_joint_trajectory/_action/status has a publisher",
+      "subscribers": [
+        "/moveit_simple_controller_manager"
+      ],
+      "blamed": null,
+      "fits": [],
+      "doubt": null,
+      "settled_by": [],
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M6",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/panda_arm_controller/joint_trajectory",
+      "status": "failed",
+      "problem": null,
+      "value": "no publisher",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "nobody publishes /panda_arm_controller/joint_trajectory, to which /panda_arm_controller subscribes",
+      "subscribers": [
+        "/panda_arm_controller"
+      ],
+      "blamed": {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/panda_arm_controller/joint_trajectory",
+        "others": []
+      },
+      "fits": [],
+      "doubt": null,
+      "settled_by": [
+        "nodes",
+        "topics./panda_arm_controller/joint_trajectory.publishers"
+      ],
+      "label": "suspected",
+      "proves": null
+    },
+    {
+      "id": "M7",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/panda_arm_controller/speed_scaling_input",
+      "status": "failed",
+      "problem": null,
+      "value": "no publisher",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "nobody publishes /panda_arm_controller/speed_scaling_input, to which /panda_arm_controller subscribes",
+      "subscribers": [
+        "/panda_arm_controller"
+      ],
+      "blamed": {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/panda_arm_controller/speed_scaling_input",
+        "others": []
+      },
+      "fits": [],
+      "doubt": null,
+      "settled_by": [
+        "nodes",
+        "topics./panda_arm_controller/speed_scaling_input.publishers"
+      ],
+      "label": "suspected",
+      "proves": null
+    },
+    {
+      "id": "M8",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/panda_hand_controller/gripper_cmd/_action/feedback",
+      "status": "passed",
+      "problem": null,
+      "value": "published",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "/panda_hand_controller/gripper_cmd/_action/feedback has a publisher",
+      "subscribers": [
+        "/moveit_simple_controller_manager"
+      ],
+      "blamed": null,
+      "fits": [],
+      "doubt": null,
+      "settled_by": [],
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M9",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/panda_hand_controller/gripper_cmd/_action/status",
+      "status": "passed",
+      "problem": null,
+      "value": "published",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "/panda_hand_controller/gripper_cmd/_action/status has a publisher",
+      "subscribers": [
+        "/moveit_simple_controller_manager"
+      ],
+      "blamed": null,
+      "fits": [],
+      "doubt": null,
+      "settled_by": [],
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M10",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/planning_scene",
+      "status": "failed",
+      "problem": null,
+      "value": "no publisher",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "nobody publishes /planning_scene, to which /move_group_private_94139848544352 subscribes",
+      "subscribers": [
+        "/move_group_private_94139848544352"
+      ],
+      "blamed": {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/planning_scene",
+        "others": []
+      },
+      "fits": [],
+      "doubt": null,
+      "settled_by": [
+        "nodes",
+        "topics./planning_scene.publishers"
+      ],
+      "label": "suspected",
+      "proves": null
+    },
+    {
+      "id": "M11",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/planning_scene_world",
+      "status": "failed",
+      "problem": null,
+      "value": "no publisher",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "nobody publishes /planning_scene_world, to which /move_group_private_94139848544352 subscribes",
+      "subscribers": [
+        "/move_group_private_94139848544352"
+      ],
+      "blamed": {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/planning_scene_world",
+        "others": []
+      },
+      "fits": [],
+      "doubt": null,
+      "settled_by": [
+        "nodes",
+        "topics./planning_scene_world.publishers"
+      ],
+      "label": "suspected",
+      "proves": null
+    },
+    {
+      "id": "M12",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/robot_description",
+      "status": "passed",
+      "problem": null,
+      "value": "published",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "/robot_description has a publisher",
+      "subscribers": [
+        "/controller_manager"
+      ],
+      "blamed": null,
+      "fits": [],
+      "doubt": null,
+      "settled_by": [],
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M13",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/tf",
+      "status": "passed",
+      "problem": null,
+      "value": "published",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "/tf has a publisher",
+      "subscribers": [
+        "/move_group_private_94139848544352",
+        "/transform_listener_impl_559ea45ad710"
+      ],
+      "blamed": null,
+      "fits": [],
+      "doubt": null,
+      "settled_by": [],
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M14",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/tf_static",
+      "status": "passed",
+      "problem": null,
+      "value": "published",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "/tf_static has a publisher",
+      "subscribers": [
+        "/move_group_private_94139848544352",
+        "/transform_listener_impl_559ea45ad710"
+      ],
+      "blamed": null,
+      "fits": [],
+      "doubt": null,
+      "settled_by": [],
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M15",
+      "check": "topic_published",
+      "node": null,
+      "topic": "/trajectory_execution_event",
+      "status": "failed",
+      "problem": null,
+      "value": "no publisher",
+      "limit": "a publisher",
+      "manifest_entry": null,
+      "reason": "nobody publishes /trajectory_execution_event, to which /move_group subscribes",
+      "subscribers": [
+        "/move_group"
+      ],
+      "blamed": {
+        "fault_type": "dead_node",
+        "location": null,
+        "topic": "/trajectory_execution_event",
+        "others": []
+      },
+      "fits": [],
+      "doubt": null,
+      "settled_by": [
+        "nodes",
+        "topics./trajectory_execution_event.publishers"
+      ],
+      "label": "suspected",
+      "proves": null
+    },
+    {
+      "id": "M16",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/joint_states",
+      "publisher": "/joint_state_broadcaster",
+      "subscriber": "/robot_state_publisher",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/joint_state_broadcaster and /robot_state_publisher have compatible QoS on /joint_states",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M17",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/joint_states",
+      "publisher": "/joint_state_broadcaster",
+      "subscriber": "/move_group_private_94139848544352",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/joint_state_broadcaster and /move_group_private_94139848544352 have compatible QoS on /joint_states",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M18",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/panda_arm_controller/follow_joint_trajectory/_action/feedback",
+      "publisher": "/panda_arm_controller",
+      "subscriber": "/moveit_simple_controller_manager",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/panda_arm_controller and /moveit_simple_controller_manager have compatible QoS on /panda_arm_controller/follow_joint_trajectory/_action/feedback",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M19",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/panda_arm_controller/follow_joint_trajectory/_action/status",
+      "publisher": "/panda_arm_controller",
+      "subscriber": "/moveit_simple_controller_manager",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/panda_arm_controller and /moveit_simple_controller_manager have compatible QoS on /panda_arm_controller/follow_joint_trajectory/_action/status",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M20",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/panda_hand_controller/gripper_cmd/_action/feedback",
+      "publisher": "/panda_hand_controller",
+      "subscriber": "/moveit_simple_controller_manager",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/panda_hand_controller and /moveit_simple_controller_manager have compatible QoS on /panda_hand_controller/gripper_cmd/_action/feedback",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M21",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/panda_hand_controller/gripper_cmd/_action/status",
+      "publisher": "/panda_hand_controller",
+      "subscriber": "/moveit_simple_controller_manager",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/panda_hand_controller and /moveit_simple_controller_manager have compatible QoS on /panda_hand_controller/gripper_cmd/_action/status",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M22",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/robot_description",
+      "publisher": "/robot_state_publisher",
+      "subscriber": "/controller_manager",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/robot_state_publisher and /controller_manager have compatible QoS on /robot_description",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M23",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/robot_description",
+      "publisher": "/move_group",
+      "subscriber": "/controller_manager",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/move_group and /controller_manager have compatible QoS on /robot_description",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M24",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/tf",
+      "publisher": "/robot_state_publisher",
+      "subscriber": "/transform_listener_impl_559ea45ad710",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/robot_state_publisher and /transform_listener_impl_559ea45ad710 have compatible QoS on /tf",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M25",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/tf",
+      "publisher": "/robot_state_publisher",
+      "subscriber": "/move_group_private_94139848544352",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/robot_state_publisher and /move_group_private_94139848544352 have compatible QoS on /tf",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M26",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/tf_static",
+      "publisher": "/static_transform_publisher",
+      "subscriber": "/transform_listener_impl_559ea45ad710",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/static_transform_publisher and /transform_listener_impl_559ea45ad710 have compatible QoS on /tf_static",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M27",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/tf_static",
+      "publisher": "/static_transform_publisher",
+      "subscriber": "/move_group_private_94139848544352",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/static_transform_publisher and /move_group_private_94139848544352 have compatible QoS on /tf_static",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M28",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/tf_static",
+      "publisher": "/robot_state_publisher",
+      "subscriber": "/transform_listener_impl_559ea45ad710",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/robot_state_publisher and /transform_listener_impl_559ea45ad710 have compatible QoS on /tf_static",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M29",
+      "check": "qos_compatible",
+      "node": null,
+      "topic": "/tf_static",
+      "publisher": "/robot_state_publisher",
+      "subscriber": "/move_group_private_94139848544352",
+      "setting": null,
+      "intended": null,
+      "status": "passed",
+      "problem": null,
+      "value": "compatible",
+      "limit": "compatible",
+      "manifest_entry": null,
+      "settled_by": [],
+      "reason": "/robot_state_publisher and /move_group_private_94139848544352 have compatible QoS on /tf_static",
+      "label": null,
+      "proves": null
+    },
+    {
+      "id": "M30",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_leftfinger",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_leftfinger (max_age_s)"
+      ],
+      "reason": "panda_leftfinger was never known to be older than 1 s"
+    },
+    {
+      "id": "M31",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_link1",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_link1 (max_age_s)"
+      ],
+      "reason": "panda_link1 was never known to be older than 1 s"
+    },
+    {
+      "id": "M32",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_link2",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_link2 (max_age_s)"
+      ],
+      "reason": "panda_link2 was never known to be older than 1 s"
+    },
+    {
+      "id": "M33",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_link3",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_link3 (max_age_s)"
+      ],
+      "reason": "panda_link3 was never known to be older than 1 s"
+    },
+    {
+      "id": "M34",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_link4",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_link4 (max_age_s)"
+      ],
+      "reason": "panda_link4 was never known to be older than 1 s"
+    },
+    {
+      "id": "M35",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_link5",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_link5 (max_age_s)"
+      ],
+      "reason": "panda_link5 was never known to be older than 1 s"
+    },
+    {
+      "id": "M36",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_link6",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_link6 (max_age_s)"
+      ],
+      "reason": "panda_link6 was never known to be older than 1 s"
+    },
+    {
+      "id": "M37",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_link7",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_link7 (max_age_s)"
+      ],
+      "reason": "panda_link7 was never known to be older than 1 s"
+    },
+    {
+      "id": "M38",
+      "check": "max_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "frame": "panda_rightfinger",
+      "static": false,
+      "max_age_s": 1.0,
+      "default_limit": true,
+      "status": "passed",
+      "arrived": true,
+      "worst_age_s": 0.061,
+      "over_limit_share": 0.0,
+      "missed_share": 0.0,
+      "unseen_share": 0.0,
+      "missed": 0,
+      "old_when_sent": false,
+      "problem": null,
+      "has_publisher": true,
+      "silent": false,
+      "responding": true,
+      "unanswered": [],
+      "unresponsive": false,
+      "clearly_met": true,
+      "label": null,
+      "proves": null,
+      "value": "0.06 s old at worst, too old for 0% of the window",
+      "limit": "at most 1 s old for 90% of the window, which is this tool's default",
+      "manifest_entry": null,
+      "settled_by": [
+        "frames: panda_rightfinger (max_age_s)"
+      ],
+      "reason": "panda_rightfinger was never known to be older than 1 s"
+    }
+  ],
+  "rates": [
+    {
+      "topic": "/attached_collision_object",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/collision_object",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/controller_manager/activity",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/controller_manager/introspection_data/full",
+      "rate_hz": 100.0,
+      "received": 1500,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/controller_manager/introspection_data/names",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/controller_manager/introspection_data/values",
+      "rate_hz": 100.0,
+      "received": 1500,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/controller_manager/statistics/full",
+      "rate_hz": 100.0,
+      "received": 1500,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/controller_manager/statistics/names",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/controller_manager/statistics/values",
+      "rate_hz": 100.0,
+      "received": 1500,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/diagnostics",
+      "rate_hz": 1.0,
+      "received": 15,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/display_contacts",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": null,
+      "doubtful": null,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/display_planned_path",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": null,
+      "doubtful": null,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/dynamic_joint_states",
+      "rate_hz": 100.0,
+      "received": 1500,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/execute_trajectory/_action/feedback",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/execute_trajectory/_action/status",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/joint_state_broadcaster/transition_event",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/joint_states",
+      "rate_hz": 100.0,
+      "received": 1500,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/monitored_planning_scene",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/move_action/_action/feedback",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/move_action/_action/status",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_arm_controller/controller_state",
+      "rate_hz": 100.0,
+      "received": 1500,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_arm_controller/follow_joint_trajectory/_action/feedback",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_arm_controller/follow_joint_trajectory/_action/status",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_arm_controller/joint_trajectory",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_arm_controller/speed_scaling_input",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_arm_controller/transition_event",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_hand_controller/gripper_cmd/_action/feedback",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_hand_controller/gripper_cmd/_action/status",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/panda_hand_controller/transition_event",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/pipeline_state",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": null,
+      "doubtful": null,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/planning_scene",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/planning_scene_world",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/robot_description",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": null,
+      "doubtful": null,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/robot_description_semantic",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/rosout",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": null,
+      "doubtful": null,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/sequence_move_group/_action/feedback",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/sequence_move_group/_action/status",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/tf",
+      "rate_hz": 18.067,
+      "received": 271,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/tf_static",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": null,
+      "doubtful": null,
+      "corrected": false,
+      "loss_unknown_because": null
+    },
+    {
+      "topic": "/trajectory_execution_event",
+      "rate_hz": 0.0,
+      "received": 0,
+      "lost": 0,
+      "doubtful": 0,
+      "corrected": false,
+      "loss_unknown_because": null
+    }
+  ],
+  "observations": [
+    {
+      "kind": "unanswered",
+      "node": "/move_group/moveit",
+      "topic": null,
+      "label": "confirmed",
+      "text": "/move_group/moveit did not answer a parameter call"
+    },
+    {
+      "kind": "unanswered",
+      "node": "/moveit_1232703911",
+      "topic": null,
+      "label": "confirmed",
+      "text": "/moveit_1232703911 did not answer a parameter call"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/controller_manager/activity",
+      "label": "confirmed",
+      "text": "nobody subscribes to /controller_manager/activity, which /controller_manager publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/controller_manager/introspection_data/full",
+      "label": "confirmed",
+      "text": "nobody subscribes to /controller_manager/introspection_data/full, which /controller_manager publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/controller_manager/introspection_data/names",
+      "label": "confirmed",
+      "text": "nobody subscribes to /controller_manager/introspection_data/names, which /controller_manager publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/controller_manager/introspection_data/values",
+      "label": "confirmed",
+      "text": "nobody subscribes to /controller_manager/introspection_data/values, which /controller_manager publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/controller_manager/statistics/full",
+      "label": "confirmed",
+      "text": "nobody subscribes to /controller_manager/statistics/full, which /controller_manager publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/controller_manager/statistics/names",
+      "label": "confirmed",
+      "text": "nobody subscribes to /controller_manager/statistics/names, which /controller_manager publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/controller_manager/statistics/values",
+      "label": "confirmed",
+      "text": "nobody subscribes to /controller_manager/statistics/values, which /controller_manager publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/diagnostics",
+      "label": "confirmed",
+      "text": "nobody subscribes to /diagnostics, which /controller_manager publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/display_contacts",
+      "label": "confirmed",
+      "text": "nobody subscribes to /display_contacts, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/display_planned_path",
+      "label": "confirmed",
+      "text": "nobody subscribes to /display_planned_path, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/dynamic_joint_states",
+      "label": "confirmed",
+      "text": "nobody subscribes to /dynamic_joint_states, which /joint_state_broadcaster publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/execute_trajectory/_action/feedback",
+      "label": "confirmed",
+      "text": "nobody subscribes to /execute_trajectory/_action/feedback, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/execute_trajectory/_action/status",
+      "label": "confirmed",
+      "text": "nobody subscribes to /execute_trajectory/_action/status, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/joint_state_broadcaster/transition_event",
+      "label": "confirmed",
+      "text": "nobody subscribes to /joint_state_broadcaster/transition_event, which /joint_state_broadcaster publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/monitored_planning_scene",
+      "label": "confirmed",
+      "text": "nobody subscribes to /monitored_planning_scene, which /move_group_private_94139848544352 publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/move_action/_action/feedback",
+      "label": "confirmed",
+      "text": "nobody subscribes to /move_action/_action/feedback, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/move_action/_action/status",
+      "label": "confirmed",
+      "text": "nobody subscribes to /move_action/_action/status, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/panda_arm_controller/controller_state",
+      "label": "confirmed",
+      "text": "nobody subscribes to /panda_arm_controller/controller_state, which /panda_arm_controller publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/panda_arm_controller/transition_event",
+      "label": "confirmed",
+      "text": "nobody subscribes to /panda_arm_controller/transition_event, which /panda_arm_controller publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/panda_hand_controller/transition_event",
+      "label": "confirmed",
+      "text": "nobody subscribes to /panda_hand_controller/transition_event, which /panda_hand_controller publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/pipeline_state",
+      "label": "confirmed",
+      "text": "nobody subscribes to /pipeline_state, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/robot_description_semantic",
+      "label": "confirmed",
+      "text": "nobody subscribes to /robot_description_semantic, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/sequence_move_group/_action/feedback",
+      "label": "confirmed",
+      "text": "nobody subscribes to /sequence_move_group/_action/feedback, which /move_group publishes"
+    },
+    {
+      "kind": "unused_topic",
+      "node": null,
+      "topic": "/sequence_move_group/_action/status",
+      "label": "confirmed",
+      "text": "nobody subscribes to /sequence_move_group/_action/status, which /move_group publishes"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/diagnostics",
+      "label": "confirmed",
+      "text": "/diagnostics is published at 1.00 Hz"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/execute_trajectory/_action/feedback",
+      "label": "confirmed",
+      "text": "/execute_trajectory/_action/feedback is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/joint_state_broadcaster/transition_event",
+      "label": "confirmed",
+      "text": "/joint_state_broadcaster/transition_event is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/monitored_planning_scene",
+      "label": "confirmed",
+      "text": "/monitored_planning_scene is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/move_action/_action/feedback",
+      "label": "confirmed",
+      "text": "/move_action/_action/feedback is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/panda_arm_controller/follow_joint_trajectory/_action/feedback",
+      "label": "confirmed",
+      "text": "/panda_arm_controller/follow_joint_trajectory/_action/feedback is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/panda_arm_controller/transition_event",
+      "label": "confirmed",
+      "text": "/panda_arm_controller/transition_event is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/panda_hand_controller/gripper_cmd/_action/feedback",
+      "label": "confirmed",
+      "text": "/panda_hand_controller/gripper_cmd/_action/feedback is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/panda_hand_controller/transition_event",
+      "label": "confirmed",
+      "text": "/panda_hand_controller/transition_event is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/sequence_move_group/_action/feedback",
+      "label": "confirmed",
+      "text": "/sequence_move_group/_action/feedback is silent"
+    },
+    {
+      "kind": "rate",
+      "node": null,
+      "topic": "/tf",
+      "label": "confirmed",
+      "text": "/tf is published at 18.07 Hz"
+    },
+    {
+      "kind": "frame_age",
+      "node": "/robot_state_publisher",
+      "topic": "/tf",
+      "label": "confirmed",
+      "text": "panda_leftfinger, panda_link1, panda_link2, panda_link3, panda_link4, panda_link5, panda_link6, panda_link7, panda_rightfinger were never older than 0.06 s"
+    }
+  ],
+  "notes": {
+    "no_nodes_seen": false,
+    "no_messages_received": false,
+    "unanswered_nodes": [
+      "/move_group/moveit",
+      "/moveit_1232703911"
+    ],
+    "unlisted_nodes": [],
+    "unlisted_topics": [],
+    "type_differences": []
+  },
+  "evidence": [],
+  "llm": null
+}
