@@ -47,3 +47,17 @@ jobs:
       - run: docker build -t fault-diagnosis tool
       - run: pip install -r benchmark/requirements.txt
       - run: pytest benchmark/live_tests
+
+  film:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: docker build -t demo-pipeline pipeline
+      - run: docker build -t fault-diagnosis tool
+      - run: docker build -t film-rviz film/rviz
+      - run: pip install -r benchmark/requirements.txt
+      - run: pytest film/live_tests
