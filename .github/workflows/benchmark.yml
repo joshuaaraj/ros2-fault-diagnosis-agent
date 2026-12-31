@@ -16,3 +16,4 @@ jobs:
           python-version: '3.12'
       - run: pip install -r benchmark/requirements.txt
       - run: pytest benchmark/tests
+      - run: pytest film/tests

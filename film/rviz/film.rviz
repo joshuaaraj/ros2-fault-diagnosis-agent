@@ -1,0 +1,21 @@
+Panels: []
+Visualization Manager:
+  Class: ""
+  Displays:
+    - {Class: rviz_default_plugins/Grid, Name: Table, Enabled: true, Cell Size: 0.25, Plane Cell Count: 10, Color: 90; 90; 90}
+    - Class: rviz_default_plugins/RobotModel
+      Name: Arm
+      Enabled: true
+      Description Source: Topic
+      Description Topic: {Value: /robot_description, Depth: 1, Durability Policy: Transient Local, Reliability Policy: Reliable, History Policy: Keep Last}
+  Global Options: {Background Color: 30; 33; 38, Fixed Frame: panda_link0, Frame Rate: 30}
+  Tools: []
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Distance: 2
+      Pitch: 0.4
+      Yaw: 0.7
+      Focal Point: {X: 0.2, Y: 0, Z: 0.4}
+Window Geometry: {Width: 800, Height: 900, X: 0, Y: 0, Hide Left Dock: true, Hide Right Dock: true}

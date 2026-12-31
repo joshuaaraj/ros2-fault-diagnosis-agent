@@ -203,6 +203,7 @@ In the hybrid, the LLM then looks through the same recording. It can't take new 
 - [`pipeline/`](pipeline/README.md): the demo system.
 - [`benchmark/`](benchmark/README.md): injects faults into the pipeline and scores the tool.
 - [`moveit/`](moveit/README.md): tries the tool on MoveIt 2's own demo.
+- [`film/`](film/README.md): plays the shots of the README's recording.
 - [`GLOSSARY.md`](GLOSSARY.md): what the terms mean.
 
 ## Existing tools
