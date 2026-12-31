@@ -89,10 +89,7 @@ def show_healthy():
 def show_fault():
     remove(RVIZ, PIPELINE)
     launch(LAUNCH_FAULTY, on_screen=True)
-    wait_for_nodes()
-    listed = run(LIST_NODES, on_screen=True)
-    if set(listed.split()) != NODES:
-        raise ShotError('the list is not the five nodes; play the shot again')
+    print(f'$ {LIST_NODES}\n{wait_for_nodes()}', flush=True)
 
 
 def show_diagnosis():
@@ -219,7 +216,16 @@ def wait_until_arm_moves():
 
 
 def wait_for_nodes():
-    wait_until(lambda: NODES <= set(run(LIST_NODES).split()), PIPELINE)
+    """Return the first list of exactly the five nodes. One try can miss some."""
+    listed = ''
+
+    def complete():
+        nonlocal listed
+        listed = run(LIST_NODES)
+        return set(listed.split()) == NODES
+
+    wait_until(complete, PIPELINE)
+    return listed
 
 
 def wait_until(ready, container):

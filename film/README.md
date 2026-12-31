@@ -49,6 +49,7 @@ python film/shot.py 1
 - **Shot 5 isn't a new run.** It shows the saved reports of H1's first scored trial, which was chosen before the result was known. Both answers are wrong, as in all 5 trials of H1; the cut-off reply explains only this one. Each report blames the same node for nine stale frames, which are shown and scored as one cause. The shot also scores the [published data](../docs/benchmark/results/README.md) again, and stops if that differs from the published results.
 - **RViz closes and reopens in shot 4**, as it shares the pipeline's network. The video cuts there.
 - **Commands are shown as they are run**, except for starting RViz and removing old containers. Shots replace any container called `demo-pipeline` or `film-rviz`, and `video.py` also `film-screen`.
+- **`ros2 node list` is shown once it finds all five nodes.** On a busy computer, one try can miss some. If it never does, the shot stops with an error.
 - **`ros2 node list` leaves out `/_film`**, a hidden node that passes the arm's movements on to RViz. The tool's report does list it, under "Not in the manifest, and not a fault".
 
 After playing shots alone, `python film/shot.py stop` removes the containers.
