@@ -2,19 +2,19 @@
 
 **A read-only ROS 2 fault-diagnosis tool that measures whether its LLM beats its own rules.**
 
-Your robot stopped, and every node is still running. Give this tool a description of the intended system, and it names the root cause of five common ROS 2 Jazzy faults and shows its evidence: a dead node, a QoS mismatch, a wrong remap, a slow publisher and stale TF.
+Your robot stopped, and nothing says why. Give this tool a description of the intended system, and it names the root cause and shows its evidence. It knows five common ROS 2 Jazzy faults: a dead node, a QoS mismatch, a wrong remap, a slow publisher and stale TF.
 
 > **No detectable difference: the LLM fixed none of the scenarios the rules got wrong.**
 >
 > Rules reviewed by a local LLM, against the rules alone, on 18 faulty scenarios: 0 wins, 1 loss, p = 1.000. [Results](#results)
 
-<!-- The 60-second recording goes here (#83). -->
+<!-- The 60-second video goes here (#83). -->
 
 [Try it](#try-it) with Docker. It needs no GPU, and by default no LLM.
 
 ## What it prints
 
-One topic name is wrong in a launch file. The arm parks, but all five nodes are up. This is the whole report of the rules, from the benchmark's first trial of that fault (B3):
+One topic name is wrong in a launch file. The arm parks, but all five nodes are up. This is the whole report of the rules, from the first trial of benchmark scenario B3:
 
 ```text
 Diagnosed: /object_detector has a wrong remap of /camera/image (suspected).
@@ -36,7 +36,7 @@ Not in the manifest, and not a fault: topics /camera/image_raw, /robot_descripti
 Checks: 4 failed, 47 passed
 ```
 
-Four checks failed, from one root cause. "Confirmed" means that the evidence proves it, and "suspected" that it only fits.
+Four checks failed, from one root cause. "Confirmed" means that the evidence proves it, and "suspected" that it only fits. The benchmark doesn't score these labels.
 
 ## Where the LLM belongs
 
@@ -51,9 +51,12 @@ The LLM only gets the part that needs judgement, and the benchmark checks whethe
 
 ### Did it earn its place?
 
-**No. On this evidence, run the rules alone**, which is what the tool does by default. The LLM fixed nothing that the rules got wrong. On B10 it made things worse: in 3 of 5 trials it replaced the rules' right answer with one that also blamed `/grasp_planner`, which was only a symptom.
+**No. On this evidence, run the rules alone**, which is what the tool does by default. The LLM fixed nothing that the rules got wrong, and it sometimes replaced their right answer with a wrong one:
 
-This doesn't show that the two are equal, as 18 scenarios are too few for that. It was also one small local model, `qwen3.5:9b`. **v1 can't tell whether a stronger model would do better**: the run with one was left out before the freeze, to avoid its cost.
+- **B10, stale TF from `/robot_state_publisher`:** wrong in 3 of 5 trials, which lost the scenario. Each time it also blamed `/grasp_planner`, which only showed a symptom. The other 2 trials were right only because the LLM failed and the rules' answer was used.
+- **B2, a QoS mismatch at `/arm_controller`:** wrong in 2 of 5 trials, where it blamed the other side of the connection.
+
+This doesn't show that the two are equal, as 18 scenarios are too few for that. It was also one small local model, `qwen3.5:9b`. **v1 can't tell whether a stronger model would do better**: the [run with one](docs/benchmark/scoring.md#the-reference-model) was left out before the freeze, to avoid its cost.
 
 ## Results
 
@@ -74,6 +77,7 @@ An answer is correct only if it names every root cause and nothing else. A scena
 - **The intervals are only a rough guide.** They are 95% Wilson intervals, but the scenarios were chosen, not sampled.
 - **The test:** hybrid against rules-only on the base and hard scenarios gives 0 wins and 1 loss (B10), p = 1.000 in an exact two-sided sign test. We predicted 4 wins and 0 losses, p = 0.125. The [decision rule](docs/benchmark/scoring.md#the-decision-rule) that picks the result sentence was fixed before the run.
 - **LLM-only** had 0 wins and 9 losses against the rules, and 0 wins and 8 losses against the hybrid. In 40 of its 110 diagnoses it gave no valid answer.
+- **The hybrid fell back on the rules' answer** in 20 of its 110 diagnoses, because the LLM failed.
 - **Healthy scenarios don't show that the LLM is safe.** The hybrid and the rules always tie on them: if no check fails, the LLM isn't asked, and if one does, it can't take that back.
 
 ### Every scenario, beside its prediction
@@ -117,7 +121,7 @@ No trial was discarded, no scenario was left out, and nothing changed after the 
 
 ## Try it
 
-You need only Docker and git, not ROS or a GPU. This starts the demo pipeline, a small simulated pick-and-place system, and breaks it as in the report above.
+You need only Docker and git, not ROS or a GPU. This starts the demo pipeline, a small pick-and-place-style system, and breaks it as in the report above.
 
 1. Get the code and build both images:
 
@@ -185,9 +189,11 @@ In the hybrid, the LLM then looks through the same recording. It can't take new 
 ## What this doesn't show
 
 - **One small system.** Every benchmark result comes from a five-node demo pipeline written for this project. Its arm moves, but doesn't really grasp anything.
-- **Not the limit of rules in general.** These rules deliberately get only four measurements: rates, QoS, nodes and frame ages. That is why they fail on H1, H2 and H7. We expected the same for H8, but they solved it.
-- **One author wrote both the rules and the scenarios**, so wasn't blind to them. The rules and prompts were tuned only on base and healthy scenarios.
+- **Not the limit of rules in general.** These rules deliberately get only four measurements: rates, QoS, nodes and frame ages. So their failures on H1, H2 and H7 don't show that no rule could solve them. We expected them to fail H8 too, but they solved it.
+- **One author wrote both the rules and the scenarios**, so wasn't blind to them. The rules and prompts were tuned only on base and healthy scenarios, but recordings of the hard ones [already existed](docs/benchmark/pre-freeze.md#leak-review) when the prompts were last changed.
 - **The hard scenarios were chosen to defeat the rules.** Their score says nothing about how often such faults happen.
+- **Not why trials differ.** Each trial had a new recording and a new LLM seed, so the benchmark can't cleanly tell which of them changed an answer.
+- **Not how good the reasoning is.** Only the root causes are scored, not the evidence or the explanation.
 - **Large images aren't tested.** The camera sends 320×240 pixels.
 - **It must run while the failure is happening.** It sees only its own 15 s.
 
