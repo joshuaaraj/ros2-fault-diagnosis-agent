@@ -1,0 +1,2658 @@
+{
+  "run_id": "4629cc61f941412e9b744a7c00d6ed79",
+  "settings": {
+    "pilot": false,
+    "scenarios": [
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7",
+      "H8",
+      "N1",
+      "N2",
+      "N3",
+      "N4"
+    ],
+    "trials": 5,
+    "excluded": {},
+    "runs": [
+      "local",
+      "no-manifest"
+    ],
+    "reference_model": "claude-opus-5-6",
+    "effort": "high",
+    "cut_llm_only": [],
+    "spending": "runs/spending.json"
+  },
+  "versions": {
+    "pipeline_image": "sha256:08e7190d3337fc766285d9e66a525e40f284690788a5c8abac85121f29925786",
+    "tool_image": "sha256:add423088b8599f9e003eb13cf122d1a8e39c29dc227ff241e287d2ec06bbc1d",
+    "benchmark_code": "f880e8960105162ca65e4d33a4788f4a4243cf3c2fe08fd141f66f9cd3c5ca72",
+    "manifest": "d54f7f97a6c88c640bcfb092532c3c882551b19dcd83ea70cc411b178c46b4c7",
+    "prompts": "87fbaeb45dbe28aeb38ffd4cad75dae9e9d17a6eeee264b1bcdf9ae78c19c7f6",
+    "local_model": "qwen3.5:9b",
+    "local_model_build": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+    "ollama": "0.30.11"
+  },
+  "jobs": [
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1556005283
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1206659456
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1211616800
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 305616508
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 864306965
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 90353717
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 949155296
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 113171196
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1418448774
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 637482541
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 680397235
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 143205026
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1555580280
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1312113839
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 407260378
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1236395355
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 835069584
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1250737281
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 649122109
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 660846164
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 441319099
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 720331181
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1649715420
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 1924965192
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1794722645
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 794605759
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1310593181
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 244113414
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1790656606
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 47964558
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1808805552
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 158394413
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1908234978
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1225579135
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 752936132
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1245198026
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 713350608
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1017715411
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 301465042
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 1150558888
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1304354193
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 393203515
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1066447357
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1453972037
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 472227698
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 1937711881
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 927948112
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1730550873
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 362868995
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 1295526296
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 1342721176
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 87786249
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 2074383779
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1031120153
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1876518960
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 1949626871
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 2141028163
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1325327677
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 1743966870
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 909009048
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 587216271
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 414307920
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 69752185
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1188930678
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 839260311
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 202642882
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 854500763
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1661306212
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 699819383
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 760387695
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 742501772
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 2124459692
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 382357486
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1492530244
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1169729239
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 27513051
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 754787050
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 1225395806
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 206978934
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 19765238
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1444333538
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 32935664
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 709744416
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 222457968
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 198972051
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 2049996343
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 101500553
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 1103244540
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 813418392
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 230257699
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 284832515
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 1951939912
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1951921902
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 2031562353
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 2068482604
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 596516074
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 2004434326
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1827622321
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 2089494821
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1472693046
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 987982382
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1689179640
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 1083720859
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 639458018
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 2129576105
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 594909011
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 1372414253
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 525381100
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 1533327539
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 834426685
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 187659864
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 2111212286
+    },
+    {
+      "run": "local",
+      "scenario": "H1",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 621393427
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1917647238
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 1618830869
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 258068662
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 295168695
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 919455626
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 213433069
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 797321639
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 260044627
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 839772520
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 1664161936
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 1050226896
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 350020270
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 98030155
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 1531949487
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 771477414
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 928508442
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 2144736428
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1394045929
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1250376725
+    },
+    {
+      "run": "local",
+      "scenario": "H8",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 670398167
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 527250826
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 1930482962
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1481651522
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1714133183
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 804120976
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 449224035
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 613425268
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 937994217
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 1443440286
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 1585521275
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 944323452
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 300250189
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 850229417
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 1018450304
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 1101213075
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1613360156
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 341181783
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1893075345
+    },
+    {
+      "run": "local",
+      "scenario": "B2",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 232106947
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 1607643995
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1104957960
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 573919493
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 2102646045
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1566871045
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1834288909
+    },
+    {
+      "run": "local",
+      "scenario": "N1",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 779201757
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1752451390
+    },
+    {
+      "run": "local",
+      "scenario": "H5",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 285730506
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 1529463100
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 890509006
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 906253284
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1271480207
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 452293034
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 1844244673
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 1998332237
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 211859973
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 2091589332
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 183361593
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 2144112695
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1162413179
+    },
+    {
+      "run": "local",
+      "scenario": "B4",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1949413871
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1288217760
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 523142794
+    },
+    {
+      "run": "local",
+      "scenario": "B7",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1071790067
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1783540027
+    },
+    {
+      "run": "local",
+      "scenario": "N4",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 2,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 2,
+      "variant": "hybrid",
+      "seed": 1571548036
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 2,
+      "variant": "LLM-only",
+      "seed": 545969869
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 3,
+      "variant": "LLM-only",
+      "seed": 376485712
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 3,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 3,
+      "variant": "hybrid",
+      "seed": 1679541128
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 2055326461
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1476987914
+    },
+    {
+      "run": "local",
+      "scenario": "B3",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 32470459
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 865015405
+    },
+    {
+      "run": "local",
+      "scenario": "N2",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 275811021
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 1901068278
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 1316859561
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 250928473
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 1995881402
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 1382560787
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 794786821
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 2001700795
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1458644294
+    },
+    {
+      "run": "local",
+      "scenario": "H6",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1307647235
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 636555592
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H4",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1399866900
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1644043471
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1427479689
+    },
+    {
+      "run": "local",
+      "scenario": "N3",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 563503655
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1899432815
+    },
+    {
+      "run": "local",
+      "scenario": "B10",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 384940288
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H7",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1757565939
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1126383781
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1754063831
+    },
+    {
+      "run": "local",
+      "scenario": "B5",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1006602177
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B9",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1694797425
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 55218111
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "H2",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1221361147
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 231778241
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1392211181
+    },
+    {
+      "run": "local",
+      "scenario": "H3",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1925849021
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 1841562966
+    },
+    {
+      "run": "local",
+      "scenario": "B8",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 4,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 4,
+      "variant": "LLM-only",
+      "seed": 2007577467
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 4,
+      "variant": "hybrid",
+      "seed": 1509934267
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 638679380
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B6",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 1649552202
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 5,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 5,
+      "variant": "hybrid",
+      "seed": 559569814
+    },
+    {
+      "run": "local",
+      "scenario": "B1",
+      "trial": 5,
+      "variant": "LLM-only",
+      "seed": 377412748
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B8",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1415651409
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B4",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B5",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 868774513
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B5",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 704624223
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B7",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 504219060
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B7",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1984746806
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B7",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N3",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 40576474
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B6",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1489583672
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B1",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1589028126
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B2",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N4",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 125854054
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B9",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1552440854
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N2",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1667456178
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B10",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 624054208
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B8",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B1",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B3",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N1",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1486749788
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B4",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1440258934
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N2",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N3",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 783877711
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N2",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1768260505
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B9",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 782357143
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N4",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1619944555
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B5",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B6",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 574781828
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B2",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 2061945430
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B8",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 678694221
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N1",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B4",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 611656360
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B10",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B10",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 2078328867
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B3",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 1020883297
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N4",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B1",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1660831051
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B6",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B3",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1703971983
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B2",
+      "trial": 1,
+      "variant": "LLM-only",
+      "seed": 1078174767
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N3",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "B9",
+      "trial": 1,
+      "variant": "rules-only",
+      "seed": null
+    },
+    {
+      "run": "no-manifest",
+      "scenario": "N1",
+      "trial": 1,
+      "variant": "hybrid",
+      "seed": 2102280733
+    }
+  ],
+  "order_seed": 775914856,
+  "commit": "b2e584619653be12056593d9e685a507764298aa"
+}
