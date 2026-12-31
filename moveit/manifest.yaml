@@ -1,6 +1,8 @@
 # Left out, because their names change at every start and a manifest has no wildcards:
 # /move_group_private_*, /moveit_* and /transform_listener_impl_*. The first of them is also a
 # subscriber of /joint_states and /tf.
+# Also left out are nodes that only log: /move_group/moveit, /pandafakesystem and
+# /pandahandfakesystem.
 nodes:
   - /controller_manager
   - /joint_state_broadcaster

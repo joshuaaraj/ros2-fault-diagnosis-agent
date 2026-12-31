@@ -49,33 +49,37 @@ docker run --rm --init --name moveit-demo --network none --ipc shareable moveit-
 | `ros2_control_node` killed | [Four dead nodes](reports/dead-process.txt) | Partly: all four are dead, but from one cause |
 | No fault, and no manifest | [Seven suspected dead nodes](reports/healthy-no-manifest.txt) | No |
 
-The JSON report of each case is beside it.
+The JSON report of each case is beside it. Each case ran in a container of its own.
 
 ## What it can't handle
 
 The rules were frozen for the benchmark before this was tried, so these were left as they are:
 
-- **Several nodes in one process:** `ros2_control_node` runs the controller manager and every controller. If it dies, the tool names a dead node for each, as it doesn't know which nodes share a process. To see it, kill it with `docker exec moveit-demo pkill -9 ros2_control`.
+- **Several nodes in one process:** `ros2_control_node` runs the controller manager and every controller. If it dies, the tool names a dead node for each one in the manifest, as it doesn't know which nodes share a process. To see it, kill it with `docker exec moveit-demo pkill -9 ros2_control`.
 - **Names that change at every start**, such as `/move_group_private_94057512935840`: a manifest has no wildcards, so it can't list them. If only that part of MoveIt fails, or loses `/joint_states`, the tool doesn't notice.
+- **Nodes that only log**, such as `/move_group/moveit`, never answer a parameter call, even in a healthy system. This isn't counted as a fault, as nothing expects them to publish.
 - **Optional inputs, without a manifest:** MoveIt and its controllers subscribe to topics such as `/collision_object` that nobody has to publish. The tool suspects a missing publisher for each, even in a healthy system. With the manifest, it doesn't.
 
 ## Cost of probing every topic
 
-Low enough that the tool needs no option to probe only the manifest's topics. Measured on a 16-core desktop that was also running other work, with 3 recordings of 10 s each; CPU is in percent of one core:
+Low enough that the tool needs no option to probe only the manifest's topics. CPU is in percent of one core, during the window only:
 
 | | No recorder | Manifest's topics only | Every topic |
 |---|---|---|---|
-| Topics heard | – | 7 | 40 |
-| Messages per second | – | 119 | 736 |
-| The demo's CPU | 7.0% | 7.4% | 8.2% |
-| The recorder's CPU | – | 6.7% | 10.1% |
-| The recorder's memory | – | 77 MB | 103 MB |
+| Topics listened to | – | 7 | 40 |
+| Topics with messages | – | 4 | 11 |
+| Messages per second | – | 119 | 739 |
+| The demo's CPU | 7.0% | 7.2% | 7.9% |
+| The recorder's CPU | – | 5.3% | 8.0% |
+| The recorder's memory | – | 79 MB | 104 MB |
 | Size of the recording | – | 0.5 MB | 1.1 MB |
 | Messages missed | – | 0 | 0 |
 
-`/joint_states` kept its 100 Hz either way. The arm stood still, so this doesn't cover the messages that MoveIt sends while it plans and moves. There are also no camera images or point clouds, which would cost more.
+- **How:** the mean of 3 windows of 10 s for each column, in three demos at the same time. The computer has 16 cores and was also running other work. The demo's CPU varied by up to 1.3 points between windows of the same column, so its differences are rough.
+- **Messages missed** are gaps between the first and last message of a topic with a single publisher. `/joint_states` kept its 100 Hz in both columns.
+- **Not covered:** the arm stood still, so MoveIt sent nothing about planning or moving. There are also no camera images or point clouds, which would cost more.
 
-[`probe-cost.json`](reports/probe-cost.json) has every run. To repeat it, which takes about a minute:
+[`probe-cost.json`](reports/probe-cost.json) has every window. To repeat it, which takes about a minute:
 
 ```sh
 python3 moveit/measure_probe.py

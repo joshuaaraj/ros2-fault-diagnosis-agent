@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "report_id": "20261231T054722Z-a241",
+  "report_id": "20261231T055444Z-3399",
   "variant": "rules-only",
   "recording": {
     "path": "runs/moveit-demo/recordings/20261231T054659Z-672d.json",
@@ -8,7 +8,7 @@
   },
   "manifest": {
     "path": "manifest.yaml",
-    "sha256": "5d7060f1fdd7c4e13d051ae7fb55f519febc87649451aaf04876c30a1618dc06"
+    "sha256": "43d741759d01b1b0c3b48fa4c3068758e6662e1ec33505a13d534f3da9fef80c"
   },
   "answer": {
     "outcome": "no fault found",
