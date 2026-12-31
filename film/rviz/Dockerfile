@@ -2,8 +2,12 @@ FROM ros:jazzy
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
+      ffmpeg \
+      fonts-dejavu-core \
       ros-jazzy-moveit-resources-panda-description \
       ros-jazzy-rviz2 \
+      x11-xserver-utils \
+      xterm \
       xvfb \
  && rm -rf /var/lib/apt/lists/*
 
