@@ -12,14 +12,20 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from harness.trial import recording_path
 from scorer.inputs import InputError, read_trials
 from scorer.scenarios import load_scenarios
 
 HEALTHY = 'N1'
-# "default" is no "fault".
-TELLING = re.compile(r'(?<!de)fault|inject|benchmark|scenario|(?-i:\b[BHN]\d{1,2}\b)', re.I)
+# "default" is no "fault". An ID can be a part of a name, such as run_B7.
+TELLING = re.compile(
+    r'(?<!de)fault|inject|benchmark|scenario|(?<![a-z0-9])[bhn]\d{1,2}(?![a-z0-9])', re.I)
+# A number of its own, not one in a name such as panda_link1.
+NUMBER = re.compile(r'(?<![\w.])\d+([.]\d+)?')
 # What a QoS policy says if nothing special was chosen, or if ROS doesn't tell.
-USUAL_QOS = ('unknown', 'automatic', 0, 2**63 - 1)
+USUAL_QOS = {
+    'history': 'unknown', 'depth': 0, 'deadline_ns': 2**63 - 1, 'lifespan_ns': 2**63 - 1,
+    'liveliness': 'automatic', 'liveliness_lease_ns': 2**63 - 1}
 
 
 def main(argv=None):
@@ -31,6 +37,9 @@ def main(argv=None):
         print(_compare(parser.parse_args(argv).folders))
     except (InputError, OSError) as error:
         print(f'error: {error}', file=sys.stderr)
+        return 2
+    except (KeyError, TypeError, ValueError) as error:
+        print(f'error: a recording is damaged: {error!r}', file=sys.stderr)
         return 2
     return 0
 
@@ -45,15 +54,15 @@ def _compare(folders):
     for scenario, found in recordings.items():
         if scenario == HEALTHY:
             continue
-        facts = [_facts(r) for r in found]
-        new = Counter(fact for held in facts for fact in held - ever)
-        gone = Counter(fact for held in facts for fact in always - held)
+        shown = [_facts(r) for r in found]
+        new = Counter(fact for facts in shown for fact in facts - ever)
+        gone = Counter(fact for facts in shown for fact in always - facts)
         lines += ['', f'## {scenario}', '',
                   f'{len(found)} recording{"s" if len(found) > 1 else ""}.', '']
         lines += [f'- {kind}: {fact}' + (f' ({count} of {len(found)} recordings)'
                                          if count < len(found) else '')
-                  for kind, facts in (('new', new), ('gone', gone))
-                  for fact, count in sorted(facts.items())] or ['No difference.']
+                  for kind, counts in (('new', new), ('gone', gone))
+                  for fact, count in sorted(counts.items())] or ['No difference.']
     telling = {f'- {scenario}: {text}' for scenario, found in recordings.items()
                for r in found for text in _texts(r) if TELLING.search(text)}
     return '\n'.join([*lines, '', '## Telling words', '', *(sorted(telling) or ['None.'])])
@@ -67,9 +76,8 @@ def _read(folders):
         read_trials(folder / 'trials.json', scenarios)  # refuse a damaged log
         log = json.loads((folder / 'trials.json').read_text(encoding='utf-8'))
         for entry in log['recordings']:
-            path = folder / 'recordings' / f'{entry["id"]}.json'
-            found.setdefault(entry['scenario'], []).append(
-                json.loads(path.read_text(encoding='utf-8')))
+            found.setdefault(entry['scenario'], []).append(json.loads(
+                recording_path(folder, entry['id']).read_text(encoding='utf-8')))
     return {s: found[s] for s in scenarios if s in found}
 
 
@@ -86,7 +94,7 @@ def _facts(recording):
         facts.add(f'{topic} is {"heard" if held["messages"] else "silent"}'
                   + (f', {held["problem"]}' if held['problem'] else ''))
         # A cycle's number and duration are never the same twice.
-        facts |= {f'log {logger} [{level}] {re.sub(r"[0-9]+([.][0-9]+)?", "#", text)}'
+        facts |= {f'log {logger} [{level}] {NUMBER.sub("#", text)}'
                   for logger, level, text in held.get('logs', [])}
         facts |= {f'frame {child} in {parent} on {topic}' for transforms in
                   held.get('transforms', []) for parent, child, *_ in transforms}
@@ -98,7 +106,7 @@ def _facts(recording):
 
 def _endpoint(e):
     qos = ', '.join(f'{name} {value}' for name, value in e['qos'].items()
-                    if value not in USUAL_QOS)
+                    if value != USUAL_QOS.get(name))
     return f'{e["kind"]} {e["node"]} on {e["topic"]} ({e.get("type")}), {qos}'
 
 

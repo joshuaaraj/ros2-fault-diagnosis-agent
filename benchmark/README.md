@@ -164,7 +164,7 @@ Finds leaks: what sets each scenario's recordings apart from healthy ones. It ne
 python benchmark/compare_recordings.py runs/tuning/* runs/injection-check/*
 ```
 
-For each scenario, it lists the nodes, publishers, subscribers, types, QoS, parameters, frames and log texts that no healthy recording has, or that all of them have and this one lacks. Whether each is a natural result of the fault is for a person to judge. Rates and ages are left out, as those are what the tool measures. It also searches all of the text in every recording for words such as "fault" and "inject", and for scenario IDs.
+For each scenario, it lists the nodes and whether they answer, publishers, subscribers, types, QoS, parameters, frames, log texts, silent topics and changes during the window that no healthy recording has, or that all of them have and this one lacks. Whether each is a natural result of the fault is for a person to judge. Rates and ages are left out, as those are what the tool measures. It also searches all of the text in every recording for words such as "fault" and "inject", and for scenario IDs.
 
 The last results are in [`pre-freeze.md`](../docs/benchmark/pre-freeze.md).
 

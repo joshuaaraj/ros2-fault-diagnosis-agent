@@ -60,13 +60,13 @@ Each scenario was launched once more and looked at with `ros2 topic`, `ros2 node
 - **Faulty executables** (B9, H1, H2, H3, H4, H8) add no name, parameter or text.
 - **Telling words** ("fault", "inject", "benchmark", "scenario" and scenario IDs) are in none of the 78 recordings.
 
-The hard scenarios were compared only after the last change to the prompts.
+**What tuning could have learned from hard scenarios:** their recordings and the ROS output above were made before the last changes to the prompts. The comparison was made after them, except for two later edits: the worked example was removed, and lists sent as JSON text are read in more places. The prompts' lines on slow input and old frames come from failures on B7, B9 and B10, but they also apply to hard scenarios.
 
 ## Tuning
 
 Only base scenarios, and healthy ones for false alarms. The recordings are in `runs/tuning/`, which is not in the repo, and are never scored.
 
-**The rules** needed no change: they were right on all 30 base and 40 healthy recordings.
+**The rules** needed no change: they were right on all 30 base and 40 healthy recordings with the manifest. Without it, as expected, they know less: they find no fault in B7 and B8, answer "I don't know" for B9 and B10, and can't name the missing node of B5 and B6.
 
 **The local model** stays `qwen3.5:9b`. No other was tried.
 
@@ -74,20 +74,26 @@ Only base scenarios, and healthy ones for false alarms. The recordings are in `r
 
 | | Before | After |
 |---|---|---|
-| Hybrid, right of 30 | 26 | 27 |
+| Hybrid, right of 30 | 26 | 25 |
 | ... of which by falling back to the rules | 7 | 5 |
-| LLM-only, right of 20 | 6 | 8 |
+| LLM-only, right of 20 | 6 | 7 |
 | LLM-only, no answer | 10 | 6 |
 | LLM-only, right of 4 healthy | not run on all | 4 |
 
-**These differences are too small to show an improvement**, and the recordings are the ones that the changes were made on. On these scenarios the rules alone are better than the hybrid.
+**The changes did not measurably improve the results.** The differences are too small to tell, and the recordings are the ones that the changes were made on. The version before the last, which differs mainly by the worked example below, got 27 and 8. The changes stay because each fixes a mistake seen in a transcript, not because of these numbers.
+
+On these scenarios the rules alone (30 of 30) are better than the hybrid. All 5 wrong answers of the hybrid replaced a right one of the rules.
+
+**Without the manifest**, on one recording of each scenario: the hybrid was right on 4 of 10 (2 by falling back), LLM-only on 2 of 10, and on 4 of 4 healthy ones. Both miss B7 and B8, as the rules do, and can't name the missing node of B5 and B6. Both were right on B10, where the rules answer "I don't know".
 
 What changed:
 
 - The prompt says when a topic is required, that several old frames of one node are one cause, which side of a QoS mismatch is at fault, that slow input or an old frame can slow a node down, and to be brief.
-- It has a worked example, from a survey boat. With it, an earlier version got 19 of 30 right, and 15 without. That is weak evidence, but the best there is.
 - `get_topic` says `messages_received_by_this_tool`, as the model took `messages_received` for what the subscriber got.
 - A slow publisher that explains the rate of only one of its topics must name that topic. Lists sent as JSON text are read. The error for a violation that was left out says where it belongs.
 - The hybrid no longer reports one cause for several frames as a rejection of the rules' cause for each.
 
-**Tried and dropped:** one reminder after a reply that was cut off, instead of ending the run. It turned 13 LLM-only failures into 5 right and 8 wrong answers, and one right fallback of the hybrid into a wrong answer. The limits are unchanged.
+**Tried and dropped:**
+
+- **A worked example**, from a survey boat. On the same 30 runs (20 LLM-only, 10 hybrid), two versions that differ only in the example got 19 right with it and 15 without. But the next version, which also has it, got 16, and the original prompt, without it, 14. That doesn't show that it helps, so it is not in the prompt.
+- **One reminder after a reply that was cut off**, instead of ending the run. It turned 12 LLM-only failures into 5 right and 7 wrong answers, and one right fallback of the hybrid into a wrong answer. The limits are unchanged.

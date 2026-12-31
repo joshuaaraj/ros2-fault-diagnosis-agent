@@ -155,8 +155,8 @@ def test_a_slow_publisher_of_one_slow_topic_must_name_it(ask):
 
 def test_lists_that_are_sent_as_json_text_are_read(ask):
     result = ask(DEAD, [call(
-        'submit_diagnosis', root_causes=json.dumps([cause('dead_node', '/talker', explains=['M1'])]),
-        unexplained='["M5"]', unexplained_reason='x')])
+        'submit_diagnosis', unexplained='["M5"]', unexplained_reason='x', root_causes=json.dumps(
+            [cause('dead_node', '/talker', explains='["M1"]', evidence='["M1"]')]))])
 
     assert causes(result) == [('dead_node', '/talker', None, 'confirmed')]
     assert result.report['answer']['unexplained_violations'] == ['M5']
@@ -213,6 +213,7 @@ def test_an_error_does_not_list_every_name(ask):
     (cause('dead_node', '/talker', explains=['E1']), 'measurements (M)'),
     (cause('dead_node', '/talker', explains=['M1'], evidence=['E1']), 'E1'),
     (cause('dead_node', '/talker', explains=[], evidence=['M1']), 'at least one violation'),
+    (cause('dead_node', '/talker', explains='[]', evidence=['M1']), 'at least one violation'),
     (cause('dead_node', '/talker', explains=['M1'], reason=' '), 'a reason is required'),
     (cause('qos_mismatch', '/talker', explains=['M1']), 'a topic is required'),
     (cause('stale_tf', '/talker', explains=['M1']), 'a frame is required'),

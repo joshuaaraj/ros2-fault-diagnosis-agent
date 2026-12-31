@@ -137,7 +137,7 @@ The report says of each cause whether the rules, the LLM or both blamed it, and 
 - The rules name both sides of a QoS mismatch, and the LLM one of them.
 - The rules name several topics that may be meant by a wrong remap, and the LLM one of them.
 - One of them gives a single topic that a slow publisher sends too slowly, and the other gives none, which means several.
-- The rules name a stale TF for each frame of a node, and the LLM one for several of them.
+- The rules name a stale TF for each frame of a node, and the LLM one for several of them. What they have in common must then be that a frame is too old or missing, not only a symptom of it.
 
 In `report.json`, each cause has `blamed_by`, a list of `rules` and `llm`. `source` under `answer` is `llm`, or `rules` if the LLM failed or wasn't asked, and `fallback_reason` says why it failed. `rules_answer` always has the rules' whole answer, and `rejected` what the LLM changed in it: a `cause`, whether that `cause_kept` is still one of the LLM's, and the `violations` that it no longer explains. A symptom of something unexplained, which the LLM gives a cause of its own, has a null `cause` there.
 

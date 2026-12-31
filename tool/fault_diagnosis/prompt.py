@@ -95,19 +95,7 @@ those that are evidence too
 - reason: one sentence
 {unknown_name}
 List every other violation under unexplained, with an unexplained_reason. If there is no \
-violation, submit empty lists.
-
-An example, from another system. On a survey boat, /gps sends /fix, and /navigator makes /course \
-and the frame hull from it. /sonar sends /depth to /mapper. These are violations:
-M3: rate of /fix: 2.00 Hz (at least 8 Hz)
-M4: rate of /course: 2.00 Hz (at least 8 Hz)
-M7: age of frame hull: 0.50 s old at worst, and older than 0.2 s for 60% of the window
-M9: QoS of /sonar and /mapper on /depth: incompatible (reliability)
-/navigator can't be faster than its input, so M4 and M7 are symptoms of M3. No data flows from \
-/gps to /depth, so M9 has a cause of its own. /sonar offers best effort, as intended, so /mapper \
-is at fault. That gives two root causes:
-- fault_type slow_publisher, node /gps, topic /fix, explains M3, M4 and M7, evidence M3
-- fault_type qos_mismatch, node /mapper, topic /depth, explains M9, evidence M9"""
+violation, submit empty lists."""
 
 PRESENCE = {'node_running': 'node {node}', 'publisher_exists': '{node} as a publisher of {topic}',
             'subscriber_exists': '{node} as a subscriber to {topic}'}

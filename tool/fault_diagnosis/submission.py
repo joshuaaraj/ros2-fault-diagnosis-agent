@@ -105,7 +105,7 @@ class _Checker:
             self._problems.append('root_causes must be a list')
             causes = []
         causes = [self._cause(c, f'root_causes[{i}]') for i, c in enumerate(causes)]
-        unexplained = self._violations(_parsed(arguments.get('unexplained')), 'unexplained')
+        unexplained = self._violations(arguments.get('unexplained'), 'unexplained')
         why = _text(arguments.get('unexplained_reason'))
         if unexplained and not why:
             self._problems.append('unexplained_reason is required if unexplained is not empty')
@@ -155,11 +155,11 @@ class _Checker:
                 and sum(self._senders.get(i) == checked['node'] for i in checked['explains']) == 1):
             self._problems.append(f'{where}: a topic is required, as {checked["node"]} sends only '
                                   'one of the topics whose rates this explains')
-        if cause.get('explains') == []:
+        if _parsed(cause.get('explains')) == []:
             self._problems.append(f'{where}: explains must name at least one violation')
         checked['evidence'] = self._cited(
             cause.get('evidence'), f'{where}: evidence', self._citable)
-        if cause.get('evidence') == []:
+        if _parsed(cause.get('evidence')) == []:
             self._problems.append(f'{where}: evidence must name at least one ID')
         checked['reason'] = _text(cause.get('reason'))
         if not checked['reason']:
@@ -187,6 +187,7 @@ class _Checker:
         return cited
 
     def _cited(self, ids, where, known):
+        ids = _parsed(ids)
         if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
             self._problems.append(f'{where} must be a list of IDs')
             return []

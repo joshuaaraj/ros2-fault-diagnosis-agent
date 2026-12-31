@@ -90,7 +90,14 @@ def test_a_difference_in_only_some_trials_says_so(compare):
     assert '- new: node /x (1 of 2 recordings)' in printed.splitlines()
 
 
-@pytest.mark.parametrize('text', ['injected', 'Fault', 'benchmark', 'the scenario', 'run B7'])
+def test_a_number_in_a_name_is_compared(compare):
+    healthy, faulty = (changed(lambda content: content['topics'].update(logged(text)))
+                       for text in ('panda_link1 is 2.04 s old', 'panda_link2 is 2.1 s old'))
+    assert 'panda_link2 is # s old' in section(compare(N1=[healthy], B7=[faulty]), 'B7')
+
+
+@pytest.mark.parametrize(
+    'text', ['injected', 'Fault', 'benchmark', 'the scenario', 'run B7', 'run_b7'])
 def test_a_telling_word_is_found_anywhere(compare, text):
     odd = changed(lambda content: content['topics'].update(logged(f'a {text} b')))
     assert f'a {text} b' in section(compare(N1=[odd], B7=[recording()]), 'Telling words')
@@ -107,3 +114,10 @@ def test_without_a_healthy_recording_nothing_can_be_compared(tmp_path, capsys):
         'discarded_trials': [], 'setup_reruns': []}))
     assert main([str(tmp_path)]) == 2
     assert 'no recording of N1' in capsys.readouterr().err
+
+
+def test_a_damaged_recording_is_an_error(compare, tmp_path, capsys):
+    compare(N1=[recording()])
+    (tmp_path / 'N1/recordings/1.json').write_text('{')
+    assert main([str(tmp_path / 'N1')]) == 2
+    assert 'damaged' in capsys.readouterr().err

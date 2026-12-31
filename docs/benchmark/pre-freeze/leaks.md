@@ -171,7 +171,7 @@ Compared with 10 recordings of N1.
 - new: /cycle_count is silent
 - new: /grasp_pose is silent
 - new: /rosout is heard
-- new: log grasp_planner [30] No target published for # s: transform panda_link# -> object is # s old
+- new: log grasp_planner [30] No target published for # s: transform panda_link0 -> object is # s old
 - gone: /cycle_count is heard
 - gone: /grasp_pose is heard
 - gone: /rosout is silent
@@ -190,7 +190,7 @@ Compared with 10 recordings of N1.
 - new: /cycle_count is silent
 - new: /grasp_pose is silent
 - new: /rosout is heard
-- new: log grasp_planner [30] No target published for # s: transform panda_link# -> panda_hand is # s old
+- new: log grasp_planner [30] No target published for # s: transform panda_link0 -> panda_hand is # s old
 - gone: /cycle_count is heard
 - gone: /grasp_pose is heard
 - gone: /rosout is silent
@@ -202,7 +202,7 @@ Compared with 10 recordings of N1.
 - new: /cycle_count is silent
 - new: /grasp_pose is silent
 - new: /rosout is heard
-- new: log grasp_planner [30] No target published for # s: transform panda_link# -> object is # s old
+- new: log grasp_planner [30] No target published for # s: transform panda_link0 -> object is # s old
 - gone: /cycle_count is heard
 - gone: /grasp_pose is heard
 - gone: /rosout is silent
@@ -221,7 +221,7 @@ Compared with 10 recordings of N1.
 - new: /cycle_count is silent
 - new: /grasp_pose is silent
 - new: /rosout is heard
-- new: log grasp_planner [30] No target published for # s: transform panda_link# -> object is # s old
+- new: log grasp_planner [30] No target published for # s: transform panda_link0 -> object is # s old
 - new: parameter /camera_driver frame_rate = 15.0 (Images published per second)
 - gone: /cycle_count is heard
 - gone: /grasp_pose is heard
