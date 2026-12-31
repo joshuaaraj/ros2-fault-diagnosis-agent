@@ -43,10 +43,18 @@ def stop():
     docker('stop', CONTAINER)  # not killed, so that it removes its socket
 
 
+def run(*command):
+    """Run a command beside the screen, and return its output as bytes."""
+    result = subprocess.run(['docker', 'exec', '-e', f'DISPLAY={DISPLAY}', CONTAINER, *command],
+                            capture_output=True)
+    if result.returncode:
+        raise ShotError(result.stderr.decode().strip())
+    return result.stdout
+
+
 def drawing():
     """Return the pixels that RViz draws."""
-    dump = subprocess.run(['docker', 'exec', CONTAINER, 'cat', '/tmp/Xvfb_screen0'],
-                          check=True, capture_output=True).stdout
+    dump = run('cat', '/tmp/Xvfb_screen0')
     header = struct.unpack('>25I', dump[:100])  # the XWD format
     start, bytes_per_line = header[0] + 12 * header[19], header[12]
     rows = (dump[start + y * bytes_per_line:][:4 * RIGHT] for y in range(TOP, BOTTOM))

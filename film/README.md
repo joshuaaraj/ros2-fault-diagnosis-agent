@@ -21,7 +21,7 @@ python film/video.py
 The last command replaces `film/video.gif`, and can be repeated. It takes about 2 minutes.
 
 - **Only a virtual screen is filmed**, with RViz and two terminals that show what the shots print. Your desktop can't get in, and it stops if a shot prints your user name, host name or home folder.
-- **It stops with an error, and keeps the old video,** if shot 3 doesn't show four failed checks and the injected root cause alone, if shot 5 differs from the published results, or if the arm doesn't move or stand still as it should.
+- **It stops with an error, and keeps the old video,** if shot 3 doesn't show four failed checks and the injected root cause alone, if shot 5 differs from the published results, if a caption of shot 5 no longer fits them, or if the arm doesn't move or stand still as it should.
 - **The terminal fills the frame** for the report and for shot 5. 80 columns beside RViz are too small to read at the width of a README, about 840 pixels.
 - **Only the tool's wait is sped up**, and labelled. Starting the pipeline and RViz is cut out.
 - **It is a GIF** because GitHub plays one inline from a file in the repo, which it doesn't do with an MP4.

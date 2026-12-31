@@ -4,7 +4,6 @@ Play the live shots in Docker, with RViz on a virtual screen, and look at its pi
 Needs the images `demo-pipeline`, `fault-diagnosis` and `film-rviz`. Any container that is called
 `demo-pipeline`, `film-rviz` or `film-screen` is replaced, as it is when filming.
 """
-import json
 import os
 import re
 import subprocess
@@ -17,6 +16,7 @@ ROOT = Path(__file__).parents[2]
 sys.path.insert(0, str(ROOT / 'film'))
 
 import screen as virtual_screen  # noqa: E402
+from video import check_diagnosis  # noqa: E402
 
 FAULTY_REMAP = 'object_detector_args:="-r /camera/image:=/camera/image_raw"'
 NODES = ['/arm_controller', '/camera_driver', '/grasp_planner', '/object_detector',
@@ -44,11 +44,7 @@ def screen():
 def assert_blames_only_the_detector(printed):
     assert ('Diagnosed: /object_detector has a wrong remap of /camera/image (suspected).'
             in printed)
-    assert 'Checks: 4 failed' in printed
-    (saved,) = re.findall(r'Saved (runs/diagnoses/\S+)', printed)
-    causes = json.loads((ROOT / saved).read_text())['answer']['root_causes']
-    assert [(c['fault_type'], c['location']) for c in causes] == [
-        ('wrong_remap', '/object_detector')]
+    check_diagnosis(printed)
 
 
 def test_every_live_shot_and_a_retake():

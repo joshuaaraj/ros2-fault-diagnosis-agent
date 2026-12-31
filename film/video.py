@@ -14,12 +14,13 @@ import re
 import socket
 import subprocess
 import sys
+import textwrap
 import time
 from pathlib import Path
 from typing import NamedTuple
 
 import screen
-from shot import PIPELINE, REMOVE, ROOT, RVIZ, ShotError, remove
+from shot import PIPELINE, REMOVE, ROOT, RVIZ, ShotError, docker, remove
 
 VIDEO = ROOT / 'film' / 'video.gif'
 FPS = 10
@@ -27,6 +28,8 @@ LOSSLESS = '-c:v', 'libx264rgb', '-qp', '0', '-preset', 'ultrafast'
 
 # The video is twice as large as it is shown in a README, about 840 pixels wide.
 WIDTH, HEIGHT, CAPTION_HEIGHT = 1680, 1000, 100
+# Wide enough for the longest command, and for a report that fits on the screen.
+SIDE_COLUMNS, WIDE_COLUMNS = 68, 96
 SHOWN_HEIGHT = HEIGHT - CAPTION_HEIGHT
 ARM_WIDTH = 600
 SIDE_WIDTH = WIDTH - ARM_WIDTH
@@ -70,6 +73,8 @@ def main():
     parser.add_argument('-o', '--output', type=Path, default=VIDEO,
                         help='where to save the video (default: film/video.gif)')
     output = parser.parse_args().output
+    if not output.parent.is_dir():
+        parser.error(f'no such folder: {output.parent}')
     try:
         screen.start(SCREEN_WIDTH, 2 * SHOWN_HEIGHT)
         try:
@@ -100,12 +105,17 @@ def record(terminals):
     terminals.play('2')
     screen.check_arm(moving=False)
     film(FAULT)
+    rviz = container_id(RVIZ)
 
     say('Shot 3')
     terminals.clear()
     with Camera(WAIT) as camera:
         printed = terminals.play('3', before={'Diagnosed:': camera.stop})
     check_diagnosis(printed)
+    # Shot 3 starts the fault again if it isn't up, which must not be in the video.
+    if container_id(RVIZ) != rviz:
+        raise ShotError('RViz closed during the diagnosis; film it again')
+    screen.check_arm(moving=False)
     time.sleep(1)  # until the terminals have drawn it
     film(REPORT)
 
@@ -118,7 +128,7 @@ def record(terminals):
     film(FIXED)
 
     say('Shot 5')
-    terminals.play('5')
+    check_scores(terminals.play('5'))
     time.sleep(1)
     film(ANSWERS)
     film(SCORES)
@@ -128,18 +138,18 @@ class Terminals:
     """Both terminals on the virtual screen. They show what the shots print, and nothing else."""
 
     def __init__(self):
-        self.private = getpass.getuser(), socket.gethostname(), str(Path.home())
-        in_screen('xsetroot', '-solid', BACKGROUND)
-        # Wide enough for the longest command, and high enough for the whole report.
-        self.processes = [
-            open_terminal('68x26', 25, screen.RVIZ_WIDTH, 0),
-            open_terminal('96x25', 28, 0, SHOWN_HEIGHT)]
+        host = socket.gethostname()
+        self.private = getpass.getuser(), host, host.partition('.')[0], str(Path.home())
+        screen.run('xsetroot', '-solid', BACKGROUND)
+        self.processes = {
+            SIDE_COLUMNS: open_terminal(f'{SIDE_COLUMNS}x26', 25, screen.RVIZ_WIDTH, 0),
+            WIDE_COLUMNS: open_terminal(f'{WIDE_COLUMNS}x25', 28, 0, SHOWN_HEIGHT)}
 
     def __enter__(self):
         return self
 
     def __exit__(self, *_):
-        for process in self.processes:
+        for process in self.processes.values():
             process.communicate()
 
     def play(self, shot, before=None):
@@ -167,11 +177,20 @@ class Terminals:
         self.write('\033[?25l\033[H\033[2J\033[3J')  # and hide the cursor
 
     def write(self, text):
-        for process in self.processes:
+        for columns, process in self.processes.items():
             if process.poll() is not None:
                 raise ShotError('a terminal closed on the virtual screen')
-            process.stdin.write(text.encode())
+            process.stdin.write(wrap(text, columns).encode())
             process.stdin.flush()
+
+
+def wrap(text, columns):
+    """Break a line that is too long between words. A terminal would break the words."""
+    if len(text.rstrip('\n')) <= columns:
+        return text
+    indent = text[:len(text) - len(text.lstrip())]
+    return textwrap.fill(text, columns, subsequent_indent=indent, break_long_words=False,
+                         break_on_hyphens=False) + '\n'
 
 
 def open_terminal(size, font_size, left, top):
@@ -223,19 +242,31 @@ def path(clip):
 def check_diagnosis(printed, root=ROOT):
     """Refuse a take that isn't what the captions say."""
     if not re.search(r'^Checks: 4 failed,', printed, re.MULTILINE):
-        raise ShotError('the report does not show four failed checks; record again')
+        raise ShotError('the report does not show four failed checks; film it again')
     saved = re.search(r'^Saved (runs/diagnoses/\S+)', printed, re.MULTILINE)
     if not saved:
         raise ShotError('the tool saved no report')
     causes = json.loads((root / saved[1]).read_text(encoding='utf-8'))['answer']['root_causes']
     if [(c['fault_type'], c['location'], c['topic']) for c in causes] != [
             ('wrong_remap', '/object_detector', '/camera/image')]:
-        raise ShotError('the report does not name the injected root cause alone; record again')
+        raise ShotError('the report does not name the injected root cause alone; film it again')
+
+
+def check_scores(printed):
+    """Refuse results that the captions of shot 5 don't fit."""
+    words = ' '.join(printed.split())
+    for said in 'LLM was cut off', 'the LLM fixed none of the scenarios the rules got wrong':
+        if said not in words:
+            raise ShotError(f'shot 5 does not say "{said}", so its captions are wrong')
+
+
+def container_id(name):
+    return docker('container', 'inspect', '-f', '{{.Id}}', name).stdout
 
 
 def check_private(line, private):
     for name in private:
-        if re.search(rf'(?<!\w){re.escape(name)}(?!\w)', line):
+        if re.search(rf'(?<!\w){re.escape(name)}(?!\w)', line, re.IGNORECASE):
             raise ShotError('a shot printed your user name, host name or home folder')
 
 
@@ -250,10 +281,10 @@ def cut():
     # In three passes, as one would hold every frame in memory.
     video, palette = '/tmp/video.mkv', '/tmp/palette.png'
     ffmpeg = 'ffmpeg', '-v', 'error', '-y'
-    in_screen(*ffmpeg, *inputs, '-filter_complex', ';'.join(filters), *LOSSLESS, video)
+    screen.run(*ffmpeg, *inputs, '-filter_complex', ';'.join(filters), *LOSSLESS, video)
     # 64 colors look the same as 256, and make the file a third smaller.
-    in_screen(*ffmpeg, '-i', video, '-vf', 'palettegen=max_colors=64', palette)
-    return in_screen(*ffmpeg, '-i', video, '-i', palette,
+    screen.run(*ffmpeg, '-i', video, '-vf', 'palettegen=max_colors=64', palette)
+    return screen.run(*ffmpeg, '-i', video, '-i', palette,
                      '-lavfi', 'paletteuse=dither=none:diff_mode=rectangle',
                      '-f', 'gif', '-loop', '0', '-')
 
@@ -279,22 +310,13 @@ def edit(clip, number):
 def write_on(name, text, size, x, y, style='fontcolor=white'):
     # From a file, as quotes and commas would need escaping.
     file = f'/tmp/{name}.txt'
-    in_screen('sh', '-c', 'printf %s "$1" > "$2"', 'sh', text, file)
+    screen.run('sh', '-c', 'printf %s "$1" > "$2"', 'sh', text, file)
     return f'drawtext=fontfile={FONT}:textfile={file}:fontsize={size}:x={x}:y={y}:{style}'
 
 
 def length(clip):
-    return float(in_screen('ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+    return float(screen.run('ffprobe', '-v', 'error', '-show_entries', 'format=duration',
                            '-of', 'csv=p=0', path(clip)))
-
-
-def in_screen(*command):
-    result = subprocess.run(
-        ['docker', 'exec', '-e', f'DISPLAY={screen.DISPLAY}', screen.CONTAINER, *command],
-        capture_output=True)
-    if result.returncode:
-        raise ShotError(result.stderr.decode().strip())
-    return result.stdout
 
 
 def say(text):

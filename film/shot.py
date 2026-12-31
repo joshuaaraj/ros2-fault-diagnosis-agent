@@ -58,7 +58,7 @@ WIDTH = 80  # what fits beside RViz
 
 
 class ShotError(Exception):
-    """The shot can't be played. The message is shown as it is."""
+    """A shot can't be played or filmed. The message is shown as it is."""
 
 
 def main():

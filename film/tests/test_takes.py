@@ -9,7 +9,7 @@ FILM = Path(__file__).parents[1]
 sys.path.insert(0, str(FILM))
 
 from shot import ShotError  # noqa: E402
-from video import CLIPS, check_diagnosis, check_private  # noqa: E402
+from video import CLIPS, check_diagnosis, check_private, check_scores, wrap  # noqa: E402
 
 DETECTOR = {'fault_type': 'wrong_remap', 'location': '/object_detector', 'topic': '/camera/image'}
 PLANNER = {'fault_type': 'dead_node', 'location': '/grasp_planner', 'topic': None}
@@ -47,9 +47,26 @@ def test_a_diagnosis_without_a_report_is_refused(tmp_path):
 def test_private_names_are_refused_but_not_as_part_of_a_word():
     private = 'ann', 'annes-laptop', '/home/ann'
     check_private('the planner cannot plan', private)
-    for line in 'by ann', '/home/ann/x', 'on annes-laptop':
+    for line in 'by ann', 'by Ann', '/home/ann/x', 'on annes-laptop':
         with pytest.raises(ShotError):
             check_private(line, private)
+
+
+ANSWERS = 'a reply of the LLM was cut off after 4096 tokens\n'
+SCORES = 'the LLM fixed none of the scenarios the rules got\n  wrong.\n'
+
+
+def test_shot_5_is_refused_if_its_captions_no_longer_fit():
+    check_scores(ANSWERS + SCORES)
+    for printed in ANSWERS, SCORES:
+        with pytest.raises(ShotError):
+            check_scores(printed)
+
+
+def test_long_lines_break_between_words_and_keep_their_indentation():
+    assert wrap('  M7: subscribes to /camera/image_raw\n', 24) == (
+        '  M7: subscribes to\n  /camera/image_raw\n')
+    assert wrap('  a   b\n', 24) == '  a   b\n'
 
 
 def test_the_readme_lists_the_captions_in_order():
