@@ -1,0 +1,89 @@
+{
+  "none": [
+    {
+      "demo_cpu": 6.672220590546145
+    },
+    {
+      "demo_cpu": 7.065880090226863
+    },
+    {
+      "demo_cpu": 7.2414565790086485
+    }
+  ],
+  "manifest": [
+    {
+      "demo_cpu": 6.900956376371495,
+      "topics": 7,
+      "unheard": [],
+      "messages_per_s": 118.91666666666667,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.66666666666667,
+      "recorder_cpu": 6.4775611600059655,
+      "recorder_mb": 79.02734375,
+      "recording_mb": 0.538177
+    },
+    {
+      "demo_cpu": 7.709791850316119,
+      "topics": 7,
+      "unheard": [],
+      "messages_per_s": 118.91666666666667,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.5,
+      "recorder_cpu": 6.927198232152373,
+      "recorder_mb": 75.72265625,
+      "recording_mb": 0.540485
+    },
+    {
+      "demo_cpu": 7.452821130107594,
+      "topics": 7,
+      "unheard": [],
+      "messages_per_s": 118.91666666666667,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.66666666666667,
+      "recorder_cpu": 6.715788116925905,
+      "recorder_mb": 76.2734375,
+      "recording_mb": 0.538303
+    }
+  ],
+  "all": [
+    {
+      "demo_cpu": 8.058102441527407,
+      "topics": 40,
+      "unheard": [],
+      "messages_per_s": 739.8333333333334,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.83333333333333,
+      "recorder_cpu": 10.040385188910422,
+      "recorder_mb": 104.50390625,
+      "recording_mb": 1.067836
+    },
+    {
+      "demo_cpu": 8.224585517776449,
+      "topics": 40,
+      "unheard": [],
+      "messages_per_s": 734.3333333333334,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.66666666666667,
+      "recorder_cpu": 10.189767809320669,
+      "recorder_mb": 101.2265625,
+      "recording_mb": 1.065272
+    },
+    {
+      "demo_cpu": 8.177007314268373,
+      "topics": 40,
+      "unheard": [],
+      "messages_per_s": 735.25,
+      "missed": 0,
+      "stopped": null,
+      "joint_states_hz": 100.66666666666667,
+      "recorder_cpu": 10.165483391316096,
+      "recorder_mb": 101.9296875,
+      "recording_mb": 1.068562
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+Diagnosed: /controller_manager is a dead node, /joint_state_broadcaster is a dead node, /panda_arm_controller is a dead node, /panda_hand_controller is a dead node.
+Blamed by: the rules
+
+Evidence
+  M1 (confirmed): /controller_manager is not running
+     measured: absent, expected: present
+     manifest: nodes: /controller_manager
+  M2 (confirmed): /joint_state_broadcaster is not running
+     measured: absent, expected: present
+     manifest: nodes: /joint_state_broadcaster
+  M3 (confirmed): /panda_arm_controller is not running
+     measured: absent, expected: present
+     manifest: nodes: /panda_arm_controller
+  M4 (confirmed): /panda_hand_controller is not running
+     measured: absent, expected: present
+     manifest: nodes: /panda_hand_controller
+
+Should recover once these are fixed
+  M13 (confirmed): /controller_manager does not subscribe to /robot_description
+  M9 (confirmed): /joint_state_broadcaster does not publish /joint_states
+  M21 (confirmed): /joint_states is silent
+  M23, M24, M25, M26, M27, M28, M29, M32, M33 (confirmed): panda_link1, panda_link2, panda_link3, panda_link4, panda_link5, panda_link6, panda_link7, panda_leftfinger, panda_rightfinger never arrived
+  M14 (confirmed): /panda_arm_controller does not publish /panda_arm_controller/follow_joint_trajectory/_action/status
+  M16 (confirmed): /panda_hand_controller does not publish /panda_hand_controller/gripper_cmd/_action/status
+
+Not in the manifest, and not a fault: nodes /move_group/moveit, /move_group_private_94744640428096, /moveit_3669031926, /transform_listener_impl_562b74c2d1f0
+Not in the manifest, and not a fault: topics /attached_collision_object, /collision_object, /display_contacts, /display_planned_path, /execute_trajectory/_action/feedback, /execute_trajectory/_action/status, /monitored_planning_scene, /move_action/_action/feedback, /move_action/_action/status, /panda_arm_controller/follow_joint_trajectory/_action/feedback, /panda_hand_controller/gripper_cmd/_action/feedback, /pipeline_state, /planning_scene, /planning_scene_world, /robot_description_semantic, /sequence_move_group/_action/feedback, /sequence_move_group/_action/status, /trajectory_execution_event
+
+Checks: 18 failed, 18 passed

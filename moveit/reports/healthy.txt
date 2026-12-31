@@ -1,0 +1,7 @@
+No fault found.
+Answered by: the rules
+
+Not in the manifest, and not a fault: nodes /move_group/moveit, /move_group_private_94057512935840, /moveit_693914773, /pandafakesystem, /pandahandfakesystem, /transform_listener_impl_558b78c5b820
+Not in the manifest, and not a fault: topics /attached_collision_object, /collision_object, /controller_manager/activity, /controller_manager/introspection_data/full, /controller_manager/introspection_data/names, /controller_manager/introspection_data/values, /controller_manager/statistics/full, /controller_manager/statistics/names, /controller_manager/statistics/values, /diagnostics, /display_contacts, /display_planned_path, /dynamic_joint_states, /execute_trajectory/_action/feedback, /execute_trajectory/_action/status, /joint_state_broadcaster/transition_event, /monitored_planning_scene, /move_action/_action/feedback, /move_action/_action/status, /panda_arm_controller/controller_state, /panda_arm_controller/follow_joint_trajectory/_action/feedback, /panda_arm_controller/joint_trajectory, /panda_arm_controller/speed_scaling_input, /panda_arm_controller/transition_event, /panda_hand_controller/gripper_cmd/_action/feedback, /panda_hand_controller/transition_event, /pipeline_state, /planning_scene, /planning_scene_world, /robot_description_semantic, /sequence_move_group/_action/feedback, /sequence_move_group/_action/status, /trajectory_execution_event
+
+Checks: 0 failed, 51 passed

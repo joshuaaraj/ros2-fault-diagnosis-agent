@@ -1,0 +1,19 @@
+Diagnosed: /robot_state_publisher is a dead node.
+Blamed by: the rules
+
+Evidence
+  M5 (confirmed): /robot_state_publisher is not running
+     measured: absent, expected: present
+     manifest: nodes: /robot_state_publisher
+
+Should recover once this is fixed
+  M11 (confirmed): /robot_state_publisher does not publish /robot_description
+  M18 (confirmed): /robot_state_publisher does not publish /tf
+  M10 (confirmed): /robot_state_publisher does not subscribe to /joint_states
+  M25, M26, M27, M28, M29, M30, M31, M34, M35 (confirmed): panda_link1, panda_link2, panda_link3, panda_link4, panda_link5, panda_link6, panda_link7, panda_leftfinger, panda_rightfinger never arrived
+  M32, M33 (confirmed): panda_link8, panda_hand never arrived
+
+Not in the manifest, and not a fault: nodes /move_group/moveit, /move_group_private_94336945879824, /moveit_3516226072, /pandafakesystem, /pandahandfakesystem, /transform_listener_impl_55cc88462cc0
+Not in the manifest, and not a fault: topics /attached_collision_object, /collision_object, /controller_manager/activity, /controller_manager/introspection_data/full, /controller_manager/introspection_data/names, /controller_manager/introspection_data/values, /controller_manager/statistics/full, /controller_manager/statistics/names, /controller_manager/statistics/values, /diagnostics, /display_contacts, /display_planned_path, /dynamic_joint_states, /execute_trajectory/_action/feedback, /execute_trajectory/_action/status, /joint_state_broadcaster/transition_event, /monitored_planning_scene, /move_action/_action/feedback, /move_action/_action/status, /panda_arm_controller/controller_state, /panda_arm_controller/follow_joint_trajectory/_action/feedback, /panda_arm_controller/joint_trajectory, /panda_arm_controller/speed_scaling_input, /panda_arm_controller/transition_event, /panda_hand_controller/gripper_cmd/_action/feedback, /panda_hand_controller/transition_event, /pipeline_state, /planning_scene, /planning_scene_world, /robot_description_semantic, /sequence_move_group/_action/feedback, /sequence_move_group/_action/status, /trajectory_execution_event
+
+Checks: 15 failed, 21 passed

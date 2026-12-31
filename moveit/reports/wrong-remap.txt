@@ -1,0 +1,16 @@
+Diagnosed: /robot_state_publisher has a wrong remap of /joint_states (suspected).
+Blamed by: the rules
+What to do: find where /robot_state_publisher gets the wrong name; it could be a remap or the code, and this evidence can't tell which.
+
+Evidence
+  M10 (confirmed): /robot_state_publisher does not subscribe to /joint_states, but subscribes to /robot/joint_states
+     measured: absent, expected: present
+     manifest: topics./joint_states.subscribers: /robot_state_publisher
+
+Should recover once this is fixed
+  M28, M29, M30, M31, M32, M33, M34, M37, M38 (confirmed): panda_link1, panda_link2, panda_link3, panda_link4, panda_link5, panda_link6, panda_link7, panda_leftfinger, panda_rightfinger never arrived
+
+Not in the manifest, and not a fault: nodes /move_group/moveit, /move_group_private_94347872978416, /moveit_603715888, /pandafakesystem, /pandahandfakesystem, /transform_listener_impl_55cf1393f4e0
+Not in the manifest, and not a fault: topics /attached_collision_object, /collision_object, /controller_manager/activity, /controller_manager/introspection_data/full, /controller_manager/introspection_data/names, /controller_manager/introspection_data/values, /controller_manager/statistics/full, /controller_manager/statistics/names, /controller_manager/statistics/values, /diagnostics, /display_contacts, /display_planned_path, /dynamic_joint_states, /execute_trajectory/_action/feedback, /execute_trajectory/_action/status, /joint_state_broadcaster/transition_event, /monitored_planning_scene, /move_action/_action/feedback, /move_action/_action/status, /panda_arm_controller/controller_state, /panda_arm_controller/follow_joint_trajectory/_action/feedback, /panda_arm_controller/joint_trajectory, /panda_arm_controller/speed_scaling_input, /panda_arm_controller/transition_event, /panda_hand_controller/gripper_cmd/_action/feedback, /panda_hand_controller/transition_event, /pipeline_state, /planning_scene, /planning_scene_world, /robot/joint_states, /robot_description_semantic, /sequence_move_group/_action/feedback, /sequence_move_group/_action/status, /trajectory_execution_event
+
+Checks: 10 failed, 31 passed
