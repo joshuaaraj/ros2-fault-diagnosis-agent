@@ -64,9 +64,18 @@ def shows_arm(pixels):
     return sum(blue > 180 for blue in pixels[::4]) > 5000
 
 
+def rviz_logs():
+    return subprocess.run(['docker', 'logs', 'film-rviz'], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True).stdout
+
+
 def drawings():
     """Return 3 drawings, 1.5 s apart. A healthy arm never pauses for more than 0.5 s."""
-    time.sleep(2)  # until the arm's meshes are loaded
+    deadline = time.monotonic() + 30
+    while not shows_arm(drawing()):
+        assert time.monotonic() < deadline, f'RViz never drew the arm:\n{rviz_logs()}'
+        time.sleep(0.2)
+    time.sleep(2)  # until all of its parts are drawn
     found = [drawing()]
     for _ in range(2):
         time.sleep(1.5)
