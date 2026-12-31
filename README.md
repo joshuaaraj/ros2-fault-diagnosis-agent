@@ -204,3 +204,92 @@ In the hybrid, the LLM then looks through the same recording. It can't take new 
 - [`benchmark/`](benchmark/README.md): injects faults into the pipeline and scores the tool.
 - [`moveit/`](moveit/README.md): tries the tool on MoveIt 2's own demo.
 - [`GLOSSARY.md`](GLOSSARY.md): what the terms mean.
+
+## Existing tools
+
+Checked on 31 December 2026, in each tool's own code and documentation at the version in the last row. "Part" means that it covers only some cases, or shows only a symptom. "No" means that we found no such check there.
+
+| | This tool | `ros2 doctor` | ros2_medkit | ROS Graph Debugger | RobotOps |
+|---|---|---|---|---|---|
+| QoS mismatch | Yes | [Yes][doc-qos], but only `--report` names the nodes | [Yes][mk-qos] | [Yes][rgd-qos] | [No][ro-qos], it only shows reliability and durability |
+| Wrong remap | Yes | [Part][doc-topic]: warns of each one-sided topic | [Part][mk-orphan]: by default, only names one character apart | [Part][rgd-topic]: reports each one-sided topic | [Yes][ro-nodes], from its manifest |
+| Dead node | Yes | [Part][doc-topic]: warns of its one-sided topics | [Yes][mk-dead], if it saw the node alive | [Part][rgd-assert]: a separate command checks for nodes you name | [Yes][ro-nodes], from its manifest |
+| Slow publisher | Yes | [No][doc-checks] | [Part][mk-rate]: needs another node to publish the rates | [Yes][rgd-rate], given a minimum rate | [Yes][ro-rate], from its manifest |
+| Stale TF | Yes | [No][doc-checks] | [No][mk-codes], only a reserved fault code | [Yes][rgd-tf] | [Yes][ro-tf] |
+| Names a root cause | Yes, but [not always the right one](#results) | [No][doc-checks] | [Part][mk-corr]: by rules you write that link fault codes | [Part][rgd-bottleneck]: a likely bottleneck | [Yes][ro-diag] |
+| Uses an LLM | Optional | [No][doc-checks] | Optional, through [MCP][mk-mcp] | Optional, through [MCP][rgd-mcp] | [Always][ro-model], a local one |
+| ROS 2 versions | Jazzy | [Every one][doc-readme]; we checked Jazzy's | [Humble, Jazzy, Lyrical][mk-readme] | [Humble, Jazzy][rgd-readme] | [Lyrical only][ro-limits] |
+| Version checked | This repo | [0.32.14][doc-checks] | [`48a7d25`][mk-commit], after 0.8.0 | [`1994d33`][rgd-commit], after [0.5.0][rgd-changelog] | [`260797f`][ro-commit], no releases |
+
+This tool's "Yes" assumes a manifest. [Without one](tool/README.md#without-a-manifest) it mostly only suspects.
+
+### What they do better
+
+- **`ros2 doctor`** [comes with ROS 2][doc-readme]. It also checks the [network, platform and packages][doc-checks], which this tool doesn't.
+- **ros2_medkit** keeps watching, where this tool sees only 15 s. It saves [a snapshot and a rosbag][mk-features] when a fault happens. Its watchdog needs no manifest, and also catches [changed parameters][mk-param]. It can also catch [inactive lifecycle nodes][mk-lifecycle] that you name.
+- **ROS Graph Debugger** shows the live graph in a browser, with rates and [CPU load][rgd-features], and callback times if you give it a trace. It can also analyse [an existing rosbag][rgd-bag] and [fail a CI job][rgd-assert].
+- **RobotOps** goes on to the repair: it proposes one, asks a person, and [measures the robot again][ro-verify]. It also checks [laser scans for frozen data][ro-sensor], and [parameters and lifecycle states][ro-params].
+
+### What they lack
+
+- **`ros2 doctor`** takes [no manifest][doc-command], so it can't tell a fault from an unused topic. It names [no root cause][doc-checks], so it isn't in the [results](#results).
+- **ros2_medkit**'s watchdog is a plugin that must be [built from source][mk-install] and [loaded][mk-load]. A node that never started is [never reported dead][mk-dead].
+- **ROS Graph Debugger** lists [most issues separately][rgd-analysis], without saying which one caused the others. It says itself that a low rate [doesn't prove a slow node][rgd-bottleneck]. It doesn't measure [images and point clouds][rgd-probe] unless told to.
+- **RobotOps** can only blame [components in its manifest][ro-diag], which is that of [its own demo robot][ro-manifest], though a script can [learn one from a running robot][ro-limits]. It has [no diagnosis without an LLM][ro-model], and [no licence][ro-licence].
+
+### Not verified
+
+- **How well the other three detect faults.** We read their code but didn't run them. We ran only `ros2 doctor`, on the demo pipeline: it found a QoS mismatch in 5 of 5 runs with the ROS daemon already up, but missed it in the one run without. With a wrong remap, it warned of both one-sided topics in only 1 of 6.
+- **RobotOps' own result:** it reports the [right component in 15 of 15 runs][ro-results]. Every run had a fault, so this says nothing about false alarms.
+- **Whether an LLM diagnoses well through MCP.** ROS Graph Debugger says that it [hasn't measured this][rgd-eval], and we found no figures for ros2_medkit.
+- **ros2_medkit's hosted platform**, which [advertises root causes][mk-platform]. We didn't try it.
+
+[doc-checks]: https://github.com/ros2/ros2cli/blob/cd05e736a9cb1818c965b38892e25619509974c0/ros2doctor/setup.py#L7-L49
+[doc-command]: https://github.com/ros2/ros2cli/blob/cd05e736a9cb1818c965b38892e25619509974c0/ros2doctor/ros2doctor/command/doctor.py#L22-L45
+[doc-qos]: https://github.com/ros2/ros2cli/blob/cd05e736a9cb1818c965b38892e25619509974c0/ros2doctor/ros2doctor/api/qos_compatibility.py#L28-L99
+[doc-readme]: https://github.com/ros2/ros2cli/blob/cd05e736a9cb1818c965b38892e25619509974c0/ros2doctor/README.md
+[doc-topic]: https://github.com/ros2/ros2cli/blob/cd05e736a9cb1818c965b38892e25619509974c0/ros2doctor/ros2doctor/api/topic.py#L33-L47
+[mk-codes]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/src/ros2_medkit_plugins/ros2_medkit_graph_watchdog/README.md?plain=1#L1918-L1921
+[mk-commit]: https://github.com/selfpatch/ros2_medkit/commit/48a7d25e540b28a3fbf45d5624c64b9a48998a82
+[mk-corr]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/docs/tutorials/fault-correlation.rst
+[mk-dead]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/src/ros2_medkit_plugins/ros2_medkit_graph_watchdog/README.md?plain=1#L115
+[mk-features]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/README.md?plain=1#L156
+[mk-install]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/docs/installation.rst?plain=1#L54-L58
+[mk-lifecycle]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/src/ros2_medkit_plugins/ros2_medkit_graph_watchdog/README.md?plain=1#L675
+[mk-load]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/src/ros2_medkit_plugins/ros2_medkit_graph_watchdog/README.md?plain=1#L29
+[mk-mcp]: https://github.com/selfpatch/ros2_medkit_mcp
+[mk-orphan]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/src/ros2_medkit_plugins/ros2_medkit_graph_watchdog/README.md?plain=1#L137-L164
+[mk-param]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/src/ros2_medkit_plugins/ros2_medkit_graph_watchdog/README.md?plain=1#L477
+[mk-platform]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/README.md?plain=1#L180
+[mk-qos]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/src/ros2_medkit_plugins/ros2_medkit_graph_watchdog/README.md?plain=1#L247-L269
+[mk-rate]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/src/ros2_medkit_plugins/ros2_medkit_graph_provider/README.md
+[mk-readme]: https://github.com/selfpatch/ros2_medkit/blob/48a7d25e540b28a3fbf45d5624c64b9a48998a82/README.md
+[rgd-analysis]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/ros_graph_debugger/analysis.py
+[rgd-assert]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/README.md#ci-health-gate-no-baseline-needed
+[rgd-bag]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/README.md#from-a-bag-offline-no-live-system
+[rgd-bottleneck]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/ros_graph_debugger/analysis.py#L313-L363
+[rgd-changelog]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/CHANGELOG.md?plain=1#L90
+[rgd-commit]: https://github.com/rsasaki0109/ros_graph_debugger/commit/1994d33b5baae6631aab8cc4384406ec9df81fbb
+[rgd-eval]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/docs/investigation-cases.md?plain=1#L154
+[rgd-features]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/README.md#features
+[rgd-mcp]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/README.md#ai-friendly-by-design
+[rgd-probe]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/README.md#safety-probing-is-opt-in-and-bounded
+[rgd-qos]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/ros_graph_debugger/analysis.py#L65-L83
+[rgd-rate]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/ros_graph_debugger/analysis.py#L102-L119
+[rgd-readme]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/README.md
+[rgd-tf]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/ros_graph_debugger/analysis.py#L167-L181
+[rgd-topic]: https://github.com/rsasaki0109/ros_graph_debugger/blob/1994d33b5baae6631aab8cc4384406ec9df81fbb/ros_graph_debugger/analysis.py#L40-L63
+[ro-commit]: https://github.com/Greninja44/robotops/commit/260797f93f311d33b4eac63d0cfbdd92d4098508
+[ro-diag]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/backend/agent/diagnosis.py#L78-L135
+[ro-licence]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/README.md#license
+[ro-limits]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/README.md#limitations
+[ro-manifest]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/backend/ros_tools/common.py#L14
+[ro-model]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/README.md#evidence-grounded-agent-design
+[ro-nodes]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/backend/ros_tools/nodes.py#L10-L56
+[ro-params]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/backend/ros_tools/nodes.py#L59-L102
+[ro-qos]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/backend/ros_tools/topics.py#L67-L77
+[ro-rate]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/backend/ros_tools/topics.py#L94-L115
+[ro-results]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/benchmarks/results_20260920_052452.md
+[ro-sensor]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/backend/ros_tools/topics.py#L118-L155
+[ro-tf]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/backend/ros_tools/tf.py#L9-L33
+[ro-verify]: https://github.com/Greninja44/robotops/blob/260797f93f311d33b4eac63d0cfbdd92d4098508/README.md#safety-model
