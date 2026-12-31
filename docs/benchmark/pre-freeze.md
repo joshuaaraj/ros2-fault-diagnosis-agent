@@ -9,9 +9,28 @@ What [`scoring.md`](scoring.md#before-the-freeze) and [#45](https://github.com/j
 | Leak review | No leak found |
 | No diagnoser on a hard scenario | Held |
 | Scenarios repaired or dropped | None |
-| Paid pilot and projected cost | **Not done yet** |
-| Trials and cuts | **Not decided yet** |
-| Freeze | **Not approved yet** |
+| Paid pilot and projected cost | Not needed: no paid model is used, so the cost is $0 |
+| Trials and cuts | 5 trials per scenario. Only the reference model is cut |
+| Freeze | Approved by the author on 2026-12-30, tagged `benchmark-v1` |
+
+## What is frozen
+
+The tag holds the code, rules, prompts, manifest and limits. These are the builds it was checked with, as `run_all.py` saves them in `plan.json`:
+
+| | |
+|---|---|
+| Local model | `qwen3.5:9b`, build `56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90` |
+| Ollama | 0.30.11 |
+| Tool image | `sha256:add423088b8599f9e003eb13cf122d1a8e39c29dc227ff241e287d2ec06bbc1d` |
+| Pipeline image | `sha256:08e7190d3337fc766285d9e66a525e40f284690788a5c8abac85121f29925786` |
+| Benchmark code | `f880e8960105162ca65e4d33a4788f4a4243cf3c2fe08fd141f66f9cd3c5ca72` |
+| Manifest | `d54f7f97a6c88c640bcfb092532c3c882551b19dcd83ea70cc411b178c46b4c7` |
+| Prompts | `87fbaeb45dbe28aeb38ffd4cad75dae9e9d17a6eeee264b1bcdf9ae78c19c7f6` |
+| Limits | 12 turns, 30 tool calls, 4,096 output tokens per turn, 5 minutes, 32k context |
+
+The benchmark's command is `python benchmark/run_all.py --frozen --skip reference`. On base scenario B5 with one trial, the same command without `--frozen` ran to the end without an API key.
+
+**The reference model was cut** to avoid the cost of a paid API. The main comparison doesn't use it, but v1 can't say whether a stronger model would do better.
 
 ## Healthy scenarios
 

@@ -1,6 +1,6 @@
 # Benchmark scoring and decision rule
 
-How the v1 benchmark is scored, and which result leads to which conclusion. This was written before the rules, the tool's prompts or the pipeline existed, but after a [small model trial](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/11) on four canned cases. It was amended on 2026-12-29, before the freeze and any scored run, to settle [gaps found while building the scorer](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/40), and on 2026-12-30, also before both, to set the [spending limit](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/44) of one paid diagnosis. It is not changed after the freeze. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md); the scenarios and predictions are in [`scenarios.md`](scenarios.md).
+How the v1 benchmark is scored, and which result leads to which conclusion. This was written before the rules, the tool's prompts or the pipeline existed, but after a [small model trial](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/11) on four canned cases. It was amended on 2026-12-29, before the freeze and any scored run, to settle [gaps found while building the scorer](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/40), and on 2026-12-30, also before both, to set the [spending limit](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/44) of one paid diagnosis and to [leave out the reference model](#the-reference-model). It is not changed after the freeze. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md); the scenarios and predictions are in [`scenarios.md`](scenarios.md).
 
 **This file names scenarios and node locations. No diagnoser may be able to read it.**
 
@@ -79,6 +79,8 @@ The hybrid and the rules always tie on them. If no rule fires, the LLM isn't cal
 It appears in the same tables, with win-loss counts against each of the other two, but no significance test.
 
 ## The reference model
+
+**Left out of v1.** The author decided this on 2026-12-30, before the freeze and any scored run, to avoid the cost of a paid API. So v1 has no evidence on whether a stronger model would do better, and the README says so. The decision rule above doesn't use the reference model. The plan below was not carried out:
 
 - **Coverage:** each scenario's first valid recording, once for each LLM variant. That is about 40 paid diagnoses, because the hybrid shouldn't call the LLM on healthy scenarios.
 - **Budget:** $20, including the pilot. If the pilot projects over it, drop to `medium` effort, then to Claude Sonnet 5.6. If it is still over, cut LLM-only on base scenarios, then on hard ones.
