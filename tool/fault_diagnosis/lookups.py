@@ -163,7 +163,7 @@ class Lookups:
             'subscribers': users['subscriber'],
             'left': left or None,
             'rate_hz': rate['rate_hz'],
-            'messages_received': rate['received'],
+            'messages_received_by_this_tool': rate['received'],
             'messages_missed_by_this_tool': rate['lost'],
             'missed_unknown_because': rate['loss_unknown_because'],
             'messages_perhaps_missed': rate['doubtful'],

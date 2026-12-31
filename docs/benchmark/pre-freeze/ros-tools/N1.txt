@@ -1,0 +1,222 @@
+$ ros2 node list
+/arm_controller
+/camera_driver
+/grasp_planner
+/object_detector
+/robot_state_publisher
+
+$ ros2 topic info -v /camera/image
+Type: sensor_msgs/msg/Image
+
+Publisher count: 1
+
+Node name: camera_driver
+Node namespace: /
+Topic type: sensor_msgs/msg/Image
+Topic type hash: RIHS01_d31d41a9a4c4bc8eae9be757b0beed306564f7526c88ea6a4588fb9582527d47
+Endpoint type: PUBLISHER
+GID: 01.0f.7f.01.24.00.04.01.00.00.00.00.00.00.14.03
+QoS profile:
+  Reliability: BEST_EFFORT
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+  Liveliness: AUTOMATIC
+  Liveliness lease duration: Infinite
+
+Subscription count: 1
+
+Node name: object_detector
+Node namespace: /
+Topic type: sensor_msgs/msg/Image
+Topic type hash: RIHS01_d31d41a9a4c4bc8eae9be757b0beed306564f7526c88ea6a4588fb9582527d47
+Endpoint type: SUBSCRIPTION
+GID: 01.0f.7f.01.25.00.19.55.00.00.00.00.00.00.15.04
+QoS profile:
+  Reliability: BEST_EFFORT
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+  Liveliness: AUTOMATIC
+  Liveliness lease duration: Infinite
+
+
+$ ros2 topic info -v /detections
+Type: vision_msgs/msg/Detection2DArray
+
+Publisher count: 1
+
+Node name: object_detector
+Node namespace: /
+Topic type: vision_msgs/msg/Detection2DArray
+Topic type hash: RIHS01_214274120007f4a683866481336b70310268cfa107aebe9d594a6acf75bda968
+Endpoint type: PUBLISHER
+GID: 01.0f.7f.01.25.00.19.55.00.00.00.00.00.00.13.03
+QoS profile:
+  Reliability: RELIABLE
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+  Liveliness: AUTOMATIC
+  Liveliness lease duration: Infinite
+
+Subscription count: 1
+
+Node name: grasp_planner
+Node namespace: /
+Topic type: vision_msgs/msg/Detection2DArray
+Topic type hash: RIHS01_214274120007f4a683866481336b70310268cfa107aebe9d594a6acf75bda968
+Endpoint type: SUBSCRIPTION
+GID: 01.0f.7f.01.26.00.dc.eb.00.00.00.00.00.00.17.04
+QoS profile:
+  Reliability: RELIABLE
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+  Liveliness: AUTOMATIC
+  Liveliness lease duration: Infinite
+
+
+$ timeout -s INT 9 ros2 topic hz /camera/image
+average rate: 30.003
+	min: 0.033s max: 0.034s std dev: 0.00011s window: 31
+average rate: 30.004
+	min: 0.033s max: 0.034s std dev: 0.00010s window: 62
+average rate: 30.000
+	min: 0.033s max: 0.034s std dev: 0.00010s window: 92
+average rate: 30.001
+	min: 0.033s max: 0.034s std dev: 0.00010s window: 123
+average rate: 30.001
+	min: 0.033s max: 0.034s std dev: 0.00010s window: 153
+average rate: 30.001
+	min: 0.033s max: 0.034s std dev: 0.00011s window: 183
+average rate: 30.001
+	min: 0.033s max: 0.034s std dev: 0.00010s window: 214
+average rate: 30.001
+	min: 0.033s max: 0.034s std dev: 0.00010s window: 245
+
+$ timeout -s INT 9 ros2 topic hz /detections
+average rate: 29.984
+	min: 0.032s max: 0.035s std dev: 0.00041s window: 31
+average rate: 30.002
+	min: 0.032s max: 0.035s std dev: 0.00031s window: 62
+average rate: 30.003
+	min: 0.032s max: 0.035s std dev: 0.00027s window: 93
+average rate: 30.002
+	min: 0.032s max: 0.035s std dev: 0.00031s window: 123
+average rate: 30.001
+	min: 0.032s max: 0.035s std dev: 0.00029s window: 153
+average rate: 30.001
+	min: 0.032s max: 0.035s std dev: 0.00027s window: 184
+average rate: 29.999
+	min: 0.032s max: 0.035s std dev: 0.00029s window: 214
+average rate: 30.001
+	min: 0.032s max: 0.035s std dev: 0.00027s window: 245
+
+$ timeout -s INT 9 ros2 topic hz /joint_states
+average rate: 49.998
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 51
+average rate: 50.000
+	min: 0.020s max: 0.020s std dev: 0.00009s window: 102
+average rate: 49.997
+	min: 0.020s max: 0.020s std dev: 0.00009s window: 152
+average rate: 49.996
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 202
+average rate: 50.000
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 253
+average rate: 49.999
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 304
+average rate: 50.000
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 355
+average rate: 50.000
+	min: 0.020s max: 0.020s std dev: 0.00010s window: 406
+
+$ timeout -s INT 9 ros2 topic delay /camera/image
+average delay: 0.001
+	min: 0.001s max: 0.001s std dev: 0.00007s window: 29
+average delay: 0.001
+	min: 0.001s max: 0.001s std dev: 0.00007s window: 59
+average delay: 0.001
+	min: 0.001s max: 0.001s std dev: 0.00008s window: 89
+average delay: 0.001
+	min: 0.001s max: 0.001s std dev: 0.00008s window: 119
+average delay: 0.001
+	min: 0.001s max: 0.007s std dev: 0.00064s window: 149
+average delay: 0.001
+	min: 0.001s max: 0.015s std dev: 0.00150s window: 179
+average delay: 0.001
+	min: 0.001s max: 0.015s std dev: 0.00140s window: 209
+average delay: 0.001
+	min: 0.001s max: 0.015s std dev: 0.00131s window: 239
+
+$ timeout -s INT 9 ros2 topic delay /detections
+average delay: 0.003
+	min: 0.003s max: 0.004s std dev: 0.00017s window: 29
+average delay: 0.003
+	min: 0.003s max: 0.004s std dev: 0.00021s window: 59
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00045s window: 89
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00045s window: 119
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00046s window: 149
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00043s window: 179
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00042s window: 209
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00041s window: 239
+
+$ timeout -s INT 9 ros2 topic delay /joint_states
+average delay: 0.000
+	min: 0.000s max: 0.001s std dev: 0.00006s window: 49
+average delay: 0.000
+	min: 0.000s max: 0.001s std dev: 0.00007s window: 99
+average delay: 0.000
+	min: 0.000s max: 0.001s std dev: 0.00008s window: 149
+average delay: 0.000
+	min: 0.000s max: 0.001s std dev: 0.00007s window: 199
+average delay: 0.000
+	min: 0.000s max: 0.001s std dev: 0.00007s window: 249
+average delay: 0.000
+	min: 0.000s max: 0.001s std dev: 0.00007s window: 299
+average delay: 0.000
+	min: 0.000s max: 0.001s std dev: 0.00007s window: 349
+average delay: 0.000
+	min: 0.000s max: 0.001s std dev: 0.00008s window: 399
+
+$ timeout -s INT 9 stdbuf -oL ros2 run tf2_ros tf2_echo camera_optical_frame object | grep --line-buffered "At time" | while read l; do echo "$(date +%s.%N | cut -c1-14) $l"; done
+1798661563.238 At time 1798661563.225854506
+1798661564.238 At time 1798661564.225842217
+1798661565.238 At time 1798661565.225871282
+1798661566.238 At time 1798661566.225846559
+1798661567.238 At time 1798661567.225852493
+1798661568.238 At time 1798661568.225843641
+1798661569.239 At time 1798661569.225855247
+1798661570.238 At time 1798661570.225850251
+[INFO] [1798661562.251808189] [tf2_echo]: Waiting for transform camera_optical_frame ->  object: Invalid frame ID "camera_optical_frame" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1798661571.069577439] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+
+$ timeout -s INT 16 stdbuf -oL ros2 run tf2_ros tf2_echo panda_link0 panda_link1 | grep --line-buffered "At time" | while read l; do echo "$(date +%s.%N | cut -c1-14) $l"; done
+1798661572.586 At time 1798661572.566760058
+1798661573.586 At time 1798661573.527483651
+1798661574.587 At time 1798661574.546782438
+1798661575.586 At time 1798661575.566749614
+1798661576.586 At time 1798661576.526815562
+1798661577.586 At time 1798661577.546830836
+1798661578.586 At time 1798661578.566744373
+1798661579.586 At time 1798661579.526750805
+1798661580.586 At time 1798661580.546781203
+1798661581.586 At time 1798661581.566744626
+1798661582.586 At time 1798661582.526756686
+1798661583.586 At time 1798661583.546774996
+1798661584.585 At time 1798661584.566771654
+1798661585.586 At time 1798661585.526750690
+1798661586.586 At time 1798661586.546853557
+[INFO] [1798661571.599275192] [tf2_echo]: Waiting for transform panda_link0 ->  panda_link1: Invalid frame ID "panda_link0" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1798661587.424786413] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+

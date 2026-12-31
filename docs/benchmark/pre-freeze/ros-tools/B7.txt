@@ -1,0 +1,15 @@
+$ timeout -s INT 9 ros2 topic hz /camera/image
+WARNING: topic [/camera/image] does not appear to be published yet
+average rate: 10.004
+	min: 0.100s max: 0.100s std dev: 0.00010s window: 12
+average rate: 10.002
+	min: 0.100s max: 0.100s std dev: 0.00011s window: 22
+average rate: 10.001
+	min: 0.100s max: 0.100s std dev: 0.00011s window: 32
+average rate: 10.001
+	min: 0.099s max: 0.101s std dev: 0.00020s window: 42
+average rate: 10.001
+	min: 0.099s max: 0.101s std dev: 0.00018s window: 53
+average rate: 10.001
+	min: 0.099s max: 0.101s std dev: 0.00017s window: 63
+

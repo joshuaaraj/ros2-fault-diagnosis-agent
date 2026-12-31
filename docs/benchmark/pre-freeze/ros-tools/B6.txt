@@ -1,0 +1,8 @@
+$ ros2 node list
+/arm_controller
+/camera_driver
+/object_detector
+/robot_state_publisher
+
+$ timeout -s INT 9 ros2 topic hz /grasp_pose
+

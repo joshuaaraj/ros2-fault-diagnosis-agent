@@ -1,0 +1,25 @@
+$ ros2 node info /arm_controller
+/arm_controller
+  Subscribers:
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /target_pose: geometry_msgs/msg/PoseStamped
+  Publishers:
+    /cycle_count: std_msgs/msg/UInt32
+    /joint_states: sensor_msgs/msg/JointState
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /rosout: rcl_interfaces/msg/Log
+  Service Servers:
+    /arm_controller/describe_parameters: rcl_interfaces/srv/DescribeParameters
+    /arm_controller/get_parameter_types: rcl_interfaces/srv/GetParameterTypes
+    /arm_controller/get_parameters: rcl_interfaces/srv/GetParameters
+    /arm_controller/get_type_description: type_description_interfaces/srv/GetTypeDescription
+    /arm_controller/list_parameters: rcl_interfaces/srv/ListParameters
+    /arm_controller/set_parameters: rcl_interfaces/srv/SetParameters
+    /arm_controller/set_parameters_atomically: rcl_interfaces/srv/SetParametersAtomically
+  Service Clients:
+
+  Action Servers:
+
+  Action Clients:
+
+

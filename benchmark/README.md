@@ -156,6 +156,18 @@ From a report it uses `variant` (`rules-only`, `hybrid` or `LLM-only`), `recordi
 
 Each root cause has one node as its `location`. A QoS mismatch may instead have a list of both endpoints' nodes, in either order, which is right only without a manifest. Also only without one, a dead node may have a null `location`, if the tool knows just the topic that lacks a publisher. That names no node, so it is never right.
 
+## Compare recordings
+
+Finds leaks: what sets each scenario's recordings apart from healthy ones. It needs trials of N1 and of the scenarios, made with `--no-diagnosis`, and no diagnoser runs:
+
+```sh
+python benchmark/compare_recordings.py runs/tuning/* runs/injection-check/*
+```
+
+For each scenario, it lists the nodes and whether they answer, publishers, subscribers, types, QoS, parameters, frames, log texts, silent topics and changes during the window that no healthy recording has, or that all of them have and this one lacks. Whether each is a natural result of the fault is for a person to judge. Rates and ages are left out, as those are what the tool measures. It also searches all of the text in every recording for words such as "fault" and "inject", and for scenario IDs.
+
+The last results are in [`pre-freeze.md`](../docs/benchmark/pre-freeze.md).
+
 ## Scenario files
 
 `scenarios/<ID>.yaml` holds the group, the true root causes and the predictions. `also_accept` lists other names for the same node. `other_endpoint` is the far side of a QoS mismatch, accepted only without a manifest. The scorer ignores any other field.

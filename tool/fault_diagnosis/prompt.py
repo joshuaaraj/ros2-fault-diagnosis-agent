@@ -31,7 +31,9 @@ DEFINITIONS = {
 WITH_MANIFEST = """\
 You get the manifest, which states how the system is intended to be, and measurements of how it \
 was. Compare them yourself: a measurement that departs from what is intended is a violation. What \
-the manifest leaves out is not a violation."""
+the manifest leaves out is not a violation. For a qos_mismatch, compare the \
+publisher's reliability and durability with the manifest's: if they are the same, the subscriber \
+is at fault, as it asks for more than intended; if not, the publisher is."""
 
 WITHOUT_MANIFEST = """\
 There is no manifest, so nobody has stated how the system is intended to be. You get measurements \
@@ -66,8 +68,10 @@ A fault is a departure of the running system from its intended behaviour. There 
 
 A root cause is a fault that is not itself the effect of another fault. A symptom is an observable \
 effect of a fault. Fixing a root cause makes its symptoms recover. Data flows from publishers \
-through topics to subscribers, so a node whose input is missing can fail to publish without being \
-at fault. Name root causes only, and list their symptoms under what they explain.
+through topics to subscribers, so a node whose input is missing or slow can publish nothing, or \
+too slowly, without being at fault. Frames are input and output too: a node that publishes a frame \
+can make it from what it subscribes to, and one that subscribes to /tf can stop or slow down if a \
+frame there is too old. Name root causes only, and list their symptoms under what they explain.
 
 There may be no fault, one fault or several separate ones. If the evidence doesn't show what \
 caused a violation, leave it unexplained. That is an acceptable answer, and better than a guess.
@@ -75,12 +79,18 @@ caused a violation, leave it unexplained. That is an acceptable answer, and bett
 Use the tools to look up more in the same recording. Measurements have IDs such as M1, and results \
 of lookups have IDs such as E1. Cite only IDs that you have been given.
 
+Write at most a few short sentences before a call, and don't go over the same point twice: a reply \
+that gets too long is cut off, and the diagnosis is lost. Submit once you can explain every \
+violation, or can say why you can't.
+
 Finish by calling submit_diagnosis. For each root cause, give:
 - fault_type and node: the node at fault, by its intended name
-- topic: for a qos_mismatch, a slow_publisher, or a wrong_remap of a topic, which is then the \
-intended topic. Leave it out if one slow publisher sends several topics too slowly
-- frame: for a stale_tf, the child frame
-- explains: the IDs of all the violations that it explains, both its own and its symptoms
+- topic: required for a qos_mismatch, a slow_publisher, and a wrong_remap of a topic, which is \
+then the intended topic. Leave it out only if one slow publisher sends several topics too slowly
+- frame: for a stale_tf, the child frame. If several frames of one node are too old, that is one \
+root cause: give any one of them here, and the violations of all of them under explains
+- explains: the IDs of all the violations that it explains, both its own and its symptoms, even \
+those that are evidence too
 - evidence: the IDs of the measurements and lookups that show it
 - reason: one sentence
 {unknown_name}

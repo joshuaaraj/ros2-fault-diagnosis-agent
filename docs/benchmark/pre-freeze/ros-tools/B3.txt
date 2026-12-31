@@ -1,0 +1,24 @@
+$ ros2 node info /object_detector
+/object_detector
+  Subscribers:
+    /camera/image_raw: sensor_msgs/msg/Image
+  Publishers:
+    /detections: vision_msgs/msg/Detection2DArray
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /rosout: rcl_interfaces/msg/Log
+    /tf: tf2_msgs/msg/TFMessage
+  Service Servers:
+    /object_detector/describe_parameters: rcl_interfaces/srv/DescribeParameters
+    /object_detector/get_parameter_types: rcl_interfaces/srv/GetParameterTypes
+    /object_detector/get_parameters: rcl_interfaces/srv/GetParameters
+    /object_detector/get_type_description: type_description_interfaces/srv/GetTypeDescription
+    /object_detector/list_parameters: rcl_interfaces/srv/ListParameters
+    /object_detector/set_parameters: rcl_interfaces/srv/SetParameters
+    /object_detector/set_parameters_atomically: rcl_interfaces/srv/SetParametersAtomically
+  Service Clients:
+
+  Action Servers:
+
+  Action Clients:
+
+

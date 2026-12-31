@@ -91,7 +91,7 @@ The rules use no logs, and with a manifest no parameter values either.
 
 **Without a manifest** it works too. The model is then told that nobody stated the intent, gets what the tool [expects instead](#without-a-manifest), and gets the observations, apart from the frame ages, which are among the measurements anyway. It names one side of a QoS mismatch, which is only suspected, as nothing says which side is wrong; the mismatch itself is still printed as confirmed. For a dead node that was never seen, it can give the topic that lacks a publisher instead of a name.
 
-**What is checked:** only the form of its answer. The fault type must be a known one, the names must exist, the cited evidence must have been shown to it, and each cause must explain at least one violation. Otherwise it is told what is wrong and can try once more. Whether its reasoning is right is not checked, so the report quotes it as "not checked". If it calls something a violation that passed its check, or leaves out one that failed, it isn't corrected, as that would give the checks' result away. The report lists the failed checks that it didn't mention.
+**What is checked:** only the form of its answer. The fault type must be a known one, the names must exist, the cited evidence must have been shown to it, each cause must explain at least one violation, and a slow publisher must name its topic if it explains the rate of only one that the node sends. Otherwise it is told what is wrong and can try once more. Whether its reasoning is right is not checked, so the report quotes it as "not checked". If it calls something a violation that passed its check, or leaves out one that failed, it isn't corrected, as that would give the checks' result away. The report lists the failed checks that it didn't mention.
 
 **Confirmed or suspected** is decided by the tool, not the model. A cause is confirmed only if a measurement that the model cites proves that very fault, by the same standard as for the rules.
 
@@ -132,11 +132,12 @@ fault-diagnosis diagnose runs/recordings/<id>.json --manifest pipeline/manifest.
 - **Its answer is final**, even if it is "I don't know". Its causes are labelled confirmed or suspected in the same way as for LLM-only.
 - **If it fails**, for any of the reasons [above](#diagnose-with-a-local-llm), the rules' answer is returned instead, and the report says why: "Blamed by the rules only; the LLM hit its 12-turn limit". A model that can't be used, for example because it isn't pulled, is still an error with exit code 2 before anything is recorded.
 
-The report says of each cause whether the rules, the LLM or both blamed it, and shows what the LLM rejected of the rules' reasoning. Both blame the same fault if its type and location agree. Three cases also count as the same, if both explain at least one violation in common:
+The report says of each cause whether the rules, the LLM or both blamed it, and shows what the LLM rejected of the rules' reasoning. Both blame the same fault if its type and location agree. Four cases also count as the same, if both explain at least one violation in common:
 
 - The rules name both sides of a QoS mismatch, and the LLM one of them.
 - The rules name several topics that may be meant by a wrong remap, and the LLM one of them.
 - One of them gives a single topic that a slow publisher sends too slowly, and the other gives none, which means several.
+- The rules name a stale TF for each frame of a node, and the LLM one for several of them. What they have in common must then be that a frame is too old or missing, not only a symptom of it.
 
 In `report.json`, each cause has `blamed_by`, a list of `rules` and `llm`. `source` under `answer` is `llm`, or `rules` if the LLM failed or wasn't asked, and `fallback_reason` says why it failed. `rules_answer` always has the rules' whole answer, and `rejected` what the LLM changed in it: a `cause`, whether that `cause_kept` is still one of the LLM's, and the `violations` that it no longer explains. A symptom of something unexplained, which the LLM gives a cause of its own, has a null `cause` there.
 

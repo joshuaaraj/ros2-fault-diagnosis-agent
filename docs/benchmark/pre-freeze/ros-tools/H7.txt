@@ -1,0 +1,31 @@
+$ ros2 node list
+/arm_controller
+/camera_driver
+/grasp_planner
+/robot_state_publisher
+/vision_node
+
+$ ros2 node info /vision_node
+/vision_node
+  Subscribers:
+    /camera/image: sensor_msgs/msg/Image
+  Publishers:
+    /detections: vision_msgs/msg/Detection2DArray
+    /parameter_events: rcl_interfaces/msg/ParameterEvent
+    /rosout: rcl_interfaces/msg/Log
+    /tf: tf2_msgs/msg/TFMessage
+  Service Servers:
+    /vision_node/describe_parameters: rcl_interfaces/srv/DescribeParameters
+    /vision_node/get_parameter_types: rcl_interfaces/srv/GetParameterTypes
+    /vision_node/get_parameters: rcl_interfaces/srv/GetParameters
+    /vision_node/get_type_description: type_description_interfaces/srv/GetTypeDescription
+    /vision_node/list_parameters: rcl_interfaces/srv/ListParameters
+    /vision_node/set_parameters: rcl_interfaces/srv/SetParameters
+    /vision_node/set_parameters_atomically: rcl_interfaces/srv/SetParametersAtomically
+  Service Clients:
+
+  Action Servers:
+
+  Action Clients:
+
+

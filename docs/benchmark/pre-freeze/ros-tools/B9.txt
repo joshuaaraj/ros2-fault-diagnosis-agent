@@ -1,0 +1,30 @@
+$ timeout -s INT 9 stdbuf -oL ros2 run tf2_ros tf2_echo camera_optical_frame object | grep --line-buffered "At time" | while read l; do echo "$(date +%s.%N | cut -c1-14) $l"; done
+1798661505.492 At time 1798661503.467361930
+1798661506.492 At time 1798661504.467380442
+1798661507.492 At time 1798661505.467340800
+1798661508.492 At time 1798661506.467450361
+1798661509.492 At time 1798661507.467375597
+1798661510.492 At time 1798661508.467347579
+1798661511.492 At time 1798661509.467457548
+1798661512.492 At time 1798661510.467327638
+[INFO] [1798661504.510815281] [tf2_echo]: Waiting for transform camera_optical_frame ->  object: Invalid frame ID "camera_optical_frame" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1798661513.254466603] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+
+$ timeout -s INT 9 ros2 topic delay /detections
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00047s window: 29
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00050s window: 59
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00047s window: 89
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00045s window: 119
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00042s window: 149
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00042s window: 179
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00041s window: 209
+average delay: 0.004
+	min: 0.003s max: 0.005s std dev: 0.00043s window: 239
+

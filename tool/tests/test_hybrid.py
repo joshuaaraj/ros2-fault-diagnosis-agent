@@ -3,7 +3,7 @@ import pytest
 
 from conftest import (
     MANIFEST, PUBLISHER, RELIABILITY, SUBSCRIBER, call, cause, causes, endpoint, errors, heard,
-    pair, recording, submit)
+    pair, recording, submit, transforms)
 from fault_diagnosis import investigation
 
 DEAD = recording(nodes=['/listener'], endpoints=[SUBSCRIBER])
@@ -230,6 +230,31 @@ def test_a_slow_publisher_of_several_topics_agrees_with_one_cause_for_each(revie
     assert '/a' in advice and '/b' in advice
 
 
+TWO_FRAMES = """\
+nodes: [/talker]
+frames:
+  - {parent: world, child: left, publisher: /talker, max_age_s: 0.5}
+  - {parent: world, child: right, publisher: /talker, max_age_s: 0.5}
+"""
+
+
+def test_stale_tf_of_several_frames_agrees_with_one_cause_for_each(review):
+    old = recording(nodes=['/talker'], endpoints=[endpoint('publisher', '/talker', '/tf')],
+                    topics={'/tf': transforms(10, 'left', 'right', stamp_age_s=2)})
+    both = review(old, [submit(
+        cause('stale_tf', '/talker', frame='left', explains=['M2', 'M3']))], manifest=TWO_FRAMES)
+
+    assert len(both.report['rules_answer']['root_causes']) == 2
+    assert blamed_by(both) == [['rules', 'llm']]
+    assert both.report['rejected'] == []
+
+    one = review(old, [submit(
+        cause('stale_tf', '/talker', frame='left', explains=['M2']),
+        unexplained=['M3'], unexplained_reason='x')], manifest=TWO_FRAMES)
+    (rejected,) = one.report['rejected']
+    assert rejected['cause']['frame'] == 'right'
+
+
 def test_a_slow_publisher_of_a_healthy_topic_is_another_fault(review):
     result = review(three_topics(1, 1), [submit(cause(
         'slow_publisher', '/talker', topic='/c', explains=['M5', 'M6']))], manifest=THREE_TOPICS)
@@ -277,9 +302,10 @@ def test_another_fault_type_or_node_is_another_fault(review, claim):
 # The measurements can't be overruled.
 
 @pytest.mark.parametrize('bad, says', [
-    (submit(cause('dead_node', '/talker', explains=['M1', 'M3'])),
-     'M5 is a violation, so it must be explained by a root cause or listed as unexplained'),
-    (submit(), 'M1, M3, M5 are violations, so each must be explained'),
+    (submit(cause('dead_node', '/talker', explains=['M1', 'M3'], evidence=['M5'])),
+     'M5 is a violation, so it must be under explains of a root cause, even if it is evidence too, '
+     'or under unexplained'),
+    (submit(), 'M1, M3, M5 are violations, so each must be under explains'),
     (submit(cause('dead_node', '/talker', explains=['M1', 'M2', 'M3', 'M5'])),
      'M2 passed its check, so it is no violation'),
     (submit(cause('dead_node', '/talker', explains=['M1', 'M3', 'M5']),

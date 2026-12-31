@@ -143,6 +143,25 @@ topics:
     assert causes(result) == [('slow_publisher', '/talker', topic, 'confirmed')]
 
 
+def test_a_slow_publisher_of_one_slow_topic_must_name_it(ask):
+    slow = recording(topics={'/chatter': heard(1)})
+    claim = cause('slow_publisher', '/talker', explains=['M5'])
+    result = ask(slow, [submit(claim)], [submit({**claim, 'topic': '/chatter'})])
+
+    (error,) = errors(result)
+    assert 'root_causes[0]: a topic is required' in error
+    assert causes(result) == [('slow_publisher', '/talker', '/chatter', 'confirmed')]
+
+
+def test_lists_that_are_sent_as_json_text_are_read(ask):
+    result = ask(DEAD, [call(
+        'submit_diagnosis', unexplained='["M5"]', unexplained_reason='x', root_causes=json.dumps(
+            [cause('dead_node', '/talker', explains='["M1"]', evidence='["M1"]')]))])
+
+    assert causes(result) == [('dead_node', '/talker', None, 'confirmed')]
+    assert result.report['answer']['unexplained_violations'] == ['M5']
+
+
 # Names.
 
 def test_missing_slash_is_added_in_tool_calls_and_in_the_answer(ask, ollama):
@@ -194,6 +213,7 @@ def test_an_error_does_not_list_every_name(ask):
     (cause('dead_node', '/talker', explains=['E1']), 'measurements (M)'),
     (cause('dead_node', '/talker', explains=['M1'], evidence=['E1']), 'E1'),
     (cause('dead_node', '/talker', explains=[], evidence=['M1']), 'at least one violation'),
+    (cause('dead_node', '/talker', explains='[]', evidence=['M1']), 'at least one violation'),
     (cause('dead_node', '/talker', explains=['M1'], reason=' '), 'a reason is required'),
     (cause('qos_mismatch', '/talker', explains=['M1']), 'a topic is required'),
     (cause('stale_tf', '/talker', explains=['M1']), 'a frame is required'),
@@ -293,7 +313,8 @@ def test_get_topic(ask):
             {'node': '/talker', 'reliability': 'reliable', 'durability': 'volatile'}],
         'subscribers': [{'node': '/listener', 'reliability': 'reliable', 'durability': 'volatile',
                          'deadline_s': 0.5}],
-        'rate_hz': 10.0, 'messages_received': 148, 'messages_missed_by_this_tool': 2,
+        'rate_hz': 10.0, 'messages_received_by_this_tool': 148,
+        'messages_missed_by_this_tool': 2,
         'messages_perhaps_missed': 0, 'longest_gap_s': 0.3,
         'header_stamp_age_when_sent_s': {'median': 0.25, 'max': 0.25}}
 
