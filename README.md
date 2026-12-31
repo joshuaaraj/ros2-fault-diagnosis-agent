@@ -2,13 +2,13 @@
 
 **A read-only ROS 2 fault-diagnosis tool that measures whether its LLM beats its own rules.**
 
-Your robot stopped, and nothing says why. Give this tool a description of the intended system, and it names the root cause and shows its evidence. It knows five common ROS 2 Jazzy faults: a dead node, a QoS mismatch, a wrong remap, a slow publisher and stale TF.
-
 > **No detectable difference: the LLM fixed none of the scenarios the rules got wrong.**
 >
 > Rules reviewed by a local LLM, against the rules alone, on 18 faulty scenarios: 0 wins, 1 loss, p = 1.000. [Results](#results)
 
-<!-- The 60-second video goes here (#83). -->
+<img src="film/video.gif" width="800" alt="A silent, captioned video of 60 seconds. A simulated robot arm picks and places. It is started again with one wrong topic name, and stops, although every node is up. The tool watches for 15 seconds, and reports four failed checks with one root cause: /object_detector has a wrong remap of /camera/image. A person fixes it, and the arm moves again. Last come the benchmark's results: the LLM fixed none of the scenarios the rules got wrong.">
+
+Your robot stopped, and nothing says why. Give this tool a description of the intended system, and it names the root cause and shows its evidence. It knows five common ROS 2 Jazzy faults: a dead node, a QoS mismatch, a wrong remap, a slow publisher and stale TF.
 
 [Try it](#try-it) with Docker. It needs no GPU, and by default no LLM.
 

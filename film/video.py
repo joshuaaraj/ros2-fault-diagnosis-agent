@@ -26,7 +26,7 @@ VIDEO = ROOT / 'film' / 'video.gif'
 FPS = 10
 LOSSLESS = '-c:v', 'libx264rgb', '-qp', '0', '-preset', 'ultrafast'
 
-# The video is twice as large as it is shown in a README, about 840 pixels wide.
+# The README shows the video 800 pixels wide, so this is about twice as large.
 WIDTH, HEIGHT, CAPTION_HEIGHT = 1680, 1000, 100
 # Wide enough for the longest command, and for a report that fits on the screen.
 SIDE_COLUMNS, WIDE_COLUMNS = 68, 96
