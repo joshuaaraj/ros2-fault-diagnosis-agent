@@ -6,7 +6,7 @@ Play one shot of the storyboard on screen, ready to film.
 2  a wrong remap at the detector: the arm is parked, but all five nodes are up
 3  the tool diagnoses it
 4  the remap is removed: the arm moves again
-5  a harder fault: what the rules and the hybrid answered, and the scores
+5  a hard scenario: what the rules and the hybrid answered, and the scores
 stop  remove the pipeline and RViz
 """
 import argparse
@@ -52,7 +52,7 @@ docker run --rm --init \\
 REMOVE = 'docker rm -f demo-pipeline'
 
 RESULTS = ROOT / 'docs' / 'benchmark' / 'results'
-HARD = 'H1', 1  # its first scored trial, chosen before the run
+SCENARIO, TRIAL = 'H1', 1  # chosen before the run
 VARIANTS = 'rules-only', 'hybrid'
 WIDTH = 80  # what fits beside RViz
 
@@ -134,14 +134,14 @@ def hard_answers(local):
     scenarios = load_scenarios(ROOT / 'benchmark' / 'scenarios')
     trials = read_trials(RESULTS / 'trials.json', scenarios)
     recording = next(r['id'] for r in read_json(RESULTS / 'trials.json')['recordings']
-                     if (r['scenario'], r['trial']) == HARD)
+                     if (r['scenario'], r['trial']) == (SCENARIO, TRIAL))
     marks = read_run('local', local / recording, trials, scenarios)
-    lines = [f'{"Truth":12}{causes(scenarios[HARD[0]]["root_causes"])}', '']
+    lines = [f'{"Truth":12}{causes(scenarios[SCENARIO]["root_causes"])}', '']
     for variant in VARIANTS:
         (path,) = (local / recording / variant).glob('*/report.json')
         answer = read_json(path)['answer']
         lines.append(f'{variant:12}{causes(answer["root_causes"])}'
-                     f'   {marks[(*HARD, variant)].mark.kind}')
+                     f'   {marks[SCENARIO, TRIAL, variant].mark.kind}')
         if answer['fallback_reason']:
             lines += [f'{"":12}Fell back to the rules\' answer:',
                       f'{"":12}{answer["fallback_reason"]}']

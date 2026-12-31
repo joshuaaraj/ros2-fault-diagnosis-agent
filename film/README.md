@@ -1,6 +1,6 @@
-# Film the recording
+# Film the video
 
-Plays the shots of the README's 60-second recording, one command each. The storyboard is in [#16](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/16).
+Plays the shots of the README's 60-second video, one command each. The storyboard is in [#16](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/16).
 
 **This folder contains the benchmark's answers. No diagnoser may be able to read it.**
 
@@ -33,12 +33,13 @@ python film/shot.py 1
 | `3`, waiting | The tool records | "It watches for 15 s, and changes nothing." Label the speed-up, such as "8× speed" |
 | `3`, report | The report | "Four checks failed. One root cause." |
 | `4` | The pipeline is relaunched without the remap, and the arm cycles | "A person makes the fix. The arm moves again." |
-| `5`, answers | H1, a harder fault: the truth, and what the rules and the hybrid answered | "Does an LLM do better? Not here: its reply was cut off, so the hybrid fell back to the rules' wrong answer." |
-| `5`, scores | Scenarios right per group, and the result sentence | "Nor on any other fault that the rules got wrong." |
+| `5`, answers | Hard scenario H1: the truth, and what the rules and the hybrid answered | "Does an LLM do better? Not here: cut off in this trial, it left the rules' wrong answer." |
+| `5`, scores | Scenarios right per group, and the result sentence | "It fixed no scenario that the rules got wrong." |
 
 - **Any shot can be repeated, in any order.** Shots 3 and 4 use the faulty pipeline of shot 2 if it is up, or else start one first.
 - **Shot 3 is live**, so read its report before using the take: the caption says four failed checks and one root cause.
-- **Shot 5 isn't a new run.** It shows the saved reports of H1's first scored trial, which was chosen before the result was known. Both answers are wrong. It also scores the [published data](../docs/benchmark/results/README.md) again, and stops if that differs from the published results.
+- **Shot 5 isn't a new run.** It shows the saved reports of H1's first scored trial, which was chosen before the result was known. Both answers are wrong, as in all 5 trials of H1; the cut-off reply explains only this one. Each report blames the same node for nine stale frames, which are shown and scored as one cause. The shot also scores the [published data](../docs/benchmark/results/README.md) again, and stops if that differs from the published results.
+- **RViz closes and reopens in shot 4**, as it shares the pipeline's network. Cut there.
 - **Commands are shown as they are run**, except for starting RViz and removing old containers. Shots replace any container called `demo-pipeline` or `film-rviz`.
 - **`ros2 node list` leaves out `/_film`**, a hidden node that passes the arm's movements on to RViz. The tool's report does list it, under "Not in the manifest, and not a fault".
 
