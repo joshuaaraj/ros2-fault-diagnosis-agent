@@ -189,7 +189,8 @@ In the hybrid, the LLM then looks through the same recording. It can't take new 
 ## What this doesn't show
 
 - **One small system.** Every benchmark result comes from a five-node demo pipeline written for this project. Its arm moves, but doesn't really grasp anything.
-- **Not the limit of rules in general.** These rules deliberately get only four measurements: rates, QoS, nodes and frame ages. So their failures on H1, H2 and H7 don't show that no rule could solve them. We expected them to fail H8 too, but they solved it.
+- **Not the limit of rules in general.** These rules deliberately get little: rates, QoS, nodes and frame ages, and whether a node answers a parameter call. So their failures on H1, H2 and H7 don't show that no rule could solve them.
+- **H8 was predicted for weaker rules.** The plan gave them only the first four. The fifth was [added later](https://github.com/joshuaaraj/ros2-fault-diagnosis-agent/issues/57), before the freeze, and it is how they solved H8.
 - **One author wrote both the rules and the scenarios**, so wasn't blind to them. The rules and prompts were tuned only on base and healthy scenarios, but recordings of the hard ones [already existed](docs/benchmark/pre-freeze.md#leak-review) when the prompts were last changed.
 - **The hard scenarios were chosen to defeat the rules.** Their score says nothing about how often such faults happen.
 - **Not why trials differ.** Each trial had a new recording and a new LLM seed, so the benchmark can't cleanly tell which of them changed an answer.
