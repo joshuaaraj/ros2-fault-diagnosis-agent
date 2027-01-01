@@ -22,7 +22,7 @@ The last command replaces `film/video.gif`, and can be repeated. It takes about 
 
 - **Only a virtual screen is filmed**, with RViz and two terminals that show what the shots print. Your desktop can't get in, and it stops if a shot prints your user name, host name or home folder.
 - **It stops with an error, and keeps the old video,** if shot 3 doesn't show four failed checks and the injected root cause alone, if shot 5 differs from the published results, if a caption of shot 5 no longer fits them, or if the arm doesn't move or stand still as it should.
-- **The terminal fills the frame** for the report and for shot 5. 80 columns beside RViz are too small to read at the width of a README, about 840 pixels.
+- **The terminal fills the frame** for the report and for shot 5. 80 columns beside RViz are too small to read at the 800 pixels the README shows it at.
 - **Only the tool's wait is sped up**, and labelled. Starting the pipeline and RViz is cut out.
 - **It is a GIF** because GitHub plays one inline from a file in the repo, which it doesn't do with an MP4.
 
@@ -49,6 +49,7 @@ python film/shot.py 1
 - **Shot 5 isn't a new run.** It shows the saved reports of H1's first scored trial, which was chosen before the result was known. Both answers are wrong, as in all 5 trials of H1; the cut-off reply explains only this one. Each report blames the same node for nine stale frames, which are shown and scored as one cause. The shot also scores the [published data](../docs/benchmark/results/README.md) again, and stops if that differs from the published results.
 - **RViz closes and reopens in shot 4**, as it shares the pipeline's network. The video cuts there.
 - **Commands are shown as they are run**, except for starting RViz and removing old containers. Shots replace any container called `demo-pipeline` or `film-rviz`, and `video.py` also `film-screen`.
+- **`ros2 node list` is shown once it finds all five nodes.** On a busy computer, one try can miss some. If it never does, the shot stops with an error.
 - **`ros2 node list` leaves out `/_film`**, a hidden node that passes the arm's movements on to RViz. The tool's report does list it, under "Not in the manifest, and not a fault".
 
 After playing shots alone, `python film/shot.py stop` removes the containers.

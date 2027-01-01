@@ -83,6 +83,12 @@ def drawings():
 
 def check_arm(moving):
     """Stop unless the arm is drawn, and moves or stands still as it should."""
-    seen = drawings()
-    if not all(map(shows_arm, seen)) or len(set(seen)) != (len(seen) if moving else 1):
-        raise ShotError(f'the arm should {"move" if moving else "stand still"}, but does not')
+    # RViz can still be drawing the arm's parts, which looks like moving. A healthy arm never
+    # passes for a still one, however often it is checked.
+    deadline = time.monotonic() + (0 if moving else 30)
+    while True:
+        seen = drawings()
+        if all(map(shows_arm, seen)) and len(set(seen)) == (len(seen) if moving else 1):
+            return
+        if time.monotonic() > deadline:
+            raise ShotError(f'the arm should {"move" if moving else "stand still"}, but does not')
